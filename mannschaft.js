@@ -608,7 +608,8 @@ function lineupEditorHtml(md) {
     </div>`).join('');
   const problems = draftProblems(md);
   const hints = fairnessHints(md);
-  const serverHints = team.warnings.map(w => `${memberName(w.playerId)}: ${w.code === 'PLAYER_DECLINED' ? 'hat abgesagt' : 'hat nicht zugesagt'}`);
+  // Je Person nur einmal, auch wenn sie in zwei Spielen steht
+  const serverHints = [...new Set(team.warnings.map(w => `${memberName(w.playerId)}: ${w.code === 'PLAYER_DECLINED' ? 'hat abgesagt' : 'hat nicht zugesagt'}`))];
   const past = md.date <= berlinToday();
   return `<section class="team-editor">
       <h3 class="team-sub">Aufstellung</h3>
