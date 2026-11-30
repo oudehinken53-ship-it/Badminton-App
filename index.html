@@ -292,6 +292,12 @@
       <div id="profileBody" aria-live="polite"></div>
     </section>
 
+    <!-- Mannschaft: Spieltage, Vorabfrage, Aufstellung (web/mannschaft.js), nur mit dem Schalter "mannschaft" -->
+    <section id="tab-team" class="tab-content">
+      <h2 class="section-title">Mannschaft</h2>
+      <div id="teamBody" aria-live="polite"></div>
+    </section>
+
     <!-- Settings: a page of its own, opened by the gear in the header -->
     <section id="tab-settings" class="tab-content settings-page" aria-labelledby="settingsTitle">
       <button id="settingsCloseBtn" class="orga-back" type="button">← Zurück</button>
@@ -586,6 +592,10 @@
       <span class="icon">📅</span>
       <span>Feste Tage</span>
     </button>
+    <button class="nav-tab" data-tab="team" id="teamNavTab" style="display: none;">
+      <span class="icon">👥</span>
+      <span>Mannschaft</span>
+    </button>
     <button class="nav-tab" data-tab="profile">
       <span class="icon">🏅</span>
       <span>Profil</span>
@@ -600,5 +610,6 @@
   <script src="scoring.js"></script>
   <script src="week.js"></script>
   <script src="app.js"></script>
+  <script src="mannschaft.js"></script>
 </body>
 </html>

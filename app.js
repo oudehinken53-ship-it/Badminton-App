@@ -485,7 +485,7 @@ async function sendApi(action, data) {
 const STORED_READS = new Set(['whoami', 'listSessions', 'listTemplates', 'getPreferences', 'getProgress']);
 const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail']);
 const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
-  'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'listFeatures']);
+  'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures']);
 const READ_CACHE_KEY = 'bms_read_cache';
 const READ_CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const readCache = new Map();
@@ -870,10 +870,13 @@ function demoArchive(user, data) {
 async function runMockApi(action, data) {
   await new Promise(r => setTimeout(r, 120)); // slight realistic network latency
   const user = mockDb.users[state.persona] || mockDb.users.anna;
+  // Mannschaft (web/mannschaft.js) hat ihre eigenen Demo-Daten
+  if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) return teamMockApi(action, data, user);
 
   switch (action) {
     case 'whoami':
-      return { sessionView: 'ALL', features: [], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)) };
+      // Die Demo zeigt die Mannschaft, damit man sie ohne Server ausprobieren kann
+      return { sessionView: 'ALL', features: ['mannschaft'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)) };
 
     // The demo has no switched functions
     case 'listFeatures':
@@ -1324,12 +1327,13 @@ function switchTab(tabName) {
   if (tabName === 'profile') loadProfile();
   if (tabName === 'admin') loadOrgaTab();
   if (tabName === 'knowledge') loadKnowledge();
+  if (tabName === 'team') loadTeam();
   if (tabName === 'settings') openSettings();
 }
 
 // Sub pages get a history entry, so that the back button of the phone stays inside the app
 function navSnapshot() {
-  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId };
+  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, teamMatchdayId: typeof team !== 'undefined' ? team.matchdayId : null };
 }
 
 function navigate(change) {
@@ -1364,6 +1368,13 @@ window.addEventListener('popstate', event => {
   if (!sameTab) switchTab(target.tab);
   showOrgaView(target.orgaView || 'menu');
   showSessionPage(target.sessionId || null);
+  // Mannschaft: zurück vom Spieltag zur Übersicht
+  if (typeof team !== 'undefined' && team.matchdayId !== (target.teamMatchdayId || null)) {
+    team.matchdayId = target.teamMatchdayId || null;
+    team.draft = null;
+    team.warnings = [];
+    if (state.activeTab === 'team') renderTeam();
+  }
   // Changes made on the session page have to show up in the list
   if (leavesSessionPage && sameTab && state.currentUser) loadSessions();
 });
@@ -1373,6 +1384,7 @@ dom.navTabs.forEach(tab => {
     if (!mayLeaveSettings()) return;
     showOrgaView('menu');
     showSessionPage(null);
+    if (typeof team !== 'undefined') team.matchdayId = null;
     switchTab(tab.dataset.tab);
     history.replaceState(navSnapshot(), '');
     window.scrollTo(0, 0);
@@ -1690,6 +1702,9 @@ function applyUser(me) {
   // Turniermanager, Beitrag). The server checks every action itself, this only decides what is offered.
   const canManage = me.role === 'ORGANIZER' || me.role === 'ADMIN';
   dom.adminNavTab.style.display = canManage || me.canKnowledge ? 'flex' : 'none';
+  // Mannschaft nur mit dem Schalter, der Server prüft ihn bei jeder Aktion selbst
+  document.getElementById('teamNavTab').style.display = featureOn('mannschaft') ? 'flex' : 'none';
+  if (!featureOn('mannschaft') && state.activeTab === 'team') switchTab('sessions');
   document.querySelectorAll('.orga-manager-only').forEach(el => { el.hidden = !canManage; });
   document.getElementById('orgaMenuKnowledge').hidden = !me.canKnowledge;
   // Same group as Team-Wissen: trainers, board and admins. The tournament app has its own club key for writing.
