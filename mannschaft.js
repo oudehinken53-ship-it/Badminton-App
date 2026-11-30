@@ -3,7 +3,7 @@
 // Läuft nach app.js und nutzt dessen Helfer: callApi, cachedRead, esc, showToast, berlinToday, navigate, ERROR_MESSAGES.
 
 const TEAM_ACTIONS = new Set(['getTeamOverview', 'setMatchAvailability', 'saveLineup', 'publishLineup', 'confirmLineupPlayed',
-  'setPlayerRating', 'saveTeamMember', 'importNuligaSchedule', 'updateMatchday', 'listTeams', 'saveTeam', 'listTeamCandidates']);
+  'setPlayerRating', 'saveTeamMember', 'importNuligaSchedule', 'updateMatchday', 'listTeams', 'saveTeam', 'listTeamCandidates', 'importTeamPlanning']);
 const TEAM_CHOICE_KEY = 'bms_team_id';
 
 Object.assign(ERROR_MESSAGES, {
@@ -28,8 +28,21 @@ Object.assign(ERROR_MESSAGES, {
   INVALID_MINIMUM: 'Die Mindestzahl geht von 0 bis 8.',
   INVALID_SEASON: 'Die Saison bitte so schreiben: 2026-27.',
   CATEGORY_REQUIRED: 'Bitte Herr oder Dame wählen.',
-  PLAYER_NOT_FOUND: 'Dieses Mitglied gibt es nicht oder es ist nicht aktiv.'
+  PLAYER_NOT_FOUND: 'Dieses Mitglied gibt es nicht oder es ist nicht aktiv.',
+  PLANNING_NOT_CONFIGURED: 'Die Spieltagsplanung ist noch nicht verbunden (Skripteigenschaft SPIELTAGSPLANUNG_ID).',
+  PLANNING_UNREADABLE: 'Die Spieltagsplanung ist für die App nicht lesbar. Bitte Freigabe prüfen.',
+  PLANNING_LAYOUT: 'Der Tab sieht anders aus als erwartet. Bitte den Namen des Tabs prüfen.',
+  IMPORT_BLOCKED: 'Erst alle Namen zuordnen, dann übernehmen. Nichts wurde gespeichert.'
 });
+
+const TEAM_IMPORT_PROBLEMS = {
+  NAME_AMBIGUOUS: 'mehrere Mitglieder passen',
+  NAME_UNKNOWN: 'kein Mitglied gefunden',
+  CATEGORY_MISSING: 'Herr oder Dame fehlt in Stammdaten_Spieler',
+  DATE_MISSING: 'Datum fehlt',
+  DATE_DIFFERS: 'Datum im Kopf weicht ab, genommen wird Spieltage_Saison',
+  UNKNOWN_ROW: 'Zeile nicht erkannt'
+};
 
 const TEAM_ANSWERS = { YES: 'Ja', MAYBE: 'Vielleicht', NO: 'Nein' };
 const TEAM_ART = { E: 'Einzel', D: 'Doppel', X: 'Mixed' };
@@ -41,7 +54,8 @@ const TEAM_STATE_TEXT = {
 };
 
 // page: null Übersicht, 'md:<id>' Spieltag, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
-const team = { teams: null, canCreate: false, teamId: null, data: null, page: null, candidates: null, fixtureIdx: 0, draft: null, warnings: [] };
+const team = { teams: null, canCreate: false, teamId: null, data: null, page: null, candidates: null, fixtureIdx: 0, draft: null, warnings: [],
+  importPreview: null, importNames: {}, importTab: '2026/2027' };
 
 // --- Laden und Navigation ---
 
@@ -135,7 +149,7 @@ function renderTeam() {
   const md = team.page && team.page.startsWith('md:') && team.data.matchdays.find(m => m.matchdayId === team.page.substring(3));
   if (md) body.innerHTML = switcher + matchdayPageHtml(md);
   else if (team.page === 'squad' && team.data.canPlan) body.innerHTML = switcher + squadPageHtml();
-  else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = switcher + `<button class="orga-back" data-team-back>‹ Zurück</button>${teamFormHtml(team.data)}`;
+  else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = switcher + `<button class="orga-back" data-team-back>‹ Zurück</button>${teamFormHtml(team.data)}${team.data.isAdmin ? importHtml() : ''}`;
   else body.innerHTML = switcher + overviewHtml();
 }
 
@@ -404,6 +418,57 @@ function teamFormHtml(d) {
     </section>`;
 }
 
+// --- Übernahme aus der Google-Tabelle „Spieltagsplanung“ (nur Admins, einmalig) ---
+
+function importHtml() {
+  const p = team.importPreview;
+  const people = [...(team.data.members || []), ...(team.candidates || [])];
+  const nameRows = p ? p.names.filter(n => !n.playerId || team.importNames[n.name]).map(n => `
+      <li class="team-squad-row"><span class="team-squad-name">${esc(n.name)}</span>
+        <select data-team-import-name="${esc(n.name)}" aria-label="Mitglied für ${esc(n.name)}">
+          <option value="">Mitglied wählen</option>
+          ${people.map(m => `<option value="${esc(m.playerId)}"${team.importNames[n.name] === m.playerId ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}
+        </select></li>`).join('') : '';
+  const hints = p ? p.problems.filter(x => x.code !== 'NAME_AMBIGUOUS' && x.code !== 'NAME_UNKNOWN')
+    .map(x => `${x.name || (x.date ? teamDate(x.date) : 'Spalte ' + (x.column || x.row))}: ${TEAM_IMPORT_PROBLEMS[x.code] || x.code}`) : [];
+  const warnings = p ? p.warnings.map(w => `${teamDate(w.date)} gegen ${w.opponent}: ${w.code}`) : [];
+  const open = p ? p.names.filter(n => !n.playerId && !team.importNames[n.name]).length : 0;
+  const summary = p ? `<ul class="team-import-summary">
+      <li>${p.membersAdded.length} in den Kader</li>
+      <li>${p.matchdaysFound} Spieltage schon da, ${p.matchdaysCreated} neu, ${p.fixturesCreated} neue Begegnungen</li>
+      <li>${p.answers} Antworten, ${p.lineupPlaces} Plätze in Aufstellungen</li>
+      <li>${p.confirmed} gespielte Spieltage zählen sofort zur Spielpraxis</li></ul>` : '';
+  return `<section class="team-form team-import">
+      <h3 class="team-sub">Übernahme aus der Spieltagsplanung</h3>
+      <p class="settings-note">Liest den Saisonplan aus der Google-Tabelle und legt Kader, Spieltage, Antworten und Aufstellungen an.
+        Die Tabelle wird nur gelesen. Was in der App schon steht, bleibt. Ein zweiter Lauf ändert nichts.</p>
+      <label class="team-field"><span>Tab der Saison</span><input id="teamImportTab" value="${esc(team.importTab)}" maxlength="40"></label>
+      <div class="action-buttons"><button class="btn btn-secondary" id="teamImportPreviewBtn">Vorschau</button></div>
+      ${p ? `${p.dryRun ? '<p class="team-count">Vorschau, noch nichts gespeichert</p>' : '<p class="team-count">Übernommen</p>'}${summary}
+        ${nameRows ? `<p class="team-group">Namen zuordnen</p><ul class="team-squad">${nameRows}</ul>` : ''}
+        ${hints.map(h => `<p class="team-msg">${esc(h)}</p>`).join('')}
+        ${warnings.length ? `<p class="team-msg">Regelverstöße in alten Aufstellungen (werden trotzdem übernommen): ${esc(warnings.join(' · '))}</p>` : ''}
+        ${p.dryRun ? `<div class="action-buttons"><button class="btn btn-primary" id="teamImportApplyBtn" ${open ? 'disabled' : ''}>Übernehmen</button></div>
+          ${open ? `<p class="settings-note">Noch ${open} ${open === 1 ? 'Name' : 'Namen'} zuordnen.</p>` : ''}` : ''}` : ''}
+    </section>`;
+}
+
+async function runImport(dryRun) {
+  team.importTab = formValue('teamImportTab') || '2026/2027';
+  if (!dryRun && !window.confirm('Jetzt übernehmen? Danach stehen Kader, Spieltage, Antworten und Aufstellungen in der App.')) return;
+  try {
+    if (team.candidates === null) team.candidates = (await callApi('listTeamCandidates', { teamId: team.teamId })).players;
+    team.importPreview = await callApi('importTeamPlanning', { teamId: team.teamId, tab: team.importTab, dryRun, names: team.importNames });
+    if (!dryRun) {
+      showToast('Übernommen.');
+      await loadTeam();
+    }
+  } catch (err) {
+    showToast(err.message, 6000);
+  }
+  renderTeam();
+}
+
 function formValue(id) {
   const el = document.getElementById(id);
   return el ? el.value.trim() : undefined;
@@ -496,7 +561,8 @@ function draftProblems(md) {
     const name = memberName(id);
     if (games.length > 2) out.push(`${name} hätte mehr als zwei Spiele.`);
     if (games.filter(g => g.art === 'E').length > 1) out.push(`${name} hätte zwei Einzel.`);
-    if (games.filter(g => g.art !== 'E').length > 1) out.push(`${name} hätte zwei Doppel oder Doppel und Mixed.`);
+    if (games.filter(g => g.art === 'D').length > 1) out.push(`${name} hätte zwei Doppel.`);
+    if (games.filter(g => g.art === 'X').length > 1) out.push(`${name} hätte zweimal Mixed.`);
     if (new Set(games.map(g => g.slot)).size < games.length) out.push(`${name} steht zweimal im selben Spiel.`);
   });
   return out;
@@ -641,6 +707,8 @@ document.addEventListener('click', async event => {
     if (r) history.back();
     return;
   }
+  if (t.id === 'teamImportPreviewBtn') return runImport(true);
+  if (t.id === 'teamImportApplyBtn') return runImport(false);
   if (t.id === 'teamRetireBtn') {
     if (!window.confirm(`${team.data.team.name} stilllegen? Für Spieler verschwindet sie aus der App, gelöscht wird nichts.`)) return;
     const r = await teamSave('saveTeam', { teamId: team.teamId, active: false }, 'Stillgelegt.');
@@ -703,6 +771,12 @@ document.addEventListener('change', event => {
   }
   if (el.dataset.teamFor) {
     teamSave('setMatchAvailability', { matchdayId: el.dataset.md, playerId: el.dataset.teamFor, answer: el.value }, 'Antwort eingetragen.');
+    return;
+  }
+  if (el.dataset.teamImportName !== undefined) {
+    if (el.value) team.importNames[el.dataset.teamImportName] = el.value;
+    else delete team.importNames[el.dataset.teamImportName];
+    renderTeam();
     return;
   }
   if (el.dataset.teamCat) {
@@ -936,6 +1010,23 @@ function teamMockApi(action, data, user) {
       t.ratings = t.ratings.filter(r => !(r.playerId === data.playerId && r.discipline === data.discipline));
       t.ratings.push({ playerId: data.playerId, discipline: data.discipline, level: data.level, note: '' });
       return { playerId: data.playerId, discipline: data.discipline, level: data.level };
+    }
+    case 'importTeamPlanning': {
+      if (!isAdmin) throw apiError('FORBIDDEN');
+      const t = findTeam();
+      const names = ['Ben', 'David', 'Emil', 'Olaf', 'Jonas', 'Anna', 'Clara', 'Lena'];
+      const ids = { Ben: 'p-ben', David: 'p-david', Emil: 'p-emil', Olaf: 'p-orga', Jonas: 'p-demo-jonas', Anna: 'p-anna', Clara: 'p-clara' };
+      const chosen = data.names || {};
+      const list = names.map(n => ({ name: n, playerId: ids[n] || chosen[n] || '' }));
+      const open = list.filter(n => !n.playerId);
+      if (!data.dryRun && open.length) throw apiError('IMPORT_BLOCKED');
+      const first = t.teamId === 't-demo-1' && t.imported;
+      if (!data.dryRun) t.imported = true;
+      return {
+        dryRun: data.dryRun !== false, names: list, membersAdded: [], matchdaysFound: 3, matchdaysCreated: first ? 0 : 3,
+        fixturesCreated: first ? 0 : 6, answers: first ? 0 : 41, lineupPlaces: first ? 0 : 60, confirmed: first ? 0 : 3, warnings: [],
+        problems: [...open.map(n => ({ code: 'NAME_AMBIGUOUS', name: n.name })), { code: 'DATE_DIFFERS', column: 2, date: '2026-10-04' }]
+      };
     }
     case 'importNuligaSchedule': {
       const t = findTeam();
