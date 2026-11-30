@@ -3,7 +3,8 @@
 // Läuft nach app.js und nutzt dessen Helfer: callApi, cachedRead, esc, showToast, berlinToday, navigate, ERROR_MESSAGES.
 
 const TEAM_ACTIONS = new Set(['getTeamOverview', 'setMatchAvailability', 'saveLineup', 'publishLineup', 'confirmLineupPlayed',
-  'setPlayerRating', 'saveTeamMember', 'importNuligaSchedule', 'updateMatchday']);
+  'setPlayerRating', 'saveTeamMember', 'importNuligaSchedule', 'updateMatchday', 'listTeams', 'saveTeam', 'listTeamCandidates']);
+const TEAM_CHOICE_KEY = 'bms_team_id';
 
 Object.assign(ERROR_MESSAGES, {
   TEAM_NOT_FOUND: 'Es gibt noch keine Mannschaft in der App.',
@@ -19,7 +20,15 @@ Object.assign(ERROR_MESSAGES, {
   NULIGA_URL_MISSING: 'Für die Mannschaft ist kein nuLiga-Link hinterlegt.',
   NULIGA_UNREACHABLE: 'nuLiga war nicht erreichbar. Bitte später noch einmal.',
   NULIGA_NO_GAMES: 'Auf der nuLiga-Seite steht kein Spiel unserer Mannschaft.',
-  INVALID_LEVEL: 'Die Stärke geht von 1 bis 5.'
+  INVALID_LEVEL: 'Die Stärke geht von 1 bis 5.',
+  INVALID_TEAM_NAME: 'Bitte einen Namen für die Mannschaft eingeben.',
+  TEAM_NAME_TAKEN: 'Eine Mannschaft mit diesem Namen gibt es schon.',
+  INVALID_NULIGA_URL: 'Der nuLiga-Link muss mit https:// beginnen und auf liga.nu zeigen.',
+  INVALID_WHATSAPP_URL: 'Der WhatsApp-Link muss so aussehen: https://chat.whatsapp.com/…',
+  INVALID_MINIMUM: 'Die Mindestzahl geht von 0 bis 8.',
+  INVALID_SEASON: 'Die Saison bitte so schreiben: 2026-27.',
+  CATEGORY_REQUIRED: 'Bitte Herr oder Dame wählen.',
+  PLAYER_NOT_FOUND: 'Dieses Mitglied gibt es nicht oder es ist nicht aktiv.'
 });
 
 const TEAM_ANSWERS = { YES: 'Ja', MAYBE: 'Vielleicht', NO: 'Nein' };
@@ -31,38 +40,111 @@ const TEAM_STATE_TEXT = {
   CONFIRMED: 'Gespielt'
 };
 
-const team = { data: null, matchdayId: null, fixtureIdx: 0, draft: null, warnings: [] };
+// page: null Übersicht, 'md:<id>' Spieltag, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
+const team = { teams: null, canCreate: false, teamId: null, data: null, page: null, candidates: null, fixtureIdx: 0, draft: null, warnings: [] };
 
 // --- Laden und Navigation ---
+
+function storedTeamId() {
+  try { return localStorage.getItem(TEAM_CHOICE_KEY); } catch { return null; }
+}
+
+function storeTeamId(teamId) {
+  try { localStorage.setItem(TEAM_CHOICE_KEY, teamId); } catch { /* nur eine Bequemlichkeit */ }
+}
 
 async function loadTeam() {
   const body = document.getElementById('teamBody');
   if (!team.data) body.innerHTML = '<p class="settings-note">Lädt …</p>';
   try {
-    await cachedRead('getTeamOverview', {}, data => {
+    const list = await callApi('listTeams');
+    team.teams = list.teams;
+    team.canCreate = list.canCreate;
+    const known = id => team.teams.some(t => t.teamId === id);
+    if (!known(team.teamId)) {
+      const stored = storedTeamId();
+      const first = team.teams.find(t => t.active);
+      team.teamId = known(stored) ? stored : (first ? first.teamId : null);
+      team.data = null;
+    }
+    if (!team.teamId) {
+      team.data = null;
+      renderTeam();
+      return;
+    }
+    await cachedRead('getTeamOverview', { teamId: team.teamId }, data => {
+      if (data.team.teamId !== team.teamId) return;
       team.data = data;
       renderTeam();
-    }, { always: true });
+    }, { always: true, slot: 'getTeamOverview' });
+    if (team.page === 'squad' && team.data && team.data.canPlan) await loadCandidates();
   } catch (err) {
     body.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }
 }
 
-function openMatchday(matchdayId) {
+async function loadCandidates() {
+  try {
+    team.candidates = (await callApi('listTeamCandidates', { teamId: team.teamId })).players;
+  } catch (err) {
+    team.candidates = [];
+    showToast(err.message);
+  }
+  renderTeam();
+}
+
+function openTeamPage(page) {
   navigate(() => {
-    team.matchdayId = matchdayId;
+    team.page = page;
     team.fixtureIdx = 0;
     team.draft = null;
     team.warnings = [];
     renderTeam();
   });
+  if (page === 'squad') {
+    team.candidates = null;
+    loadCandidates();
+  }
+}
+
+function chooseTeam(teamId) {
+  if (team.draft && team.draft.dirty && !window.confirm('Die Aufstellung ist nicht gespeichert. Trotzdem wechseln?')) return;
+  team.teamId = teamId;
+  team.data = null;
+  team.page = null;
+  team.draft = null;
+  storeTeamId(teamId);
+  history.replaceState(navSnapshot(), '');
+  loadTeam();
 }
 
 function renderTeam() {
   const body = document.getElementById('teamBody');
+  if (team.page === 'new') {
+    body.innerHTML = `<button class="orga-back" data-team-back>‹ Zurück</button>${teamFormHtml(null)}`;
+    return;
+  }
+  if (!team.teamId) {
+    body.innerHTML = team.canCreate
+      ? `<p class="settings-note">Es gibt noch keine Mannschaft. Lege die erste an.</p>${teamFormHtml(null)}`
+      : '<p class="settings-note">Es gibt noch keine Mannschaft in der App.</p>';
+    return;
+  }
   if (!team.data) return;
-  const md = team.matchdayId && team.data.matchdays.find(m => m.matchdayId === team.matchdayId);
-  body.innerHTML = md ? matchdayPageHtml(md) : overviewHtml();
+  const switcher = teamSwitcherHtml();
+  const md = team.page && team.page.startsWith('md:') && team.data.matchdays.find(m => m.matchdayId === team.page.substring(3));
+  if (md) body.innerHTML = switcher + matchdayPageHtml(md);
+  else if (team.page === 'squad' && team.data.canPlan) body.innerHTML = switcher + squadPageHtml();
+  else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = switcher + `<button class="orga-back" data-team-back>‹ Zurück</button>${teamFormHtml(team.data)}`;
+  else body.innerHTML = switcher + overviewHtml();
+}
+
+// Mehrere Mannschaften: eigene zuerst, Wahl bleibt auf dem Gerät gemerkt
+function teamSwitcherHtml() {
+  const visible = (team.teams || []).filter(t => t.active || t.teamId === team.teamId);
+  if (visible.length < 2) return '';
+  return `<div class="team-tabs team-switch" role="group" aria-label="Mannschaft">${visible.map(t =>
+    `<button class="team-tab" aria-pressed="${t.teamId === team.teamId}" data-team-switch="${esc(t.teamId)}">${esc(t.name)}${t.isMember || t.canPlan ? '' : ' <small>(nur Spielplan)</small>'}${t.active ? '' : ' <small>(stillgelegt)</small>'}</button>`).join('')}</div>`;
 }
 
 // --- Hilfen ---
@@ -235,12 +317,96 @@ function practiceHtml() {
 }
 
 function plannerToolsHtml() {
+  const count = (team.data.members || []).length;
   return `<section class="team-tools">
       <h3 class="team-sub">Für Planer</h3>
-      <button class="btn btn-secondary" id="teamImportBtn">Spielplan aus nuLiga holen</button>
-      <p class="settings-note">Holt neue und geänderte Termine. Antworten und Aufstellungen bleiben erhalten.</p>
+      <div class="team-tool-buttons">
+        <button class="btn btn-secondary" data-team-page="squad">Kader bearbeiten (${count})</button>
+        <button class="btn btn-secondary" data-team-page="settings">Mannschaft bearbeiten</button>
+        <button class="btn btn-secondary" id="teamImportBtn">Spielplan aus nuLiga holen</button>
+        ${team.canCreate ? '<button class="btn btn-secondary" data-team-page="new">Neue Mannschaft anlegen</button>' : ''}
+      </div>
+      <p class="settings-note">nuLiga holt neue und geänderte Termine. Antworten und Aufstellungen bleiben erhalten.</p>
       ${ratingsHtml()}
     </section>`;
+}
+
+// --- Kader ---
+
+function squadPageHtml() {
+  const d = team.data;
+  const members = d.members || [];
+  const roleText = { PLAYER: 'Spieler', RESERVE: 'Ersatz', CAPTAIN: 'Mannschaftsführer' };
+  const row = m => {
+    // Den Mannschaftsführer ernennt und ändert nur ein Admin
+    const role = d.isAdmin
+      ? `<select data-team-role="${esc(m.playerId)}" aria-label="Rolle von ${esc(m.name)}">${['PLAYER', 'RESERVE', 'CAPTAIN'].map(r =>
+          `<option value="${r}"${m.role === r ? ' selected' : ''}>${roleText[r]}</option>`).join('')}</select>`
+      : m.role === 'CAPTAIN'
+        ? '<span class="team-chip">Mannschaftsführer</span>'
+        : `<select data-team-role="${esc(m.playerId)}" aria-label="Rolle von ${esc(m.name)}">${['PLAYER', 'RESERVE'].map(r =>
+            `<option value="${r}"${m.role === r ? ' selected' : ''}>${roleText[r]}</option>`).join('')}</select>`;
+    const remove = m.role === 'CAPTAIN' && !d.isAdmin ? '' : `<button class="team-link" data-team-remove="${esc(m.playerId)}">Aus dem Kader nehmen</button>`;
+    return `<li class="team-squad-row">
+      <span class="team-squad-name">${esc(m.name)}</span>
+      <select data-team-cat="${esc(m.playerId)}" aria-label="Herr oder Dame: ${esc(m.name)}">
+        <option value="M"${m.category === 'M' ? ' selected' : ''}>Herr</option><option value="W"${m.category === 'W' ? ' selected' : ''}>Dame</option></select>
+      ${role}${remove}
+    </li>`;
+  };
+  const candidates = team.candidates;
+  const addForm = candidates === null
+    ? '<p class="settings-note">Mitglieder werden geladen …</p>'
+    : candidates.length
+      ? `<div class="team-add">
+          <select id="teamAddPlayer" aria-label="Mitglied"><option value="">Mitglied wählen</option>${candidates.map(p => `<option value="${esc(p.playerId)}">${esc(p.name)}</option>`).join('')}</select>
+          <select id="teamAddCat" aria-label="Herr oder Dame"><option value="">Herr/Dame</option><option value="M">Herr</option><option value="W">Dame</option></select>
+          <button class="btn btn-primary" id="teamAddBtn">Aufnehmen</button>
+        </div>`
+      : '<p class="settings-note">Alle aktiven Mitglieder sind schon im Kader.</p>';
+  const former = d.formerMembers || [];
+  return `<button class="orga-back" data-team-back>‹ Zurück</button>
+    <h3 class="team-sub">Kader ${esc(d.team.name)}</h3>
+    <p class="settings-note">Herr oder Dame zählt nur für die Plätze in der Aufstellung. Wer den Kader verlässt, bleibt mit seinen Spielen in der Statistik.</p>
+    <ul class="team-squad">${members.map(row).join('') || '<li class="settings-note">Noch niemand im Kader.</li>'}</ul>
+    <h3 class="team-sub">Mitglied aufnehmen</h3>
+    ${addForm}
+    ${former.length ? `<h3 class="team-sub">Früher im Kader</h3><ul class="team-squad">${former.map(m => `<li class="team-squad-row">
+        <span class="team-squad-name">${esc(m.name)}</span>
+        <button class="team-link" data-team-readd="${esc(m.playerId)}" data-cat="${esc(m.category)}">Wieder aufnehmen</button></li>`).join('')}</ul>` : ''}`;
+}
+
+// --- Mannschaft anlegen oder bearbeiten ---
+
+function teamFormHtml(d) {
+  const isNew = !d;
+  const s = d ? (d.settings || {}) : {};
+  const t = d ? d.team : {};
+  const canRename = isNew || d.isAdmin;
+  const field = (id, label, value, attrs = '') => `<label class="team-field"><span>${label}</span><input id="${id}" value="${esc(value || '')}" ${attrs}></label>`;
+  return `<section class="team-form">
+      <h3 class="team-sub">${isNew ? 'Neue Mannschaft' : 'Mannschaft bearbeiten'}</h3>
+      ${field('teamFormName', 'Name', t.name, `maxlength="60" ${canRename ? '' : 'disabled'} placeholder="SV Union Lohne 2"`)}
+      ${canRename ? '' : '<p class="settings-note">Den Namen ändert ein Admin.</p>'}
+      ${field('teamFormLeague', 'Liga', t.league, 'maxlength="60" placeholder="Bezirksliga"')}
+      ${isNew ? '' : `
+      ${field('teamFormSeason', 'Saison', s.leagueSeasonId, 'maxlength="7" placeholder="2026-27"')}
+      ${field('teamFormNuliga', 'nuLiga-Link der Staffel', s.nuligaUrl, 'type="url" placeholder="https://…liga.nu/…groupPage?…"')}
+      ${field('teamFormNuligaName', 'Name in nuLiga', s.nuligaTeamName, 'maxlength="60" placeholder="SV Union Lohne 1"')}
+      ${field('teamFormWhatsapp', 'WhatsApp-Gruppe (Einladungslink)', d.whatsappGroupUrl, 'type="url" placeholder="https://chat.whatsapp.com/…"')}
+      <p class="settings-note">Den WhatsApp-Link sieht nur der Kader.</p>
+      <div class="team-form-row">
+        ${field('teamFormMinMen', 'Mindestens Herren', t.minMen, 'type="number" min="0" max="8" inputmode="numeric"')}
+        ${field('teamFormMinWomen', 'Mindestens Damen', t.minWomen, 'type="number" min="0" max="8" inputmode="numeric"')}
+      </div>`}
+      <div class="action-buttons"><button class="btn btn-primary" id="${isNew ? 'teamCreateBtn' : 'teamSettingsSaveBtn'}">${isNew ? 'Anlegen' : 'Speichern'}</button></div>
+      ${!isNew && d.isAdmin ? '<button class="team-link team-danger" id="teamRetireBtn">Mannschaft stilllegen</button><p class="settings-note">Stilllegen löscht nichts. Spieltage, Aufstellungen und Spielpraxis bleiben erhalten.</p>' : ''}
+    </section>`;
+}
+
+function formValue(id) {
+  const el = document.getElementById(id);
+  return el ? el.value.trim() : undefined;
 }
 
 function ratingsHtml() {
@@ -433,7 +599,59 @@ document.addEventListener('click', async event => {
   if (!root || !root.contains(event.target)) return;
   const t = event.target.closest('button');
   if (!t) return;
-  if (t.dataset.teamOpen) return openMatchday(t.dataset.teamOpen);
+  if (t.dataset.teamOpen) return openTeamPage('md:' + t.dataset.teamOpen);
+  if (t.dataset.teamPage) return openTeamPage(t.dataset.teamPage);
+  if (t.dataset.teamSwitch) return chooseTeam(t.dataset.teamSwitch);
+  if (t.id === 'teamAddBtn') {
+    const playerId = formValue('teamAddPlayer');
+    const category = formValue('teamAddCat');
+    if (!playerId) return showToast('Bitte ein Mitglied wählen.');
+    if (!category) return showToast('Bitte Herr oder Dame wählen.');
+    const r = await teamSave('saveTeamMember', { teamId: team.teamId, playerId, category }, 'Aufgenommen.');
+    if (r) await loadCandidates();
+    return;
+  }
+  if (t.dataset.teamRemove) {
+    if (!window.confirm(`${memberName(t.dataset.teamRemove)} aus dem Kader nehmen? Die Spiele bleiben in der Statistik.`)) return;
+    const r = await teamSave('saveTeamMember', { teamId: team.teamId, playerId: t.dataset.teamRemove, active: false }, 'Aus dem Kader genommen.');
+    if (r) await loadCandidates();
+    return;
+  }
+  if (t.dataset.teamReadd) {
+    const r = await teamSave('saveTeamMember', { teamId: team.teamId, playerId: t.dataset.teamReadd, active: true, ...(t.dataset.cat ? {} : { category: 'M' }) }, 'Wieder im Kader.');
+    if (r) await loadCandidates();
+    return;
+  }
+  if (t.id === 'teamCreateBtn') {
+    const r = await teamSave('saveTeam', { name: formValue('teamFormName'), league: formValue('teamFormLeague') }, 'Mannschaft angelegt.');
+    if (r) {
+      team.page = null;
+      chooseTeam(r.teamId);
+    }
+    return;
+  }
+  if (t.id === 'teamSettingsSaveBtn') {
+    const data = {
+      teamId: team.teamId, league: formValue('teamFormLeague'), leagueSeasonId: formValue('teamFormSeason'),
+      nuligaUrl: formValue('teamFormNuliga'), nuligaTeamName: formValue('teamFormNuligaName'), whatsappGroupUrl: formValue('teamFormWhatsapp'),
+      minMen: Number(formValue('teamFormMinMen')), minWomen: Number(formValue('teamFormMinWomen'))
+    };
+    if (team.data.isAdmin) data.name = formValue('teamFormName');
+    const r = await teamSave('saveTeam', data, 'Gespeichert.');
+    if (r) history.back();
+    return;
+  }
+  if (t.id === 'teamRetireBtn') {
+    if (!window.confirm(`${team.data.team.name} stilllegen? Für Spieler verschwindet sie aus der App, gelöscht wird nichts.`)) return;
+    const r = await teamSave('saveTeam', { teamId: team.teamId, active: false }, 'Stillgelegt.');
+    if (r) {
+      team.teamId = null;
+      team.page = null;
+      history.replaceState(navSnapshot(), '');
+      loadTeam();
+    }
+    return;
+  }
   if (t.hasAttribute('data-team-back')) return history.back();
   if (t.dataset.teamAnswer) {
     return teamSave('setMatchAvailability', { matchdayId: t.dataset.md, answer: t.dataset.teamAnswer }, `Gespeichert: ${TEAM_ANSWERS[t.dataset.teamAnswer]}.`);
@@ -448,7 +666,7 @@ document.addEventListener('click', async event => {
     team.warnings = [];
     return renderTeam();
   }
-  const md = team.matchdayId && team.data.matchdays.find(m => m.matchdayId === team.matchdayId);
+  const md = team.page && team.page.startsWith('md:') && team.data.matchdays.find(m => m.matchdayId === team.page.substring(3));
   if (t.id === 'teamSaveBtn' && md) return saveDraft(md);
   if (t.id === 'teamPublishBtn' && md) {
     if (team.draft && team.draft.dirty && !(await saveDraft(md))) return;
@@ -463,7 +681,7 @@ document.addEventListener('click', async event => {
     return teamSave('confirmLineupPlayed', { matchdayId: md.matchdayId }, 'Bestätigt.');
   }
   if (t.id === 'teamImportBtn') {
-    const r = await teamSave('importNuligaSchedule', {}, null);
+    const r = await teamSave('importNuligaSchedule', { teamId: team.teamId }, null);
     if (r) {
       const neu = r.newOpponents && r.newOpponents.length ? ` Neue Gegner: ${r.newOpponents.join(', ')}.` : '';
       showToast(`${r.matchdaysCreated} neue, ${r.matchdaysUpdated} geänderte, ${r.matchdaysMoved} verschobene Spieltage.${neu}`, 6000);
@@ -487,35 +705,62 @@ document.addEventListener('change', event => {
     teamSave('setMatchAvailability', { matchdayId: el.dataset.md, playerId: el.dataset.teamFor, answer: el.value }, 'Antwort eingetragen.');
     return;
   }
+  if (el.dataset.teamCat) {
+    teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamCat, category: el.value }, 'Gespeichert.');
+    return;
+  }
+  if (el.dataset.teamRole) {
+    teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamRole, role: el.value }, 'Rolle gespeichert.');
+    return;
+  }
   if (el.dataset.teamRating && el.value) {
-    teamSave('setPlayerRating', { playerId: el.dataset.teamRating, discipline: el.dataset.art, level: Number(el.value) }, 'Stärke gespeichert.');
+    teamSave('setPlayerRating', { teamId: team.teamId, playerId: el.dataset.teamRating, discipline: el.dataset.art, level: Number(el.value) }, 'Stärke gespeichert.');
   }
 });
 
-// --- Demo ohne Server: erfundene Mannschaft, Ben ist Mannschaftsführer ---
+// --- Demo ohne Server: zwei erfundene Mannschaften. Ben führt die 1., Olaf die 2. Admins dürfen alles. ---
+
+const TEAM_DEMO_SLOTS = [
+  { slot: 'HE1', name: 'Herren 1', art: 'E', places: ['M'] }, { slot: 'HE2', name: 'Herren 2', art: 'E', places: ['M'] },
+  { slot: 'HE3', name: 'Herren 3', art: 'E', places: ['M'] }, { slot: 'HD1', name: 'Herren Doppel 1', art: 'D', places: ['M', 'M'] },
+  { slot: 'HD2', name: 'Herren Doppel 2', art: 'D', places: ['M', 'M'] }, { slot: 'MX', name: 'Mixed', art: 'X', places: ['M', 'W'] },
+  { slot: 'DE', name: 'Damen 1', art: 'E', places: ['W'] }, { slot: 'DD', name: 'Damen Doppel', art: 'D', places: ['W', 'W'] }
+];
 
 const teamDemo = (() => {
   const today = new Date(berlinToday() + 'T00:00:00Z');
   const day = n => new Date(today.getTime() + n * 86400000).toISOString().substring(0, 10);
-  const members = [
-    ['p-ben', 'Ben S.', 'M', 'CAPTAIN'], ['p-david', 'David D.', 'M'], ['p-emil', 'Emil E.', 'M'], ['p-orga', 'Olaf O.', 'M'],
-    ['p-demo-jonas', 'Jonas K.', 'M'], ['p-anna', 'Anna M.', 'W'], ['p-clara', 'Clara K.', 'W'], ['p-demo-lena', 'Lena B.', 'W']
-  ].map(([playerId, name, category, role]) => ({ playerId, name, category, role: role || 'PLAYER' }));
+  const member = ([playerId, category, role]) => ({ playerId, category, role: role || 'PLAYER', active: true });
   const md = (id, n, date, state, fixtures, extra = {}) => ({ matchdayId: id, number: n, date, status: 'PLANNED', lineupState: state,
-    meetingDate: '', meetTime: '', homeDay: false, host: '', venue: null, fixtures, ...extra });
+    meetingDate: thursdayBefore(date), meetTime: '', homeDay: false, host: '', venue: null, fixtures, ...extra });
   const fx = (id, opponent, home, start, result = '') => ({ fixtureId: id, opponent, home, start, result, lineup: [] });
-  const matchdays = [
-    md('md-1', 1, day(-60), 'CONFIRMED', [fx('fx-1a', 'TV Musterstadt 1', false, '10:00', '5:3'), fx('fx-1b', 'SC Beispiel 2', false, '12:00', '3:5')], { host: 'TV Musterstadt' }),
-    md('md-2', 2, day(10), 'OPEN', [fx('fx-2a', 'TSV Irgendwo 1', true, '10:00'), fx('fx-2b', 'SC Beispiel 2', true, '12:00')], { homeDay: true, host: 'SV Union Lohne 1', venue: { name: 'Halle Lohne', address: '' } }),
-    md('md-3', 3, day(45), 'OPEN', [fx('fx-3a', 'TV Musterstadt 1', false, '10:00'), fx('fx-3b', 'TSV Irgendwo 1', false, '12:00')], { host: 'SC Beispiel' })
-  ];
-  matchdays.forEach(m => { m.meetingDate = thursdayBefore(m.date); });
+
+  const first = {
+    teamId: 't-demo-1', name: 'SV Union Lohne 1', league: 'Bezirksliga (Demo)', active: true, minMen: 4, minWomen: 2,
+    settings: { nuligaUrl: '', nuligaTeamName: 'SV Union Lohne 1', leagueSeasonId: '2026-27' }, whatsappGroupUrl: 'https://chat.whatsapp.com/Demo',
+    members: [['p-ben', 'M', 'CAPTAIN'], ['p-david', 'M'], ['p-emil', 'M'], ['p-orga', 'M'], ['p-demo-jonas', 'M'],
+      ['p-anna', 'W'], ['p-clara', 'W'], ['p-demo-lena', 'W']].map(member),
+    matchdays: [
+      md('md-1', 1, day(-60), 'CONFIRMED', [fx('fx-1a', 'TV Musterstadt 1', false, '10:00', '5:3'), fx('fx-1b', 'SC Beispiel 2', false, '12:00', '3:5')], { host: 'TV Musterstadt' }),
+      md('md-2', 2, day(10), 'OPEN', [fx('fx-2a', 'TSV Irgendwo 1', true, '10:00'), fx('fx-2b', 'SC Beispiel 2', true, '12:00')], { homeDay: true, host: 'SV Union Lohne 1', venue: { name: 'Halle Lohne', address: '' } }),
+      md('md-3', 3, day(45), 'OPEN', [fx('fx-3a', 'TV Musterstadt 1', false, '10:00'), fx('fx-3b', 'TSV Irgendwo 1', false, '12:00')], { host: 'SC Beispiel' })
+    ],
+    availability: { 'md-1': {}, 'md-2': { 'p-ben': 'YES', 'p-david': 'YES', 'p-orga': 'MAYBE', 'p-demo-jonas': 'YES', 'p-anna': 'YES', 'p-clara': 'NO', 'p-demo-lena': 'YES' }, 'md-3': {} },
+    trips: {}, ratings: []
+  };
   const lineup = [['HE1', 1, 'p-ben'], ['HE2', 1, 'p-david'], ['HE3', 1, 'p-emil'], ['HD1', 1, 'p-ben'], ['HD1', 2, 'p-orga'],
     ['HD2', 1, 'p-david'], ['HD2', 2, 'p-demo-jonas'], ['MX', 1, 'p-emil'], ['MX', 2, 'p-anna'], ['DE', 1, 'p-clara'], ['DD', 1, 'p-anna'], ['DD', 2, 'p-demo-lena']];
-  matchdays[0].fixtures.forEach(f => { f.lineup = lineup.map(([slot, position, playerId]) => ({ slot, position, playerId })); });
-  const availability = { 'md-1': {}, 'md-2': { 'p-ben': 'YES', 'p-david': 'YES', 'p-orga': 'MAYBE', 'p-demo-jonas': 'YES', 'p-anna': 'YES', 'p-clara': 'NO', 'p-demo-lena': 'YES' }, 'md-3': {} };
-  members.forEach(m => { availability['md-1'][m.playerId] = 'YES'; });
-  return { members, matchdays, availability, trips: {}, ratings: [] };
+  first.matchdays[0].fixtures.forEach(f => { f.lineup = lineup.map(([slot, position, playerId]) => ({ slot, position, playerId })); });
+  first.members.forEach(m => { first.availability['md-1'][m.playerId] = 'YES'; });
+
+  const second = {
+    teamId: 't-demo-2', name: 'SV Union Lohne 2', league: 'Kreisliga (Demo)', active: true, minMen: 4, minWomen: 2,
+    settings: { nuligaUrl: '', nuligaTeamName: 'SV Union Lohne 2', leagueSeasonId: '2026-27' }, whatsappGroupUrl: '',
+    members: [['p-orga', 'M', 'CAPTAIN'], ['p-demo-jonas', 'M'], ['p-demo-tim', 'M'], ['p-demo-paul', 'M'], ['p-anna', 'W'], ['p-demo-mia', 'W']].map(member),
+    matchdays: [md('md-21', 1, day(17), 'OPEN', [fx('fx-21a', 'TV Musterstadt 2', false, '14:00'), fx('fx-21b', 'SC Beispiel 3', false, '16:00')], { host: 'TV Musterstadt' })],
+    availability: { 'md-21': { 'p-orga': 'YES', 'p-demo-tim': 'YES' } }, trips: {}, ratings: []
+  };
+  return { teams: [first, second] };
 })();
 
 function thursdayBefore(iso) {
@@ -526,98 +771,178 @@ function thursdayBefore(iso) {
   return new Date(date.getTime() - back * 86400000).toISOString().substring(0, 10);
 }
 
+// Namen der Demo: Personen aus app.js, dazu erfundene Kaderspieler
+function teamDemoName(playerId) {
+  const extra = { 'p-demo-jonas': 'Jonas K.', 'p-demo-lena': 'Lena B.', 'p-demo-tim': 'Tim R.', 'p-demo-paul': 'Paul W.', 'p-demo-mia': 'Mia S.' };
+  if (extra[playerId]) return extra[playerId];
+  const u = typeof mockDb !== 'undefined' ? Object.values(mockDb.users).find(x => x.playerId === playerId) : null;
+  return u ? `${u.firstName} ${u.lastName.charAt(0)}.` : playerId;
+}
+
 function teamMockApi(action, data, user) {
-  const demo = teamDemo;
-  const slots = [
-    { slot: 'HE1', name: 'Herren 1', art: 'E', places: ['M'] }, { slot: 'HE2', name: 'Herren 2', art: 'E', places: ['M'] },
-    { slot: 'HE3', name: 'Herren 3', art: 'E', places: ['M'] }, { slot: 'HD1', name: 'Herren Doppel 1', art: 'D', places: ['M', 'M'] },
-    { slot: 'HD2', name: 'Herren Doppel 2', art: 'D', places: ['M', 'M'] }, { slot: 'MX', name: 'Mixed', art: 'X', places: ['M', 'W'] },
-    { slot: 'DE', name: 'Damen 1', art: 'E', places: ['W'] }, { slot: 'DD', name: 'Damen Doppel', art: 'D', places: ['W', 'W'] }
-  ];
-  const planner = user.role === 'ADMIN' || demo.members.some(m => m.playerId === user.playerId && m.role === 'CAPTAIN');
-  const member = demo.members.some(m => m.playerId === user.playerId);
-  const findMd = id => {
-    const md = demo.matchdays.find(m => m.matchdayId === id);
-    if (!md) throw apiError('MATCHDAY_NOT_FOUND');
-    return md;
+  const isAdmin = user.role === 'ADMIN';
+  const active = t => t.members.filter(m => m.active);
+  const canPlan = t => isAdmin || active(t).some(m => m.playerId === user.playerId && m.role === 'CAPTAIN');
+  const visibleTeams = () => teamDemo.teams.filter(t => t.active || isAdmin);
+  const findTeam = () => {
+    const list = teamDemo.teams.filter(t => t.active || isAdmin);
+    const t = data.teamId ? list.find(x => x.teamId === data.teamId) : (list.filter(x => x.active).length === 1 ? list[0] : null);
+    if (!t) throw apiError(data.teamId ? 'TEAM_NOT_FOUND' : 'TEAM_REQUIRED');
+    return t;
   };
-  const practice = () => demo.members.map(m => {
+  const teamOfMd = id => {
+    const t = teamDemo.teams.find(x => x.matchdays.some(m => m.matchdayId === id));
+    if (!t) throw apiError('MATCHDAY_NOT_FOUND');
+    return [t, t.matchdays.find(m => m.matchdayId === id)];
+  };
+  const practice = t => active(t).map(m => {
     const p = { playerId: m.playerId, games: 0, E: 0, D: 0, X: 0, yes: 0 };
-    demo.matchdays.forEach(md => {
+    t.matchdays.forEach(md => {
       if (md.lineupState === 'CONFIRMED') md.fixtures.forEach(f => f.lineup.forEach(l => {
-        if (l.playerId === m.playerId) { p.games++; p[slots.find(s => s.slot === l.slot).art]++; }
+        if (l.playerId === m.playerId) { p.games++; p[TEAM_DEMO_SLOTS.find(s => s.slot === l.slot).art]++; }
       }));
-      if ((md.date < berlinToday() || md.lineupState === 'CONFIRMED') && demo.availability[md.matchdayId][m.playerId] === 'YES') p.yes++;
+      if ((md.date < berlinToday() || md.lineupState === 'CONFIRMED') && (t.availability[md.matchdayId] || {})[m.playerId] === 'YES') p.yes++;
     });
     return p;
   });
   switch (action) {
+    case 'listTeams':
+      return {
+        canCreate: isAdmin,
+        teams: visibleTeams().map(t => ({ teamId: t.teamId, name: t.name, league: t.league, active: t.active,
+          isMember: active(t).some(m => m.playerId === user.playerId), canPlan: canPlan(t) }))
+          .sort((a, b) => Number(b.active) - Number(a.active) || Number(b.isMember) - Number(a.isMember) || a.name.localeCompare(b.name))
+      };
     case 'getTeamOverview': {
+      const t = findTeam();
+      const planner = canPlan(t);
+      const member = active(t).some(m => m.playerId === user.playerId);
       const inSquad = planner || member;
-      const name = id => (demo.members.find(m => m.playerId === id) || {}).name || '';
       const out = {
-        team: { teamId: 't-demo', name: 'SV Union Lohne 1', league: 'Bezirksliga (Demo)', minMen: 4, minWomen: 2 },
-        canPlan: planner, isMember: member, slots,
-        matchdays: demo.matchdays.map(md => {
+        team: { teamId: t.teamId, name: t.name, league: t.league, minMen: t.minMen, minWomen: t.minWomen },
+        isAdmin, canPlan: planner, isMember: member, slots: TEAM_DEMO_SLOTS,
+        matchdays: t.matchdays.map(md => {
           const visible = planner || (inSquad && (md.lineupState === 'PUBLISHED' || md.lineupState === 'CONFIRMED'));
-          const row = { ...md, fixtures: md.fixtures.map(f => ({ ...f, lineup: visible ? f.lineup.filter(l => l.playerId).map(l => ({ ...l, name: name(l.playerId) })) : undefined })) };
-          if (member) row.mine = { answer: demo.availability[md.matchdayId][user.playerId] || '', joinsTrip: (demo.trips[md.matchdayId] || {})[user.playerId] || '' };
-          if (inSquad) row.availability = Object.entries(demo.availability[md.matchdayId]).map(([playerId, answer]) => ({ playerId, answer, joinsTrip: (demo.trips[md.matchdayId] || {})[playerId] || '' }));
+          const row = { ...md, fixtures: md.fixtures.map(f => ({ ...f, lineup: visible ? f.lineup.filter(l => l.playerId).map(l => ({ ...l, name: teamDemoName(l.playerId) })) : undefined })) };
+          const answers = t.availability[md.matchdayId] || {};
+          const trips = t.trips[md.matchdayId] || {};
+          if (member) row.mine = { answer: answers[user.playerId] || '', joinsTrip: trips[user.playerId] || '' };
+          if (inSquad) row.availability = Object.entries(answers).map(([playerId, answer]) => ({ playerId, answer, joinsTrip: trips[playerId] || '' }));
           return row;
         })
       };
       if (inSquad) {
-        out.members = demo.members;
-        out.practice = practice();
-        out.whatsappGroupUrl = 'https://chat.whatsapp.com/';
+        out.members = active(t).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category, role: m.role }));
+        out.practice = practice(t);
+        out.whatsappGroupUrl = t.whatsappGroupUrl;
       }
-      if (planner) out.ratings = demo.ratings.slice();
+      if (planner) {
+        out.ratings = t.ratings.slice();
+        out.settings = { ...t.settings };
+        out.formerMembers = t.members.filter(m => !m.active).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category }));
+      }
       return out;
     }
+    case 'listTeamCandidates': {
+      const t = findTeam();
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      const inSquad = new Set(active(t).map(m => m.playerId));
+      const all = [...Object.values(mockDb.users).map(u => u.playerId), 'p-demo-jonas', 'p-demo-lena', 'p-demo-tim', 'p-demo-paul', 'p-demo-mia'];
+      return { teamId: t.teamId, players: [...new Set(all)].filter(id => !inSquad.has(id)).map(id => ({ playerId: id, name: teamDemoName(id) })).sort((a, b) => a.name.localeCompare(b.name)) };
+    }
+    case 'saveTeamMember': {
+      const t = findTeam();
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      if (data.role === 'CAPTAIN' && !isAdmin) throw apiError('FORBIDDEN');
+      let m = t.members.find(x => x.playerId === data.playerId);
+      if (!m) {
+        if (!data.category) throw apiError('CATEGORY_REQUIRED');
+        m = { playerId: data.playerId, category: data.category, role: 'PLAYER', active: true };
+        t.members.push(m);
+      }
+      if (m.role === 'CAPTAIN' && !isAdmin && data.role && data.role !== 'CAPTAIN') throw apiError('FORBIDDEN');
+      if (data.category) m.category = data.category;
+      if (data.role) m.role = data.role;
+      m.active = data.active !== false;
+      return { playerId: m.playerId, active: m.active, role: m.role, category: m.category };
+    }
+    case 'saveTeam': {
+      if (!data.teamId) {
+        if (!isAdmin) throw apiError('FORBIDDEN');
+        if (!data.name) throw apiError('INVALID_TEAM_NAME');
+        if (teamDemo.teams.some(t => t.active && t.name.toLowerCase() === data.name.toLowerCase())) throw apiError('TEAM_NAME_TAKEN');
+        const t = { teamId: 't-demo-' + Date.now(), name: data.name, league: data.league || '', active: true, minMen: 4, minWomen: 2,
+          settings: { nuligaUrl: '', nuligaTeamName: data.name, leagueSeasonId: '' }, whatsappGroupUrl: '', members: [], matchdays: [], availability: {}, trips: {}, ratings: [] };
+        teamDemo.teams.push(t);
+        return { teamId: t.teamId, name: t.name, active: true };
+      }
+      const t = findTeam();
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      if (data.active !== undefined && !isAdmin) throw apiError('FORBIDDEN');
+      if (data.name !== undefined && !isAdmin && data.name !== t.name) throw apiError('FORBIDDEN');
+      if (data.whatsappGroupUrl && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/.test(data.whatsappGroupUrl)) throw apiError('INVALID_WHATSAPP_URL');
+      if (data.nuligaUrl && !/^https:\/\/[a-z0-9.-]*liga\.nu\//i.test(data.nuligaUrl)) throw apiError('INVALID_NULIGA_URL');
+      if (data.leagueSeasonId && !/^\d{4}-\d{2}$/.test(data.leagueSeasonId)) throw apiError('INVALID_SEASON');
+      for (const key of ['minMen', 'minWomen']) if (data[key] !== undefined && !(Number.isInteger(data[key]) && data[key] >= 0 && data[key] <= 8)) throw apiError('INVALID_MINIMUM');
+      if (data.name) t.name = data.name;
+      if (data.league !== undefined) t.league = data.league;
+      if (data.minMen !== undefined) t.minMen = data.minMen;
+      if (data.minWomen !== undefined) t.minWomen = data.minWomen;
+      if (data.whatsappGroupUrl !== undefined) t.whatsappGroupUrl = data.whatsappGroupUrl;
+      ['nuligaUrl', 'nuligaTeamName', 'leagueSeasonId'].forEach(k => { if (data[k] !== undefined) t.settings[k] = data[k]; });
+      if (data.active !== undefined) t.active = data.active !== false;
+      return { teamId: t.teamId, name: t.name, active: t.active };
+    }
     case 'setMatchAvailability': {
-      const md = findMd(data.matchdayId);
+      const [t, md] = teamOfMd(data.matchdayId);
       const playerId = data.playerId || user.playerId;
-      if (playerId !== user.playerId && !planner) throw apiError('FORBIDDEN');
-      if (!demo.members.some(m => m.playerId === playerId)) throw apiError('NOT_IN_SQUAD');
+      if (playerId !== user.playerId && !canPlan(t)) throw apiError('FORBIDDEN');
+      if (!active(t).some(m => m.playerId === playerId)) throw apiError('NOT_IN_SQUAD');
       if (md.lineupState === 'CONFIRMED') throw apiError('MATCHDAY_CLOSED');
-      if (data.answer) demo.availability[md.matchdayId][playerId] = data.answer;
-      if (data.joinsTrip !== undefined) (demo.trips[md.matchdayId] = demo.trips[md.matchdayId] || {})[playerId] = data.joinsTrip ? 'YES' : 'NO';
-      return { matchdayId: md.matchdayId, playerId, answer: demo.availability[md.matchdayId][playerId] || '' };
+      t.availability[md.matchdayId] = t.availability[md.matchdayId] || {};
+      if (data.answer) t.availability[md.matchdayId][playerId] = data.answer;
+      if (data.joinsTrip !== undefined) (t.trips[md.matchdayId] = t.trips[md.matchdayId] || {})[playerId] = data.joinsTrip ? 'YES' : 'NO';
+      return { matchdayId: md.matchdayId, playerId, answer: t.availability[md.matchdayId][playerId] || '' };
     }
     case 'saveLineup': {
-      if (!planner) throw apiError('FORBIDDEN');
-      const md = demo.matchdays.find(m => m.fixtures.some(f => f.fixtureId === data.fixtureId));
-      if (!md) throw apiError('FIXTURE_NOT_FOUND');
+      const t = teamDemo.teams.find(x => x.matchdays.some(m => m.fixtures.some(f => f.fixtureId === data.fixtureId)));
+      if (!t) throw apiError('FIXTURE_NOT_FOUND');
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      const md = t.matchdays.find(m => m.fixtures.some(f => f.fixtureId === data.fixtureId));
       const f = md.fixtures.find(x => x.fixtureId === data.fixtureId);
       f.lineup = data.entries.filter(e => e.playerId).map(e => ({ slot: e.slot, position: e.position, playerId: e.playerId }));
       if (md.lineupState === 'OPEN') md.lineupState = 'DRAFT';
-      const answers = demo.availability[md.matchdayId];
+      const answers = t.availability[md.matchdayId] || {};
       const warnings = f.lineup.filter(l => answers[l.playerId] !== 'YES').map(l => ({ code: answers[l.playerId] === 'NO' ? 'PLAYER_DECLINED' : 'PLAYER_NOT_CONFIRMED', slot: l.slot, playerId: l.playerId }));
       return { fixtureId: f.fixtureId, warnings, lineupState: md.lineupState };
     }
     case 'publishLineup': {
-      if (!planner) throw apiError('FORBIDDEN');
-      const md = findMd(data.matchdayId);
+      const [t, md] = teamOfMd(data.matchdayId);
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
       if (md.lineupState === 'OPEN') throw apiError('LINEUP_NOT_READY');
       md.lineupState = 'PUBLISHED';
       return { matchdayId: md.matchdayId, lineupState: 'PUBLISHED' };
     }
     case 'confirmLineupPlayed': {
-      if (!planner) throw apiError('FORBIDDEN');
-      const md = findMd(data.matchdayId);
+      const [t, md] = teamOfMd(data.matchdayId);
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
       if (md.date > berlinToday()) throw apiError('MATCHDAY_NOT_PLAYED');
       md.lineupState = 'CONFIRMED';
       return { matchdayId: md.matchdayId, lineupState: 'CONFIRMED' };
     }
     case 'setPlayerRating': {
-      if (!planner) throw apiError('FORBIDDEN');
-      demo.ratings = demo.ratings.filter(r => !(r.playerId === data.playerId && r.discipline === data.discipline));
-      demo.ratings.push({ playerId: data.playerId, discipline: data.discipline, level: data.level, note: '' });
+      const t = findTeam();
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      t.ratings = t.ratings.filter(r => !(r.playerId === data.playerId && r.discipline === data.discipline));
+      t.ratings.push({ playerId: data.playerId, discipline: data.discipline, level: data.level, note: '' });
       return { playerId: data.playerId, discipline: data.discipline, level: data.level };
     }
-    case 'importNuligaSchedule':
-      if (!planner) throw apiError('FORBIDDEN');
+    case 'importNuligaSchedule': {
+      const t = findTeam();
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      if (!t.settings.nuligaUrl) throw apiError('NULIGA_URL_MISSING');
       return { matchdaysCreated: 0, matchdaysUpdated: 0, matchdaysMoved: 0, fixturesCreated: 0, fixturesUpdated: 0, newOpponents: [] };
+    }
     default:
       throw apiError('FORBIDDEN');
   }

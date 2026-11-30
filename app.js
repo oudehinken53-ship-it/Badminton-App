@@ -1333,7 +1333,7 @@ function switchTab(tabName) {
 
 // Sub pages get a history entry, so that the back button of the phone stays inside the app
 function navSnapshot() {
-  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, teamMatchdayId: typeof team !== 'undefined' ? team.matchdayId : null };
+  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, teamPage: typeof team !== 'undefined' ? team.page : null };
 }
 
 function navigate(change) {
@@ -1369,8 +1369,8 @@ window.addEventListener('popstate', event => {
   showOrgaView(target.orgaView || 'menu');
   showSessionPage(target.sessionId || null);
   // Mannschaft: zurück vom Spieltag zur Übersicht
-  if (typeof team !== 'undefined' && team.matchdayId !== (target.teamMatchdayId || null)) {
-    team.matchdayId = target.teamMatchdayId || null;
+  if (typeof team !== 'undefined' && team.page !== (target.teamPage || null)) {
+    team.page = target.teamPage || null;
     team.draft = null;
     team.warnings = [];
     if (state.activeTab === 'team') renderTeam();
@@ -1384,7 +1384,7 @@ dom.navTabs.forEach(tab => {
     if (!mayLeaveSettings()) return;
     showOrgaView('menu');
     showSessionPage(null);
-    if (typeof team !== 'undefined') team.matchdayId = null;
+    if (typeof team !== 'undefined') team.page = null;
     switchTab(tab.dataset.tab);
     history.replaceState(navSnapshot(), '');
     window.scrollTo(0, 0);
