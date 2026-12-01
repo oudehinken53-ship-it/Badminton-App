@@ -294,7 +294,7 @@ function teamCalendarIcs(d, now = new Date()) {
     const start = berlinToUtc(md.date, startTime);
     const lastStart = starts.length ? berlinToUtc(md.date, starts[starts.length - 1]) : start;
     const end = new Date(Math.max(start.getTime(), lastStart.getTime()) + 2 * 3600000);
-    const title = `Badminton: ${md.number ? md.number + '. Spieltag' : 'Spieltag'} ${d.team.name}${md.homeDay ? ' (Heim)' : ''}`;
+    const title = `Badminton: ${md.number ? md.number + '. Spieltag' : 'Spieltag'}${md.rescheduled ? ' (verlegtes Spiel)' : ''} ${d.team.name}${md.homeDay ? ' (Heim)' : ''}`;
     const games = md.fixtures.map(f => `${f.start ? f.start + ' ' : ''}${f.home ? 'gegen' : 'bei'} ${f.opponent}`);
     const place = md.venue ? [md.venue.name, md.venue.address].filter(Boolean).join(', ') : (md.homeDay ? '' : md.host ? 'bei ' + md.host : '');
     const description = [...games, md.meetTime ? 'Treffen ' + md.meetTime + ' Uhr' : '',
@@ -366,7 +366,7 @@ function matchdayRowHtml(md) {
   const results = md.fixtures.filter(f => f.result).map(f => `${f.result} ${f.opponent}`).join(', ');
   const status = md.status === 'CANCELED' ? 'Abgesagt' : md.status === 'MOVED' ? 'Verschoben' : (results || TEAM_STATE_TEXT[md.lineupState] || '');
   return `<li><button class="team-row" data-team-open="${esc(md.matchdayId)}">
-      <span class="team-row-date">${md.number ? esc(md.number) + '. ' : ''}${esc(teamDate(md.date))}</span>
+      <span class="team-row-date">${md.number ? esc(md.number) + '. ' : ''}${esc(teamDate(md.date))}${md.rescheduled ? '<small>verlegt</small>' : ''}</span>
       <span class="team-row-text">${esc(md.fixtures.map(f => f.opponent).join(' · ') || 'Begegnungen folgen')}<small>${esc(status)}</small></span>
       ${mine}
     </button></li>`;
@@ -394,7 +394,7 @@ function matchdayCardHtml(md, withOpen) {
   return `
     <article class="session-card team-card">
       <div class="team-card-top">
-        <span class="team-chip">${md.number ? esc(md.number) + '. Spieltag' : 'Spieltag'}</span>
+        <span class="team-chip">${md.number ? esc(md.number) + '. Spieltag' : 'Spieltag'}${md.rescheduled ? ' · verlegtes Spiel' : ''}</span>
         <span class="team-state">${esc(TEAM_STATE_TEXT[md.lineupState] || '')}</span>
       </div>
       <h3 class="team-date">${esc(teamDate(md.date, true))}</h3>
