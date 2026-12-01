@@ -217,6 +217,116 @@ function venueLine(md) {
   return parts.join(' · ');
 }
 
+// --- Kalender: kommende Spieltage als .ics mit zwei Erinnerungen (Wunsch des Nutzers, 01.12.2026) ---
+
+const TEAM_CALENDAR = Object.freeze({
+  REMIND_AT: '18:00',
+  // Die Adresse, unter der die App gerade läuft (live oder Test-App)
+  APP_URL: typeof location !== 'undefined' ? location.origin + location.pathname.replace(/[^/]*$/, '') : ''
+});
+
+function calendarMatchdays(d) {
+  const today = berlinToday();
+  return d.matchdays.filter(m => m.date >= today && m.status !== 'CANCELED' && m.status !== 'MOVED');
+}
+
+// Ortszeit Berlin -> UTC, mit Sommer- und Winterzeit
+function berlinToUtc(dateIso, time) {
+  const [y, mo, d] = dateIso.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const offsetAt = instant => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+      .formatToParts(new Date(instant)).filter(p => p.type !== 'literal').map(p => [p.type, Number(p.value)]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute) - instant;
+  };
+  return new Date(guess - offsetAt(guess - offsetAt(guess)));
+}
+
+function icsStamp(date) {
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+}
+
+function icsText(value) {
+  return String(value || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+
+// Zeilen über 75 Zeichen werden nach RFC 5545 umbrochen
+function icsFold(line) {
+  const out = [];
+  let rest = line;
+  while (rest.length > 74) { out.push(rest.slice(0, 74)); rest = ' ' + rest.slice(74); }
+  out.push(rest);
+  return out.join('\r\n');
+}
+
+function addDays(dateIso, n) {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().substring(0, 10);
+}
+
+// Montag vor dem Spieltag. Ist der Spieltag selbst ein Montag, der Montag eine Woche vorher.
+function mondayBefore(dateIso) {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+  return addDays(dateIso, -(weekday === 1 ? 7 : weekday - 1));
+}
+
+// Erinnerung als Abstand zum Beginn, das verstehen die meisten Kalender (absolute Zeiten nicht alle)
+function icsAlarm(start, remindAt, text) {
+  const minutes = Math.round((start.getTime() - remindAt.getTime()) / 60000);
+  if (minutes <= 0) return [];
+  return ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(text), `TRIGGER:-PT${minutes}M`, 'END:VALARM'];
+}
+
+function teamCalendarIcs(d, now = new Date()) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//SV Union Lohne//BadApp Mannschaft//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:' + icsText('Badminton ' + d.team.name)];
+  calendarMatchdays(d).forEach(md => {
+    const starts = md.fixtures.map(f => f.start).filter(t => /^\d{1,2}:\d{2}$/.test(t)).sort();
+    const startTime = md.meetTime || starts[0] || '10:00';
+    const start = berlinToUtc(md.date, startTime);
+    const lastStart = starts.length ? berlinToUtc(md.date, starts[starts.length - 1]) : start;
+    const end = new Date(Math.max(start.getTime(), lastStart.getTime()) + 2 * 3600000);
+    const title = `Badminton: ${md.number ? md.number + '. Spieltag' : 'Spieltag'} ${d.team.name}${md.homeDay ? ' (Heim)' : ''}`;
+    const games = md.fixtures.map(f => `${f.start ? f.start + ' ' : ''}${f.home ? 'gegen' : 'bei'} ${f.opponent}`);
+    const place = md.venue ? [md.venue.name, md.venue.address].filter(Boolean).join(', ') : (md.homeDay ? '' : md.host ? 'bei ' + md.host : '');
+    const description = [...games, md.meetTime ? 'Treffen ' + md.meetTime + ' Uhr' : '',
+      'Aufstellung wird am ' + teamDate(md.meetingDate) + ' besprochen.', 'Zu- und Absage in der BadApp' + (TEAM_CALENDAR.APP_URL ? ': ' + TEAM_CALENDAR.APP_URL : '.')].filter(Boolean).join('\n');
+    const monday = mondayBefore(md.date);
+    const dayBefore = addDays(md.date, -1);
+    const alarms = [...icsAlarm(start, berlinToUtc(monday, TEAM_CALENDAR.REMIND_AT), `Am ${teamDate(md.date)} ist Spieltag. Hast du Zeit? Bitte in der BadApp antworten.`),
+      ...(dayBefore !== monday ? icsAlarm(start, berlinToUtc(dayBefore, TEAM_CALENDAR.REMIND_AT), `Morgen ist Spieltag: ${games.join(', ')}`) : [])];
+    lines.push('BEGIN:VEVENT', `UID:${md.matchdayId}@badapp-union-lohne`, 'DTSTAMP:' + icsStamp(now),
+      'DTSTART:' + icsStamp(start), 'DTEND:' + icsStamp(end), 'SUMMARY:' + icsText(title),
+      ...(place ? ['LOCATION:' + icsText(place)] : []), 'DESCRIPTION:' + icsText(description), ...(TEAM_CALENDAR.APP_URL ? ['URL:' + TEAM_CALENDAR.APP_URL] : []),
+      ...alarms, 'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+
+function downloadTeamCalendar() {
+  const text = teamCalendarIcs(team.data);
+  const name = 'spieltage-' + team.data.team.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.ics';
+  const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
+  // Am Handy öffnet das Teilen-Menü den Kalender direkt, sonst wird die Datei geladen
+  const file = typeof File === 'function' ? new File([blob], name, { type: 'text/calendar' }) : null;
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Spieltage ' + team.data.team.name }).catch(() => {});
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  showToast('Kalenderdatei geladen. Öffne sie, um die Spieltage zu übernehmen.', 6000);
+}
+
 // --- Übersicht ---
 
 function overviewHtml() {
@@ -232,6 +342,13 @@ function overviewHtml() {
   parts.push(next ? matchdayCardHtml(next, true) : '<p class="settings-note">Kein Spieltag geplant.</p>');
   if (rest.length) {
     parts.push(`<h3 class="team-sub">Alle Spieltage</h3><ul class="team-list">${rest.map(matchdayRowHtml).join('')}</ul>`);
+  }
+  if (calendarMatchdays(d).length) {
+    parts.push(`<div class="team-calendar">
+      <button class="btn btn-secondary" id="teamCalendarBtn">Spieltage in meinen Kalender</button>
+      <p class="settings-note">Legt alle kommenden Spieltage als Termine an, mit Erinnerung am Montag davor und am Tag davor,
+        jeweils um ${TEAM_CALENDAR.REMIND_AT} Uhr. Ändert sich ein Termin, einfach noch einmal übernehmen.</p>
+    </div>`);
   }
   if (d.practice) parts.push(practiceHtml());
   if (d.canPlan) parts.push(plannerToolsHtml());
@@ -709,6 +826,7 @@ document.addEventListener('click', async event => {
     if (r) history.back();
     return;
   }
+  if (t.id === 'teamCalendarBtn') return downloadTeamCalendar();
   if (t.id === 'teamImportPreviewBtn') return runImport(true);
   if (t.id === 'teamImportApplyBtn') return runImport(false);
   if (t.id === 'teamRetireBtn') {
