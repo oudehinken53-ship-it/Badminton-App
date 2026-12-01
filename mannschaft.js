@@ -437,7 +437,8 @@ function importHtml() {
       <li>${p.membersAdded.length} in den Kader</li>
       <li>${p.matchdaysFound} Spieltage schon da, ${p.matchdaysCreated} neu, ${p.fixturesCreated} neue Begegnungen</li>
       <li>${p.answers} Antworten, ${p.lineupPlaces} Plätze in Aufstellungen</li>
-      <li>${p.confirmed} gespielte Spieltage zählen sofort zur Spielpraxis</li></ul>` : '';
+      <li>${p.confirmed} gespielte Spieltage zählen sofort zur Spielpraxis</li>
+      ${(p.movedFixtures || []).map(m => `<li>${esc(m.opponent)}: in der Tabelle am ${esc(teamDate(m.date))}, in nuLiga am ${esc(teamDate(m.to))}. Die Aufstellung kommt zum nuLiga-Termin.</li>`).join('')}</ul>` : '';
   return `<section class="team-form team-import">
       <h3 class="team-sub">Übernahme aus der Spieltagsplanung</h3>
       <p class="settings-note">Liest den Saisonplan aus der Google-Tabelle und legt Kader, Spieltage, Antworten und Aufstellungen an.
