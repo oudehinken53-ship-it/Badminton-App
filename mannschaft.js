@@ -613,7 +613,8 @@ function ratingsHtml() {
       const sug = strengthOf(m.playerId, a);
       if (!sug) return '';
       const few = sug.games + sug.gamesPrev < 3 ? ', wenig Spiele' : '';
-      return `${TEAM_ART[a]} ${sug.level} (${String(sug.share).replace('.', ',')} %, ${sug.games}+${sug.gamesPrev} Sp.${few})`;
+      const range = sug.levelLow !== undefined && sug.levelLow !== sug.levelHigh ? ` (${sug.levelLow}–${sug.levelHigh})` : '';
+      return `${TEAM_ART[a]} ${sug.level}${range} · ${String(sug.share).replace('.', ',')} % · ${sug.games}+${sug.gamesPrev} Sp.${few}`;
     }).filter(Boolean);
     return parts.length ? `<small class="team-suggest">nuLiga: ${esc(parts.join(' · '))}</small>` : '';
   };
@@ -622,9 +623,10 @@ function ratingsHtml() {
     : 'Noch nicht berechnet.';
   return `<details class="team-ratings"${team.ratingsOpen ? ' open' : ''}><summary>Spielstärke (nur für Planer sichtbar)</summary>
       <p class="settings-note">1 bis 5 je Einzel, Doppel und Mixed. Hilft beim Ordnen der Positionen. Spieler sehen das nicht.
-        Darunter steht der Vorschlag aus den nuLiga-Spielberichten: Stufe, erwarteter Anteil der Ballpunkte gegen einen
-        Durchschnittsgegner der Staffel, Spiele dieser Saison + früherer Saisons. Wie gerechnet wird, steht in der
-        <a href="hilfe.html#spielstaerke" target="_blank" rel="noopener">Hilfe</a>.</p>
+        Darunter steht der Vorschlag aus den nuLiga-Spielberichten: Stufe, in Klammern die Spanne, wenn sie noch unsicher ist,
+        erwarteter Anteil der Ballpunkte gegen einen Durchschnittsgegner der Staffel, Spiele dieser Saison + früherer
+        Saisons. Deine eigene Stufe fließt als Startwert ein. Wie gerechnet wird, mit Formeln:
+        <a href="spielstaerke.html" target="_blank" rel="noopener">So wird die Spielstärke berechnet</a>.</p>
       <div class="action-buttons"><button class="btn btn-secondary" id="teamStrengthBtn">Aus nuLiga berechnen</button></div>
       <p class="settings-note">${esc(when)} Ohne eigene Einschätzung zeigt die Aufstellung den Vorschlag mit ~.</p>
       ${members.map(m => `<div class="team-rating-row"><span>${esc(m.name)}</span>${['E', 'D', 'X'].map(a => select(m, a)).join('')}</div>${suggestion(m)}`).join('')}
@@ -1196,7 +1198,9 @@ function teamMockApi(action, data, user) {
       const t = findTeam();
       if (!canPlan(t)) throw apiError('FORBIDDEN');
       t.strength = active(t).flatMap((m, i) => ['E', 'D', 'X'].map((d, j) => ({ playerId: m.playerId, discipline: d,
-        level: 1 + ((i + j) % 5), share: 42 + ((i * 7 + j * 3) % 20), games: (i + j) % 4, gamesPrev: (i * 3 + j) % 7 }))).filter(x => x.games + x.gamesPrev > 0);
+        level: 1 + ((i + j) % 5), share: 42 + ((i * 7 + j * 3) % 20), games: (i + j) % 4, gamesPrev: (i * 3 + j) % 7 })))
+        .filter(x => x.games + x.gamesPrev > 0)
+        .map(x => Object.assign(x, { levelLow: Math.max(1, x.level - (x.games + x.gamesPrev < 4 ? 2 : 0)), levelHigh: Math.min(5, x.level + (x.games + x.gamesPrev < 6 ? 1 : 0)) }));
       t.strengthComputedAt = new Date().toISOString();
       return { games: 546, persons: 106, predicted: 500, seasons: 2, values: t.strength.length, notInSquad: [], computedAt: t.strengthComputedAt };
     }

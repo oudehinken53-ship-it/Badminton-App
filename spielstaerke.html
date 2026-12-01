@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Spielstärke | BadApp</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/png" href="logo.png">
+  <meta name="theme-color" content="#E1031F">
+  <style>
+    .help { max-width: 680px; margin: 0 auto; padding: 16px; line-height: 1.55; }
+    .help h1 { font-size: 1.4rem; margin: 8px 0; }
+    .help h2 { font-size: 1.1rem; margin: 0 0 8px; }
+    .help h3 { font-size: 1rem; margin: 16px 0 6px; }
+    .help section { background: #fff; border-radius: 12px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+    .help ol, .help ul { padding-left: 22px; margin: 8px 0; }
+    .help li { margin-bottom: 6px; }
+    .help p { margin: 0 0 10px; }
+    .help .back { display: inline-block; min-height: 44px; line-height: 44px; font-weight: 600; }
+    .help .lead { font-size: 1.02rem; }
+    .formula { overflow-x: auto; padding: 12px; margin: 8px 0 12px; background: var(--gray-50, #f8fafc); border: 1px solid var(--gray-200, #e2e8f0); border-radius: 8px; }
+    .formula math { font-size: 1.15rem; }
+    .formula .label { display: block; font-size: 0.8rem; color: var(--gray-600, #475569); margin-bottom: 6px; font-weight: 600; }
+    .help table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .help th, .help td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--gray-200, #e2e8f0); }
+    .help th { font-weight: 700; }
+    .table-wrap { overflow-x: auto; }
+    .note { font-size: 0.88rem; color: var(--gray-600, #475569); }
+    .sources li { font-size: 0.9rem; }
+    @media (max-width: 420px) { .formula math { font-size: 0.95rem; } .formula { padding: 10px 8px; } }
+  </style>
+</head>
+<body>
+  <main class="help">
+    <a class="back" href="./hilfe.html#spielstaerke">← Zur Hilfe</a>
+    <h1>Wie die Spielstärke berechnet wird</h1>
+    <p class="lead">Die App schlägt dem Mannschaftsführer für jede Person eine Spielstärke von 1 bis 5 vor, getrennt für Einzel, Doppel und Mixed. Diese Seite zeigt, wie das gerechnet wird: in Worten, als Formel und mit den Verfahren, auf denen es beruht. Die Rechnung ist für alle gleich, niemand wird von Hand bevorzugt oder benachteiligt.</p>
+
+    <section>
+      <h2>Das Wichtigste in Kürze</h2>
+      <ul>
+        <li><strong>Grundlage sind Ballpunkte</strong> aus den nuLiga-Spielberichten, nicht nur Sieg oder Niederlage. Ein knappes 19:21 zeigt mehr Stärke als ein 8:21.</li>
+        <li><strong>Die Gegner zählen mit.</strong> Wer gegen starke Gegner knapp verliert, liegt vor jemandem, der gegen schwache Gegner knapp gewinnt. Dafür werden alle Spielerinnen und Spieler der Staffel gemeinsam geschätzt.</li>
+        <li><strong>Im Doppel zählt das Paar.</strong> Ein starker Partner wird nicht dem schwächeren gutgeschrieben.</li>
+        <li><strong>Neuere Spiele zählen mehr.</strong> Ein Spiel zählt nach einem Jahr halb, nach zwei Jahren ein Viertel.</li>
+        <li><strong>Wenige Spiele heißt unsicher.</strong> Die App zeigt dann eine Spanne, zum Beispiel „Stufe 2 bis 4“.</li>
+        <li><strong>Es ist ein Vorschlag.</strong> Der Mannschaftsführer setzt die Stufe selbst. Mitglieder sehen weder Vorschlag noch Stufe.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Die Idee: Jeder Ballwechsel ist ein kleines Duell</h2>
+      <p>Im Badminton bringt jeder Ballwechsel einen Punkt, für die eine oder die andere Seite. Man kann jeden Ballwechsel also als kleinen Vergleich zweier Seiten sehen. Je größer der Stärkeunterschied, desto öfter gewinnt die stärkere Seite den Ballwechsel.</p>
+      <p>Genau dafür gibt es seit fast hundert Jahren ein bewährtes Verfahren: das Modell der <em>paarweisen Vergleiche</em>. Es steckt auch hinter den Elo-Zahlen im Schach. Die App wendet es auf die Ballpunkte an und schätzt daraus eine Zahl für jede Person, die alle gespielten Ballpunkte möglichst gut erklärt.</p>
+    </section>
+
+    <section>
+      <h2>Die Formeln</h2>
+
+      <h3>1. Stärke einer Person in einer Disziplin</h3>
+      <p>Jede Person <var>i</var> hat eine Grundstärke <var>b</var> und für jede Disziplin <var>t</var> (Einzel, Doppel, Mixed) eine Abweichung <var>o</var> davon:</p>
+      <div class="formula" role="img" aria-label="r i t gleich b i plus o i t">
+        <math display="block"><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><msub><mi>b</mi><mi>i</mi></msub><mo>+</mo><msub><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math>
+      </div>
+      <p class="note">So hilft ein gutes Einzel auch ein wenig beim Doppel, aber jede Disziplin darf eigene Stärken haben.</p>
+
+      <h3>2. Stärke einer Seite</h3>
+      <p>Im Einzel ist das die Stärke der Person, im Doppel und Mixed der Mittelwert beider Partner:</p>
+      <div class="formula" role="img" aria-label="R A gleich Summe der Stärken der Seite A geteilt durch ihre Anzahl">
+        <math display="block"><msub><mi>R</mi><mi>A</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mo>|</mo><mi>A</mi><mo>|</mo></mrow></mfrac><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mi>A</mi></mrow></munder><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math>
+      </div>
+
+      <h3>3. Erwarteter Anteil der Ballpunkte</h3>
+      <p>Aus dem Unterschied der Stärken folgt, welchen Anteil der Ballpunkte Seite A erwarten kann:</p>
+      <div class="formula" role="img" aria-label="p gleich 1 durch 1 plus e hoch minus R A minus R B">
+        <math display="block"><mi>p</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mo>(</mo><msub><mi>R</mi><mi>A</mi></msub><mo>−</mo><msub><mi>R</mi><mi>B</mi></msub><mo>)</mo></mrow></msup></mrow></mfrac></math>
+      </div>
+      <p class="note">Gleich stark ergibt 50 Prozent. Ein Unterschied von 0,4 ergibt etwa 60 Prozent, das sind ungefähr 21:14 pro Satz. Diese S-Kurve heißt logistische Funktion.</p>
+
+      <h3>4. Was die Rechnung sucht</h3>
+      <p>Gesucht sind die Werte <var>b</var> und <var>o</var> aller Personen der Staffel, für die dieser Ausdruck am größten wird:</p>
+      <div class="formula" role="img" aria-label="Zielfunktion L">
+        <span class="label">Passt zu den Ballpunkten</span>
+        <math display="block"><mi>L</mi><mo>=</mo><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>w</mi><mi>g</mi></msub><mo>·</mo><mi>c</mi><mo>·</mo><mo>[</mo><msub><mi>P</mi><mrow><mi>A</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><msub><mi>p</mi><mi>g</mi></msub><mo>+</mo><msub><mi>P</mi><mrow><mi>B</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo><mo>]</mo></math>
+        <span class="label">Vorwissen: ohne Daten liegt man in der Mitte</span>
+        <math display="block"><mo>−</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><msubsup><mi>b</mi><mi>i</mi><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>b</mi><mn>2</mn></msubsup></mrow></mfrac><mo>−</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><mfrac><msubsup><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>o</mi><mn>2</mn></msubsup></mrow></mfrac></math>
+        <span class="label">Eigene Einschätzung des Mannschaftsführers als Startwert (nur wenn er eine vergeben hat)</span>
+        <math display="block"><mo>−</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><mfrac><msup><mrow><mo>(</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mi>m</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>)</mo></mrow><mn>2</mn></msup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>m</mi><mn>2</mn></msubsup></mrow></mfrac></math>
+      </div>
+      <p><var>P</var><sub>A,g</sub> und <var>P</var><sub>B,g</sub> sind die tatsächlichen Ballpunkte beider Seiten im Spiel <var>g</var>, über alle Sätze. Der erste Teil wird groß, wenn die Stärken die echten Ballpunkte gut erklären. Die anderen Teile ziehen Werte mit wenigen Spielen zur Mitte oder zum Startwert, damit ein einzelnes Spiel nicht alles bestimmt.</p>
+
+      <h3>5. Gewicht nach Alter</h3>
+      <div class="formula" role="img" aria-label="w g gleich ein halb hoch Alter in Tagen durch 365">
+        <math display="block"><msub><mi>w</mi><mi>g</mi></msub><mo>=</mo><msup><mrow><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></mrow><mrow><mtext>Alter in Tagen</mtext><mo>/</mo><mn>365</mn></mrow></msup></math>
+      </div>
+      <p class="note">Ein Spiel von heute zählt 1, eins von vor einem Jahr 0,5, von vor zwei Jahren 0,25. So zählen frühere Leistungen noch, aber die aktuelle Form bestimmt das Bild. Wer schon lange dabei ist, bekommt dadurch keinen Vorteil: Viele Spiele machen den Wert sicherer, nicht höher.</p>
+
+      <h3>6. Was angezeigt wird</h3>
+      <p><strong>Anteil:</strong> der erwartete Anteil der Ballpunkte gegen einen durchschnittlichen Gegner der Staffel:</p>
+      <div class="formula" role="img" aria-label="s gleich 100 Prozent mal 1 durch 1 plus e hoch minus r">
+        <math display="block"><msub><mi>s</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>%</mo><mo>·</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow></msup></mrow></mfrac></math>
+      </div>
+      <p><strong>Stufe:</strong> Alle Personen der Staffel, die in einer Disziplin gespielt haben, werden nach ihrem Wert sortiert und in fünf gleich große Gruppen geteilt. Stufe 5 sind die besten 20 Prozent, Stufe 1 die 20 Prozent am Ende. Mit den Grenzen <var>q</var><sub>0,2</sub>, <var>q</var><sub>0,4</sub>, <var>q</var><sub>0,6</sub>, <var>q</var><sub>0,8</sub>:</p>
+      <div class="formula" role="img" aria-label="Stufe gleich 1 plus Anzahl der Grenzen, die r erreicht">
+        <math display="block"><mtext>Stufe</mtext><mo>=</mo><mn>1</mn><mo>+</mo><mo>#</mo><mo>{</mo><mi>k</mi><mo>:</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>≥</mo><msub><mi>q</mi><mi>k</mi></msub><mo>}</mo></math>
+      </div>
+      <p><strong>Spanne:</strong> Wie sicher ein Wert ist, folgt aus der Zahl und Knappheit der Spiele (Laplace-Näherung). Die Spanne zeigt die Stufen für die mittleren 50 Prozent der Unsicherheit:</p>
+      <div class="formula" role="img" aria-label="Spanne von r minus 0,674 mal Standardfehler bis r plus 0,674 mal Standardfehler">
+        <math display="block"><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>±</mo><mn>0,674</mn><mo>·</mo><mi>SE</mi><mo>,</mo><mspace width="1em"></mspace><mi>SE</mi><mo>=</mo><mfrac><mn>1</mn><msqrt><mrow><mfrac><mn>1</mn><mrow><msubsup><mi>σ</mi><mi>b</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>σ</mi><mi>o</mi><mn>2</mn></msubsup></mrow></mfrac><mo>+</mo><munder><mo>∑</mo><mi>g</mi></munder><mfrac><mrow><msub><mi>w</mi><mi>g</mi></msub><mi>c</mi><mo>(</mo><msub><mi>P</mi><mi>A</mi></msub><mo>+</mo><msub><mi>P</mi><mi>B</mi></msub><mo>)</mo><msub><mi>p</mi><mi>g</mi></msub><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo></mrow><msup><mrow><mo>|</mo><mi>A</mi><mo>|</mo></mrow><mn>2</mn></msup></mfrac></mrow></msqrt></mfrac></math>
+      </div>
+      <p class="note">Bei einem Startwert des Mannschaftsführers kommt unter der Wurzel noch 1/σ<sub>m</sub>² dazu.</p>
+    </section>
+
+    <section>
+      <h2>Die gewählten Zahlen</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Zeichen</th><th>Wert</th><th>Bedeutung und Grund</th></tr></thead>
+          <tbody>
+            <tr><td><var>c</var></td><td>0,15</td><td>Ballwechsel einer Partie hängen zusammen, etwa über Tagesform und Taktik. Eine Partie zählt deshalb ungefähr wie 12 unabhängige Ballwechsel, nicht wie 80. Sonst wäre die Rechnung zu selbstsicher.</td></tr>
+            <tr><td>σ<sub>b</sub></td><td>0,6</td><td>Übliche Streuung der Grundstärken in einer Kreisliga. Personen mit wenigen Spielen bleiben dadurch nahe der Mitte.</td></tr>
+            <tr><td>σ<sub>o</sub></td><td>0,3</td><td>Wie weit Einzel, Doppel und Mixed voneinander abweichen dürfen.</td></tr>
+            <tr><td>σ<sub>m</sub></td><td>0,35</td><td>Gewicht der eigenen Einschätzung als Startwert. Sie zählt etwa wie drei Spiele. Bei vielen Spielen setzen sich die Daten durch.</td></tr>
+            <tr><td><var>m</var></td><td>Stufe 1–5 → 42, 47, 50, 53, 58 %</td><td>Startwert aus der eigenen Stufe des Mannschaftsführers, umgerechnet in einen erwarteten Ballpunkt-Anteil.</td></tr>
+            <tr><td>Halbwertszeit</td><td>365 Tage</td><td>Ein Spiel verliert pro Jahr die Hälfte seines Gewichts.</td></tr>
+            <tr><td>Spanne</td><td>0,674 · SE</td><td>Die mittleren 50 Prozent einer Normalverteilung.</td></tr>
+            <tr><td>Rechnung</td><td>Adam, 1500 Schritte, Schrittweite 0,05</td><td>Übliches Verfahren, um das Maximum mit vielen Unbekannten zu finden.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Kampflose Spiele (21:0) zählen nicht. Spiele, bei denen eine Seite niemanden hatte, sagen nichts über Stärke.</p>
+    </section>
+
+    <section>
+      <h2>Ein Beispiel</h2>
+      <p>Nehmen wir zwei erfundene Personen. Lena hat im Einzel einen Anteil von 52 %, also <var>r</var> = ln(0,52 / 0,48) ≈ 0,08. Ihre Gegnerin Mara hat 60 %, also <var>r</var> ≈ 0,41.</p>
+      <p>Für Lena erwartet das Modell gegen Mara <var>p</var> = 1 / (1 + e<sup>0,33</sup>) ≈ 42 % der Ballpunkte, also etwa 15:21 pro Satz. Holt Lena tatsächlich 19:21 und 20:22, ist das besser als erwartet. Ihr Wert steigt, obwohl sie verloren hat. Holt sie nur 10:21, sinkt er.</p>
+      <p>Genau das gleicht den Nachteil von Spitzenpositionen aus: Wer auf Herren 1 oft gegen die Besten spielt, wird an diesen Gegnern gemessen, nicht am Durchschnitt.</p>
+    </section>
+
+    <section>
+      <h2>Woher das Verfahren stammt</h2>
+      <ul>
+        <li><strong>Paarweise Vergleiche:</strong> Ernst Zermelo hat 1929 Schachturniere so ausgewertet. Ralph Bradley und Milton Terry haben das Modell 1952 allgemein beschrieben. Es heißt seitdem Bradley-Terry-Modell. Formel 3 ist dieses Modell.</li>
+        <li><strong>Elo-Zahlen:</strong> Arpad Elo hat daraus das Wertungssystem im Schach entwickelt. Elo passt Spiel für Spiel an. Diese App schätzt alle Spiele gemeinsam, das ist bei wenigen Spielen genauer und hängt nicht von der Reihenfolge ab.</li>
+        <li><strong>Unsicherheit und Zeit:</strong> Mark Glickmans Glicko-System ergänzt Elo um eine Unsicherheit, die mit der Zeit ohne Spiele wächst. Daher die Spanne und das abnehmende Gewicht alter Spiele.</li>
+        <li><strong>Teams aus Einzelnen:</strong> Systeme wie TrueSkill von Microsoft schätzen die Stärke eines Teams aus den Stärken der Mitglieder. Für Doppel nimmt die App den Mittelwert beider.</li>
+        <li><strong>Vorwissen:</strong> Die Strafterme in Formel 4 entsprechen einer Normalverteilung als Vorwissen (Bayes-Statistik). Bei wenigen Daten bleibt der Wert dadurch nahe der Mitte. Das ist dieselbe Idee wie die „vorläufige Wertung“ bei Elo-Neulingen.</li>
+        <li><strong>Ballpunkte statt Siege:</strong> Weil im Badminton jeder Ballwechsel zählt, liefern Ballpunkte viel mehr Information als nur Sieg oder Niederlage. Deshalb werden sie wie viele kleine Vergleiche behandelt, gedämpft durch <var>c</var>.</li>
+      </ul>
+      <h3>Quellen</h3>
+      <ul class="sources">
+        <li>E. Zermelo (1929): Die Berechnung der Turnier-Ergebnisse als ein Maximumproblem der Wahrscheinlichkeitsrechnung. Mathematische Zeitschrift 29.</li>
+        <li>R. A. Bradley, M. E. Terry (1952): Rank Analysis of Incomplete Block Designs. I. The Method of Paired Comparisons. Biometrika 39.</li>
+        <li>A. E. Elo (1978): The Rating of Chessplayers, Past and Present.</li>
+        <li>M. E. Glickman (1999): Parameter estimation in large dynamic paired comparison experiments. Applied Statistics 48.</li>
+        <li>R. Herbrich, T. Minka, T. Graepel (2006): TrueSkill: A Bayesian Skill Rating System. NIPS.</li>
+        <li>D. P. Kingma, J. Ba (2015): Adam: A Method for Stochastic Optimization. ICLR.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Wie gut es passt, und wo die Grenzen sind</h2>
+      <p>Mit den Spielen der laufenden Saison und der Vorsaison unserer Staffel (Stand Dezember 2026, gut 500 Spiele) sagt das Modell den Sieger in gut neun von zehn Spielen richtig voraus. Das ist auf denselben Spielen gemessen, aus denen es gelernt hat. An neuen Spielen ist es etwas weniger.</p>
+      <ul>
+        <li><strong>Wenige Spiele:</strong> Mit ein oder zwei Spielen ist jede Schätzung unsicher. Darum die Spanne.</li>
+        <li><strong>Tagesform und Verletzungen</strong> kennt die Rechnung nicht.</li>
+        <li><strong>Feste Paare:</strong> Wer im Mixed immer mit derselben Person spielt, lässt sich nicht von ihr trennen. Beide bekommen fast denselben Wert.</li>
+        <li><strong>Nur die eigene Staffel:</strong> Die Stufen vergleichen innerhalb der Staffel. Stufe 3 in der Kreisliga ist nicht Stufe 3 in der Bezirksliga.</li>
+      </ul>
+      <p>Darum bleibt es ein Vorschlag. Der Mannschaftsführer kennt Form, Paarungen und Ziele und entscheidet selbst.</p>
+    </section>
+
+    <section>
+      <h2>Wer was sieht</h2>
+      <p>Vorschlag und Stufe sehen nur der Mannschaftsführer und die Admins. Mitglieder sehen sie nicht, auch nicht die eigene. Gespeichert wird der Vorschlag nur für den eigenen Kader. Die Namen von Spielerinnen und Spielern anderer Vereine werden nur während der Rechnung verwendet und nicht gespeichert.</p>
+      <p class="note">Später sollen auch bestätigte Trainingsspiele mit kleinerem Gewicht einfließen. Diese Seite wird dann ergänzt.</p>
+    </section>
+
+    <a class="back" href="./hilfe.html#spielstaerke">← Zur Hilfe</a>
+  </main>
+</body>
+</html>
