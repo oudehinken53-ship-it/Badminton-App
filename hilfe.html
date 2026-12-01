@@ -149,6 +149,13 @@
         <summary>Wer sieht meine Antworten?</summary>
         <p>Alle im Kader der Mannschaft sehen, wer Zeit hätte, die Aufstellung und die Spielpraxis. Mitglieder außerhalb des Kaders sehen nur den Spielplan. Eine Einschätzung der Spielstärke sieht nur der Mannschaftsführer, sie hilft ihm beim Ordnen der Positionen.</p>
       </details>
+      <details id="spielstaerke">
+        <summary>Wie wird die Spielstärke berechnet?</summary>
+        <p>Die App liest alle Spielberichte der Staffel aus nuLiga, auch die der Vorsaison. Gezählt werden die Ballpunkte, nicht nur Sieg oder Niederlage: Ein knappes 19:21 zeigt mehr Stärke als ein 8:21. Kampflose Spiele zählen nicht.</p>
+        <p>Dabei zählt auch, gegen wen gespielt wurde. Wer gegen starke Gegner knapp verliert, bekommt mehr als jemand, der gegen schwache Gegner knapp gewinnt. Dafür schätzt die App die Stärke aller Spielerinnen und Spieler der Staffel gleichzeitig, für Einzel, Doppel und Mixed getrennt. Im Doppel und Mixed zählt das Paar als Durchschnitt beider. Ein starker Partner wird also nicht dem schwächeren gutgeschrieben.</p>
+        <p>Ergebnis ist der Anteil der Ballpunkte, den jemand gegen einen durchschnittlichen Gegner der Staffel erwarten kann. Daraus wird eine Stufe von 1 bis 5: Stufe 5 sind die besten 20 Prozent der Staffel in dieser Disziplin, Stufe 1 die 20 Prozent am Ende. Spiele der Vorsaison zählen halb. Wer wenige Spiele hat, landet näher an der Mitte, damit ein einzelnes Spiel nicht alles bestimmt.</p>
+        <p>Das ist nur ein Vorschlag für den Mannschaftsführer. Er kennt Form, Verletzungen und Paarungen und setzt die Stufe selbst. Mitglieder sehen weder Vorschlag noch Stufe. Gespeichert wird der Vorschlag nur für den eigenen Kader, Namen anderer Vereine werden nicht gespeichert. Fachlich ist es ein Bradley-Terry-Modell, ähnlich wie Elo-Zahlen im Schach.</p>
+      </details>
       <details>
         <summary>Ich spiele mit, stehe aber nicht im Kader.</summary>
         <p>Den Kader pflegt der Mannschaftsführer. Sag ihm Bescheid, dann nimmt er dich auf.</p>

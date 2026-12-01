@@ -3,7 +3,7 @@
 // Läuft nach app.js und nutzt dessen Helfer: callApi, cachedRead, esc, showToast, berlinToday, navigate, ERROR_MESSAGES.
 
 const TEAM_ACTIONS = new Set(['getTeamOverview', 'setMatchAvailability', 'saveLineup', 'publishLineup', 'confirmLineupPlayed',
-  'setPlayerRating', 'saveTeamMember', 'importNuligaSchedule', 'updateMatchday', 'listTeams', 'saveTeam', 'listTeamCandidates', 'importTeamPlanning']);
+  'setPlayerRating', 'saveTeamMember', 'importNuligaSchedule', 'updateMatchday', 'listTeams', 'saveTeam', 'listTeamCandidates', 'importTeamPlanning', 'computeTeamStrength']);
 const TEAM_CHOICE_KEY = 'bms_team_id';
 
 Object.assign(ERROR_MESSAGES, {
@@ -27,6 +27,7 @@ Object.assign(ERROR_MESSAGES, {
   INVALID_WHATSAPP_URL: 'Der WhatsApp-Link muss so aussehen: https://chat.whatsapp.com/…',
   INVALID_MINIMUM: 'Die Mindestzahl geht von 0 bis 8.',
   INVALID_SEASON: 'Die Saison bitte so schreiben: 2026-27.',
+  TOO_MANY_LINKS: 'Höchstens 4 frühere Saisons.',
   CATEGORY_REQUIRED: 'Bitte Herr oder Dame wählen.',
   PLAYER_NOT_FOUND: 'Dieses Mitglied gibt es nicht oder es ist nicht aktiv.',
   PLANNING_NOT_CONFIGURED: 'Die Spieltagsplanung ist noch nicht verbunden (Skripteigenschaft SPIELTAGSPLANUNG_ID).',
@@ -181,6 +182,11 @@ function practiceOf(playerId) {
 function ratingOf(playerId, art) {
   const r = (team.data.ratings || []).find(x => x.playerId === playerId && x.discipline === art);
   return r ? r.level : null;
+}
+
+// Vorschlag aus nuLiga (nur Planer bekommen ihn vom Server)
+function strengthOf(playerId, art) {
+  return (team.data.strength || []).find(x => x.playerId === playerId && x.discipline === art) || null;
 }
 
 // Grün wenig gespielt, gelb Mitte, rot viel, wie die Spalte „Spielpraxis" im alten Sheet
@@ -524,6 +530,8 @@ function teamFormHtml(d) {
       ${field('teamFormSeason', 'Saison', s.leagueSeasonId, 'maxlength="7" placeholder="2026-27"')}
       ${field('teamFormNuliga', 'nuLiga-Link der Staffel', s.nuligaUrl, 'type="url" placeholder="https://…liga.nu/…groupPage?…"')}
       ${field('teamFormNuligaName', 'Name in nuLiga', s.nuligaTeamName, 'maxlength="60" placeholder="SV Union Lohne 1"')}
+      <label class="team-field"><span>nuLiga-Links früherer Saisons (für die Spielstärke, einer pro Zeile)</span>
+        <textarea id="teamFormHistory" rows="3" placeholder="https://…liga.nu/…groupPage?…">${esc((s.nuligaHistoryUrls || []).join('\n'))}</textarea></label>
       ${field('teamFormWhatsapp', 'WhatsApp-Gruppe (Einladungslink)', d.whatsappGroupUrl, 'type="url" placeholder="https://chat.whatsapp.com/…"')}
       <p class="settings-note">Den WhatsApp-Link sieht nur der Kader.</p>
       <div class="team-form-row">
@@ -600,9 +608,26 @@ function ratingsHtml() {
     return `<label class="team-rating"><span>${TEAM_ART[art].charAt(0)}</span><select data-team-rating="${esc(m.playerId)}" data-art="${art}" aria-label="${esc(m.name)} ${TEAM_ART[art]}">
       <option value="">–</option>${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${level === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
   };
-  return `<details class="team-ratings"><summary>Spielstärke (nur für Planer sichtbar)</summary>
-      <p class="settings-note">1 bis 5 je Einzel, Doppel und Mixed. Hilft beim Ordnen der Positionen. Spieler sehen das nicht.</p>
-      ${members.map(m => `<div class="team-rating-row"><span>${esc(m.name)}</span>${['E', 'D', 'X'].map(a => select(m, a)).join('')}</div>`).join('')}
+  const suggestion = m => {
+    const parts = ['E', 'D', 'X'].map(a => {
+      const sug = strengthOf(m.playerId, a);
+      if (!sug) return '';
+      const few = sug.games + sug.gamesPrev < 3 ? ', wenig Spiele' : '';
+      return `${TEAM_ART[a]} ${sug.level} (${String(sug.share).replace('.', ',')} %, ${sug.games}+${sug.gamesPrev} Sp.${few})`;
+    }).filter(Boolean);
+    return parts.length ? `<small class="team-suggest">nuLiga: ${esc(parts.join(' · '))}</small>` : '';
+  };
+  const when = team.data.strengthComputedAt
+    ? `Zuletzt berechnet am ${new Date(team.data.strengthComputedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr.`
+    : 'Noch nicht berechnet.';
+  return `<details class="team-ratings"${team.ratingsOpen ? ' open' : ''}><summary>Spielstärke (nur für Planer sichtbar)</summary>
+      <p class="settings-note">1 bis 5 je Einzel, Doppel und Mixed. Hilft beim Ordnen der Positionen. Spieler sehen das nicht.
+        Darunter steht der Vorschlag aus den nuLiga-Spielberichten: Stufe, erwarteter Anteil der Ballpunkte gegen einen
+        Durchschnittsgegner der Staffel, Spiele dieser Saison + früherer Saisons. Wie gerechnet wird, steht in der
+        <a href="hilfe.html#spielstaerke" target="_blank" rel="noopener">Hilfe</a>.</p>
+      <div class="action-buttons"><button class="btn btn-secondary" id="teamStrengthBtn">Aus nuLiga berechnen</button></div>
+      <p class="settings-note">${esc(when)} Ohne eigene Einschätzung zeigt die Aufstellung den Vorschlag mit ~.</p>
+      ${members.map(m => `<div class="team-rating-row"><span>${esc(m.name)}</span>${['E', 'D', 'X'].map(a => select(m, a)).join('')}</div>${suggestion(m)}`).join('')}
     </details>`;
 }
 
@@ -709,7 +734,10 @@ function lineupEditorHtml(md) {
     .map(m => ({ m, a: answers.get(m.playerId) || '', g: practiceOf(m.playerId).games + gamesToday(md, m.playerId) }))
     .sort((x, y) => rank[x.a] - rank[y.a] || x.g - y.g || x.m.name.localeCompare(y.m.name))
     .map(({ m, a, g }) => {
-      const r = ratingOf(m.playerId, art);
+      // Eigene Einschätzung des Mannschaftsführers geht vor, sonst der Vorschlag aus nuLiga mit ~
+      const own = ratingOf(m.playerId, art);
+      const sug = strengthOf(m.playerId, art);
+      const r = own ? String(own) : sug ? '~' + sug.level : '';
       const label = `${m.name} · ${g} Sp.${a ? ' · ' + TEAM_ANSWERS[a] : ''}${r ? ' · ' + TEAM_ART[art].charAt(0) + r : ''}`;
       return `<option value="${esc(m.playerId)}"${current === m.playerId ? ' selected' : ''}>${esc(label)}</option>`;
     }).join('');
@@ -819,7 +847,8 @@ document.addEventListener('click', async event => {
     const data = {
       teamId: team.teamId, league: formValue('teamFormLeague'), leagueSeasonId: formValue('teamFormSeason'),
       nuligaUrl: formValue('teamFormNuliga'), nuligaTeamName: formValue('teamFormNuligaName'), whatsappGroupUrl: formValue('teamFormWhatsapp'),
-      minMen: Number(formValue('teamFormMinMen')), minWomen: Number(formValue('teamFormMinWomen'))
+      minMen: Number(formValue('teamFormMinMen')), minWomen: Number(formValue('teamFormMinWomen')),
+      nuligaHistoryUrls: (formValue('teamFormHistory') || '').split(/\s+/).filter(Boolean)
     };
     if (team.data.isAdmin) data.name = formValue('teamFormName');
     const r = await teamSave('saveTeam', data, 'Gespeichert.');
@@ -827,6 +856,14 @@ document.addEventListener('click', async event => {
     return;
   }
   if (t.id === 'teamCalendarBtn') return downloadTeamCalendar();
+  if (t.id === 'teamStrengthBtn') {
+    const r = await teamSave('computeTeamStrength', { teamId: team.teamId }, null);
+    if (r) {
+      const extra = r.notInSquad && r.notInSquad.length ? ` Nicht im Kader: ${r.notInSquad.join(', ')}.` : '';
+      showToast(`Berechnet aus ${r.games} Spielen von ${r.persons} Personen (${r.seasons} ${r.seasons === 1 ? 'Saison' : 'Saisons'}).${extra}`, 7000);
+    }
+    return;
+  }
   if (t.id === 'teamImportPreviewBtn') return runImport(true);
   if (t.id === 'teamImportApplyBtn') return runImport(false);
   if (t.id === 'teamRetireBtn') {
@@ -876,6 +913,11 @@ document.addEventListener('click', async event => {
     }
   }
 });
+
+// Der Bereich Spielstärke bleibt nach dem Speichern offen
+document.addEventListener('toggle', event => {
+  if (event.target.classList && event.target.classList.contains('team-ratings')) team.ratingsOpen = event.target.open;
+}, true);
 
 document.addEventListener('change', event => {
   const root = document.getElementById('tab-team');
@@ -1031,6 +1073,8 @@ function teamMockApi(action, data, user) {
         out.whatsappGroupUrl = t.whatsappGroupUrl;
       }
       if (planner) {
+        out.strength = t.strength || [];
+        out.strengthComputedAt = t.strengthComputedAt || '';
         out.ratings = t.ratings.slice();
         out.settings = { ...t.settings };
         out.formerMembers = t.members.filter(m => !m.active).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category }));
@@ -1147,6 +1191,14 @@ function teamMockApi(action, data, user) {
         fixturesCreated: first ? 0 : 6, answers: first ? 0 : 41, lineupPlaces: first ? 0 : 60, confirmed: first ? 0 : 3, warnings: [],
         problems: [...open.map(n => ({ code: 'NAME_AMBIGUOUS', name: n.name })), { code: 'DATE_DIFFERS', column: 2, date: '2026-10-04' }]
       };
+    }
+    case 'computeTeamStrength': {
+      const t = findTeam();
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      t.strength = active(t).flatMap((m, i) => ['E', 'D', 'X'].map((d, j) => ({ playerId: m.playerId, discipline: d,
+        level: 1 + ((i + j) % 5), share: 42 + ((i * 7 + j * 3) % 20), games: (i + j) % 4, gamesPrev: (i * 3 + j) % 7 }))).filter(x => x.games + x.gamesPrev > 0);
+      t.strengthComputedAt = new Date().toISOString();
+      return { games: 546, persons: 106, predicted: 500, seasons: 2, values: t.strength.length, notInSquad: [], computedAt: t.strengthComputedAt };
     }
     case 'importNuligaSchedule': {
       const t = findTeam();
