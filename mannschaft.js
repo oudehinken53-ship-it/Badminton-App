@@ -33,7 +33,12 @@ Object.assign(ERROR_MESSAGES, {
   PLANNING_NOT_CONFIGURED: 'Die Spieltagsplanung ist noch nicht verbunden (Skripteigenschaft SPIELTAGSPLANUNG_ID).',
   PLANNING_UNREADABLE: 'Die Spieltagsplanung ist für die App nicht lesbar. Bitte Freigabe prüfen.',
   PLANNING_LAYOUT: 'Der Tab sieht anders aus als erwartet. Bitte den Namen des Tabs prüfen.',
-  IMPORT_BLOCKED: 'Erst alle Namen zuordnen, dann übernehmen. Nichts wurde gespeichert.'
+  IMPORT_BLOCKED: 'Erst alle Namen zuordnen, dann übernehmen. Nichts wurde gespeichert.',
+  VENUE_NOT_FOUND: 'Diese Halle gibt es nicht mehr. Bitte neu wählen.',
+  INVALID_VENUE: 'Hallenname bis 80 und Adresse bis 120 Zeichen, ohne = + - @ am Anfang.',
+  INVALID_TIME: 'Die Uhrzeit bitte so: 09:30.',
+  INVALID_MEETING_DATE: 'Die Besprechung muss vor oder am Spieltag sein.',
+  VERSION_CONFLICT: 'Jemand hat den Spieltag gerade geändert. Bitte noch einmal öffnen und neu eintragen.'
 });
 
 const TEAM_IMPORT_PROBLEMS = {
@@ -646,8 +651,49 @@ function matchdayPageHtml(md) {
   const d = team.data;
   const parts = [`<button class="orga-back" data-team-back>‹ Alle Spieltage</button>`, matchdayCardHtml(md, false)];
   if (md.availability) parts.push(availabilityHtml(md));
+  if (d.canPlan) parts.push(matchdayEditHtml(md));
   if (d.canPlan && md.status !== 'CANCELED') parts.push(lineupEditorHtml(md));
   return parts.join('');
+}
+
+// Halle, Treffpunkt und Besprechung von Hand (nur Planer). Termine selbst kommen aus nuLiga.
+function matchdayEditHtml(md) {
+  const venues = team.data.venues || [];
+  const canceled = md.status === 'CANCELED';
+  const past = md.date < berlinToday();
+  return `<details class="team-ratings team-md-edit"${team.editOpen === md.matchdayId ? ' open' : ''}><summary>Spieltag bearbeiten</summary>
+      <section class="team-form">
+        <label class="team-field"><span>Halle</span>
+          <select id="teamMdVenue"><option value="">keine Angabe</option>${venues.map(v =>
+            `<option value="${esc(v.venueId)}"${v.venueId === md.venueId ? ' selected' : ''}>${esc(v.name)}${v.address ? ' · ' + esc(v.address) : ''}</option>`).join('')}</select></label>
+        <p class="settings-note">Nicht in der Liste? Dann hier eintragen, das gilt statt der Auswahl:</p>
+        <div class="team-form-row">
+          <label class="team-field"><span>Neue Halle</span><input id="teamMdVenueName" maxlength="80" placeholder="Sporthalle am See"></label>
+          <label class="team-field"><span>Adresse</span><input id="teamMdVenueAddress" maxlength="120" placeholder="Seeweg 1, 49835 Wietmarschen"></label>
+        </div>
+        <div class="team-form-row">
+          <label class="team-field"><span>Treffen um</span><input id="teamMdMeet" type="time" value="${esc(md.meetTime || '')}"></label>
+          <label class="team-field"><span>Besprechung am</span><input id="teamMdMeeting" type="date" value="${esc(md.meetingDate || '')}" max="${esc(md.date)}"></label>
+        </div>
+        <p class="settings-note">Wer im Kader die Nachrichten für die Mannschaft eingeschaltet hat, bekommt die Änderung aufs Handy.</p>
+        <div class="action-buttons"><button class="btn btn-primary" id="teamMdSaveBtn" data-md="${esc(md.matchdayId)}"${canceled ? ' disabled' : ''}>Speichern</button></div>
+        ${past ? '' : `<button class="team-link${canceled ? '' : ' team-danger'}" id="teamMdCancelBtn" data-md="${esc(md.matchdayId)}" data-canceled="${canceled}">${canceled ? 'Spieltag wieder planen' : 'Spieltag absagen'}</button>`}
+      </section>
+    </details>`;
+}
+
+async function saveMatchdayEdit(md) {
+  const data = { matchdayId: md.matchdayId, version: md.version };
+  const name = formValue('teamMdVenueName');
+  if (name) data.venue = { name, address: formValue('teamMdVenueAddress') || '' };
+  else if ((formValue('teamMdVenue') || '') !== (md.venueId || '')) data.venueId = formValue('teamMdVenue') || '';
+  if ((formValue('teamMdMeet') || '') !== (md.meetTime || '')) data.meetTime = formValue('teamMdMeet') || '';
+  const meeting = formValue('teamMdMeeting') || '';
+  if (meeting !== (md.meetingDate || '')) data.meetingDate = meeting;
+  if (Object.keys(data).length === 2) return showToast('Nichts geändert.');
+  team.editOpen = md.matchdayId;
+  const r = await teamSave('updateMatchday', data, null);
+  if (r) showToast(r.changed ? 'Gespeichert.' : 'Nichts geändert.');
 }
 
 function availabilityHtml(md) {
@@ -865,6 +911,14 @@ document.addEventListener('click', async event => {
     return;
   }
   if (t.id === 'teamCalendarBtn') return downloadTeamCalendar();
+  if (t.id === 'teamMdSaveBtn') return saveMatchdayEdit(team.data.matchdays.find(m => m.matchdayId === t.dataset.md));
+  if (t.id === 'teamMdCancelBtn') {
+    const md = team.data.matchdays.find(m => m.matchdayId === t.dataset.md);
+    const cancel = t.dataset.canceled !== 'true';
+    if (cancel && !window.confirm(`${md.number ? md.number + '. Spieltag' : 'Spieltag'} am ${teamDate(md.date)} absagen? Der Kader bekommt eine Nachricht. Antworten und Aufstellung bleiben erhalten.`)) return;
+    team.editOpen = md.matchdayId;
+    return teamSave('updateMatchday', { matchdayId: md.matchdayId, version: md.version, canceled: cancel }, cancel ? 'Abgesagt.' : 'Wieder geplant.');
+  }
   if (t.id === 'teamStrengthBtn') {
     const r = await teamSave('computeTeamStrength', { teamId: team.teamId }, null);
     if (r) {
@@ -977,7 +1031,7 @@ const teamDemo = (() => {
   const day = n => new Date(today.getTime() + n * 86400000).toISOString().substring(0, 10);
   const member = ([playerId, category, role]) => ({ playerId, category, role: role || 'PLAYER', active: true });
   const md = (id, n, date, state, fixtures, extra = {}) => ({ matchdayId: id, number: n, date, status: 'PLANNED', lineupState: state,
-    meetingDate: thursdayBefore(date), meetTime: '', homeDay: false, host: '', venue: null, fixtures, ...extra });
+    meetingDate: thursdayBefore(date), meetingSet: false, meetTime: '', venueId: '', version: 1, homeDay: false, host: '', venue: null, fixtures, ...extra });
   const fx = (id, opponent, home, start, result = '') => ({ fixtureId: id, opponent, home, start, result, lineup: [] });
 
   const first = {
@@ -987,7 +1041,7 @@ const teamDemo = (() => {
       ['p-anna', 'W'], ['p-clara', 'W'], ['p-demo-lena', 'W']].map(member),
     matchdays: [
       md('md-1', 1, day(-60), 'CONFIRMED', [fx('fx-1a', 'TV Musterstadt 1', false, '10:00', '5:3'), fx('fx-1b', 'SC Beispiel 2', false, '12:00', '3:5')], { host: 'TV Musterstadt' }),
-      md('md-2', 2, day(10), 'OPEN', [fx('fx-2a', 'TSV Irgendwo 1', true, '10:00'), fx('fx-2b', 'SC Beispiel 2', true, '12:00')], { homeDay: true, host: 'SV Union Lohne 1', venue: { name: 'Halle Lohne', address: '' } }),
+      md('md-2', 2, day(10), 'OPEN', [fx('fx-2a', 'TSV Irgendwo 1', true, '10:00'), fx('fx-2b', 'SC Beispiel 2', true, '12:00')], { homeDay: true, host: 'SV Union Lohne 1', venueId: 'mv-demo-lohne', venue: { name: 'Halle Lohne', address: '' } }),
       md('md-3', 3, day(45), 'OPEN', [fx('fx-3a', 'TV Musterstadt 1', false, '10:00'), fx('fx-3b', 'TSV Irgendwo 1', false, '12:00')], { host: 'SC Beispiel' })
     ],
     availability: { 'md-1': {}, 'md-2': { 'p-ben': 'YES', 'p-david': 'YES', 'p-orga': 'MAYBE', 'p-demo-jonas': 'YES', 'p-anna': 'YES', 'p-clara': 'NO', 'p-demo-lena': 'YES' }, 'md-3': {} },
@@ -1005,7 +1059,8 @@ const teamDemo = (() => {
     matchdays: [md('md-21', 1, day(17), 'OPEN', [fx('fx-21a', 'TV Musterstadt 2', false, '14:00'), fx('fx-21b', 'SC Beispiel 3', false, '16:00')], { host: 'TV Musterstadt' })],
     availability: { 'md-21': { 'p-orga': 'YES', 'p-demo-tim': 'YES' } }, trips: {}, ratings: []
   };
-  return { teams: [first, second] };
+  const venues = [{ venueId: 'mv-demo-lohne', name: 'Halle Lohne', address: '' }, { venueId: 'mv-demo-muster', name: 'Sporthalle Musterstadt', address: 'Hallenweg 1, 12345 Musterstadt' }];
+  return { teams: [first, second], venues };
 })();
 
 function thursdayBefore(iso) {
@@ -1086,6 +1141,7 @@ function teamMockApi(action, data, user) {
         out.strengthComputedAt = t.strengthComputedAt || '';
         out.ratings = t.ratings.slice();
         out.settings = { ...t.settings };
+        out.venues = teamDemo.venues.slice();
         out.formerMembers = t.members.filter(m => !m.active).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category }));
       }
       return out;
@@ -1210,6 +1266,36 @@ function teamMockApi(action, data, user) {
         .map(x => Object.assign(x, { levelLow: Math.max(1, x.level - (x.games + x.gamesPrev < 4 ? 2 : 0)), levelHigh: Math.min(5, x.level + (x.games + x.gamesPrev < 6 ? 1 : 0)) }));
       t.strengthComputedAt = new Date().toISOString();
       return { games: 546, persons: 106, predicted: 500, seasons: 2, values: t.strength.length, notInSquad: [], computedAt: t.strengthComputedAt };
+    }
+    case 'updateMatchday': {
+      const [t, md] = teamOfMd(data.matchdayId);
+      if (!canPlan(t)) throw apiError('FORBIDDEN');
+      if (data.version !== undefined && data.version !== md.version) throw apiError('VERSION_CONFLICT');
+      const next = { venueId: md.venueId, meetTime: md.meetTime, meetingDate: md.meetingDate, status: md.status };
+      if (data.venue) {
+        const name = String(data.venue.name || '').trim();
+        if (!name || /^[=+\-@]/.test(name)) throw apiError('INVALID_VENUE');
+        let v = teamDemo.venues.find(x => x.name.toLowerCase() === name.toLowerCase());
+        if (!v) { v = { venueId: 'mv-demo-' + Date.now(), name, address: data.venue.address || '' }; teamDemo.venues.push(v); }
+        next.venueId = v.venueId;
+      } else if (data.venueId !== undefined) {
+        if (data.venueId && !teamDemo.venues.some(v => v.venueId === data.venueId)) throw apiError('VENUE_NOT_FOUND');
+        next.venueId = data.venueId;
+      }
+      if (data.meetTime !== undefined) {
+        if (data.meetTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.meetTime)) throw apiError('INVALID_TIME');
+        next.meetTime = data.meetTime;
+      }
+      if (data.meetingDate !== undefined) {
+        if (data.meetingDate && data.meetingDate > md.date) throw apiError('INVALID_MEETING_DATE');
+        next.meetingDate = data.meetingDate || thursdayBefore(md.date);
+      }
+      if (data.canceled !== undefined) next.status = data.canceled ? 'CANCELED' : 'PLANNED';
+      const changed = Object.keys(next).some(k => next[k] !== (k === 'status' ? md.status : md[k]));
+      if (!changed) return { matchdayId: md.matchdayId, version: md.version, changed: false };
+      const v = teamDemo.venues.find(x => x.venueId === next.venueId);
+      Object.assign(md, next, { venue: v ? { name: v.name, address: v.address } : null, version: md.version + 1 });
+      return { matchdayId: md.matchdayId, version: md.version, changed: true };
     }
     case 'importNuligaSchedule': {
       const t = findTeam();

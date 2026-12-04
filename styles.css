@@ -1538,7 +1538,7 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .team-add .btn { flex: 0 0 auto; }
 .team-form { display: grid; gap: 10px; }
 .team-field { display: grid; gap: 4px; font-weight: 700; font-size: 0.9rem; color: var(--gray-900); }
-.team-field input { min-height: 44px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); padding: 8px 10px; font: inherit; font-weight: 400; min-width: 0; }
+.team-field input, .team-field select { min-height: 44px; background: #fff; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); padding: 8px 10px; font: inherit; font-weight: 400; min-width: 0; }
 .team-field input:disabled { background: var(--gray-100); color: var(--gray-600); }
 .team-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .team-import { margin-top: 24px; padding-top: 8px; border-top: 1px solid var(--gray-200); }

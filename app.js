@@ -43,7 +43,7 @@ function saveDeviceToken(token) {
 
 const ROLE_LABELS = { PLAYER: 'Spieler', ORGANIZER: 'Trainer', ADMIN: 'Admin' };
 const RANKING_GROUP_LABELS = { ADULT: 'Erwachsene', YOUTH: 'Jugend' };
-const DEMO_NOTIFICATION_DEFAULTS = { SYSTEM_ALERT: true, CANCELED: true, CHANGED: true, NEW_SESSION: true, TRAINER_ALERT: true, REMINDER: false, MONTHLY: false, PROGRESS: false };
+const DEMO_NOTIFICATION_DEFAULTS = { SYSTEM_ALERT: true, CANCELED: true, CHANGED: true, NEW_SESSION: true, TRAINER_ALERT: true, TEAM: true, REMINDER: false, MONTHLY: false, PROGRESS: false };
 const NOTIFICATION_LABELS = {
   SYSTEM_ALERT: 'Störung der Automatik (nur Admins)',
   CANCELED: 'Training abgesagt',
@@ -52,7 +52,8 @@ const NOTIFICATION_LABELS = {
   REMINDER: 'Erinnerung am Trainingstag (12 Uhr)',
   MONTHLY: 'Ergebnis im Monatscup',
   PROGRESS: 'Neues Level oder Abzeichen',
-  TRAINER_ALERT: 'Trainer: wenige Zusagen am Trainingstag (12 Uhr)'
+  TRAINER_ALERT: 'Trainer: wenige Zusagen am Trainingstag (12 Uhr)',
+  TEAM: 'Mannschaft: Erinnerung an die Vorabfrage, Aufstellung, Änderungen am Spieltag'
 };
 const SESSION_VIEW_LABELS = { ALL: 'Alle Termine', ADULT: 'Nur Erwachsene', YOUTH: 'Nur Jugend' };
 const matchesSessionView = (audience, view) => !view || view === 'ALL' || (audience || 'ADULT') === view;
@@ -1922,7 +1923,8 @@ function renderNotificationBox(settings, on) {
   if (!on) return;
   const role = state.currentUser?.role;
   Object.keys(NOTIFICATION_LABELS)
-    .filter(key => (key !== 'TRAINER_ALERT' || role === 'ORGANIZER' || role === 'ADMIN') && (key !== 'SYSTEM_ALERT' || role === 'ADMIN'))
+    .filter(key => (key !== 'TRAINER_ALERT' || role === 'ORGANIZER' || role === 'ADMIN') && (key !== 'SYSTEM_ALERT' || role === 'ADMIN') &&
+      (key !== 'TEAM' || featureOn('mannschaft')))
     .forEach(key => {
       const label = document.createElement('label');
       const input = document.createElement('input');
