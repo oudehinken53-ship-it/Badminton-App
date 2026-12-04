@@ -1548,3 +1548,23 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .team-suggest { display: block; margin: -2px 0 8px; color: var(--gray-600); font-size: 0.78rem; }
 .team-field textarea { border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); padding: 8px 10px; font: inherit; font-weight: 400; min-width: 0; resize: vertical; }
 .team-row-date small { display: block; font-weight: 400; font-size: 0.75rem; color: var(--gray-600); }
+
+/* Profile pictures: always round. Without a picture the initials in a circle. */
+.avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; display: inline-grid; place-items: center; box-sizing: border-box; border: 2px solid var(--union-white); box-shadow: 0 0 0 1px var(--gray-200); background: var(--gray-100); }
+.avatar-initials { font-size: 0.75rem; font-weight: 800; color: var(--gray-700); letter-spacing: 0.02em; text-transform: uppercase; }
+.avatar-big { width: 72px; height: 72px; font-size: 1.4rem; }
+.user-avatar { display: inline-grid; place-items: center; min-width: 26px; height: 26px; }
+.avatar-head { width: 26px; height: 26px; border-width: 1px; box-shadow: none; }
+header.app-header .user-info-text .user-avatar { margin-right: 4px; }
+/* On the card: from right to left, six per row, the next row starts again on the right */
+.wk-faces { display: grid; grid-template-columns: repeat(6, 34px); gap: 6px; direction: rtl; justify-content: start; margin: 0 0 10px; }
+.wk-faces > span { display: inline-grid; direction: ltr; }
+/* The key sits in the upper right corner of the card */
+.wk-corner { position: absolute; top: 10px; right: 12px; }
+.wk-big .wk-tag { margin-right: 44px; }
+/* Meine Daten: the picture above the fields */
+.profile-photo { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; }
+.profile-photo[hidden] { display: none; }
+.profile-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; }
+.profile-photo-actions .settings-note { flex-basis: 100%; margin: 0; }
+.profile-photo-actions .btn { min-height: 44px; padding: 0 14px; white-space: nowrap; font-size: 0.9rem; width: auto; }

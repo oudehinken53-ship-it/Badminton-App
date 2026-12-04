@@ -76,6 +76,7 @@ const state = {
   attendance: null,
   rankings: null,
   rankingBoard: 'LEGACY',
+  photos: {},
   rankingMonth: '',
   archive: null,
   sharedSession: false
@@ -90,8 +91,15 @@ const mockDb = {
     admin: { playerId: 'p-admin', firstName: 'Ada', lastName: 'Admin', role: 'ADMIN', sub: '1004' },
     clara: { playerId: 'p-clara', firstName: 'Clara', lastName: 'Klein', role: 'PLAYER', sub: '1005', birthYear: '2011', rankingGroup: 'ADULT' },
     david: { playerId: 'p-david', firstName: 'David', lastName: 'Dorn', role: 'PLAYER', sub: '1006', birthYear: '2012' },
-    emil: { playerId: 'p-emil', firstName: 'Emil', lastName: 'Ernst', role: 'PLAYER', sub: '1007' }
+    emil: { playerId: 'p-emil', firstName: 'Emil', lastName: 'Ernst', role: 'PLAYER', sub: '1007' },
+    // Only in the demo week, so that the pictures of the sign-ups fill a second row
+    fiona: { playerId: 'p-fiona', firstName: 'Fiona', lastName: 'Fuchs', role: 'PLAYER', sub: '1008' },
+    gustav: { playerId: 'p-gustav', firstName: 'Gustav', lastName: 'Gross', role: 'PLAYER', sub: '1009' },
+    hanna: { playerId: 'p-hanna', firstName: 'Hanna', lastName: 'Hahn', role: 'PLAYER', sub: '1010' },
+    ida: { playerId: 'p-ida', firstName: 'Ida', lastName: 'Igel', role: 'PLAYER', sub: '1011' }
   },
+  // Profile pictures by player ID; the demo draws a few itself (demoPhotos)
+  photos: null,
   profileRequests: [],
   sessions: [],
   templates: [
@@ -120,6 +128,7 @@ const dom = {
   toast: document.getElementById('toast'),
   roleBadge: document.getElementById('roleBadge'),
   userName: document.getElementById('userName'),
+  userAvatar: document.getElementById('userAvatar'),
   personaSelect: document.getElementById('personaSelect'),
   personaWrap: document.getElementById('personaWrap'),
   demoBanner: document.getElementById('demoBanner'),
@@ -204,7 +213,11 @@ const dom = {
   settingsPage: document.getElementById('tab-settings'),
   emailBox: document.getElementById('emailBox'),
   profileEmail: document.getElementById('profileEmail'),
-  emailSaveBtn: document.getElementById('emailSaveBtn'),
+  photoBox: document.getElementById('photoBox'),
+  profilePhotoPreview: document.getElementById('profilePhotoPreview'),
+  profilePhotoBtn: document.getElementById('profilePhotoBtn'),
+  profilePhotoRemoveBtn: document.getElementById('profilePhotoRemoveBtn'),
+  profilePhotoInput: document.getElementById('profilePhotoInput'),
   installBox: document.getElementById('installBox'),
   installText: document.getElementById('installText'),
   installBtn: document.getElementById('installBtn'),
@@ -340,6 +353,7 @@ const ERROR_MESSAGES = {
   INVALID_RANKING_DATA: 'Bitte prüfe den Jahrgang und die Rangliste.',
   BUSY: 'Gerade speichern sehr viele gleichzeitig. Bitte versuch es gleich noch einmal, nichts wurde gespeichert.',
   INVALID_PROFILE_DATA: 'Bitte prüfe Name und Geburtsdatum. Namen beginnen mit einem Buchstaben.',
+  INVALID_PHOTO: 'Das Bild passt nicht. Bitte nimm ein JPEG, PNG oder WebP.',
   INVALID_EMAIL: 'Bitte gib eine gültige E-Mail-Adresse ein, zum Beispiel name@beispiel.de.',
   PROFILE_NO_CHANGE: 'Du hast nichts geändert.',
   PROFILE_REQUEST_CLOSED: 'Diese Anfrage ist schon erledigt.',
@@ -484,7 +498,7 @@ async function sendApi(action, data) {
 // rosters are never cached, their version numbers have to be current. Only what a member sees about
 // themselves survives a reload on the device; lists of other people stay in memory.
 const STORED_READS = new Set(['whoami', 'listSessions', 'listTemplates', 'getPreferences', 'getProgress']);
-const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail']);
+const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail', 'getPhotos']);
 const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
   'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures']);
 const READ_CACHE_KEY = 'bms_read_cache';
@@ -628,7 +642,11 @@ function buildDemoSessions() {
     'p-orga': { 'tpl-mo': 1, 'tpl-di': 2, 'tpl-do': 2 },
     'p-admin': { 'tpl-do': 2 },
     'p-clara': { 'tpl-mo': 1 },
-    'p-david': { 'tpl-di': 2 }
+    'p-david': { 'tpl-di': 2 },
+    'p-fiona': { 'tpl-mo': 1 },
+    'p-gustav': { 'tpl-mo': 1, 'tpl-do': 1 },
+    'p-hanna': { 'tpl-mo': 1 },
+    'p-ida': { 'tpl-mo': 1 }
   };
   const sessions = [];
   for (let offset = -56; offset <= 14; offset++) {
@@ -656,6 +674,7 @@ function buildDemoSessions() {
         const every = pattern[t.templateId];
         if (!every) return;
         session.registrations[playerId] = 'CONFIRMED';
+        session.signupOrder = (session.signupOrder || []).concat(playerId);
         session.confirmedCount++;
         // The last days stay open, so that attendance can be tried out
         if (offset < -3 && Math.abs(offset) % every === 0) {
@@ -796,6 +815,40 @@ function demoSetAttendance(user, data) {
   session.attendance[data.playerId] = data.state;
   session.attendanceMeta[data.playerId] = { version, by: user.playerId, at };
   return { sessionId: session.sessionId, playerId: data.playerId, state: data.state, version, updatedAt: at };
+}
+
+// Invented pictures for the demo: a colored circle with a figure, drawn once
+function demoPhotos() {
+  if (mockDb.photos) return mockDb.photos;
+  mockDb.photos = {};
+  const canvas = document.createElement('canvas');
+  if (!canvas.getContext) return mockDb.photos;
+  [['p-orga', '#2f6f4f'], ['p-clara', '#7a4fb0'], ['p-fiona', '#b85c1e'], ['p-hanna', '#1f5f8f'], ['p-admin', '#8a6d1d']].forEach(([playerId, color]) => {
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(64, 50, 24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(64, 128, 46, 40, 0, Math.PI, 0);
+    ctx.fill();
+    mockDb.photos[playerId] = canvas.toDataURL('image/jpeg', 0.8);
+  });
+  return mockDb.photos;
+}
+
+function demoSignups(session) {
+  const order = (session.signupOrder || []).concat(Object.keys(session.registrations));
+  return [...new Set(order)]
+    .filter(id => session.registrations[id] === 'CONFIRMED')
+    .map(demoPlayer)
+    .filter(Boolean)
+    .map(u => ({ playerId: u.playerId, name: `${u.firstName} ${u.lastName}`, initials: `${u.firstName.charAt(0)}${u.lastName.charAt(0)}`.toUpperCase() }));
 }
 
 function demoPlayer(playerId) {
@@ -940,6 +993,20 @@ async function runMockApi(action, data) {
       return demoProfile(user);
     }
 
+    case 'getPhotos':
+      return { photos: { ...demoPhotos() } };
+
+    case 'setPhoto': {
+      // Like the server: only the own picture, only small JPEG, PNG or WebP
+      const photo = String(data.photo || '');
+      const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(photo);
+      const magic = { jpeg: '/9j/', png: 'iVBORw0KGgo', webp: 'UklGR' };
+      if (photo && (!match || photo.length > 16000 || !match[2].startsWith(magic[match[1]]))) throw apiError('INVALID_PHOTO');
+      if (photo) demoPhotos()[user.playerId] = photo;
+      else delete demoPhotos()[user.playerId];
+      return { playerId: user.playerId, photo };
+    }
+
     case 'withdrawProfileRequest':
       if (!mockDb.profileRequests.some(r => r.playerId === user.playerId)) throw apiError('PROFILE_REQUEST_CLOSED');
       mockDb.profileRequests = mockDb.profileRequests.filter(r => r.playerId !== user.playerId);
@@ -1027,7 +1094,10 @@ async function runMockApi(action, data) {
           endLocal: s.endLocal,
           status: s.status,
           confirmedCount: s.confirmedCount,
+          signups: demoSignups(s),
           guestCount: (s.guests || []).length,
+          // In the demo Olaf and Ada have a hall key; only open sessions from today on, like the server
+          keyCovered: s.status === 'OPEN' && s.dateLocal >= today ? ['p-orga', 'p-admin'].some(id => s.registrations[id] === 'CONFIRMED') : null,
           audience: s.audience || 'ADULT',
           trainerName: s.trainerName || '',
           groupName: s.groupName || '',
@@ -1052,6 +1122,8 @@ async function runMockApi(action, data) {
       }
 
       session.registrations[user.playerId] = newState;
+      // A new sign-up comes last, so it shows furthest left
+      session.signupOrder = (session.signupOrder || []).filter(id => id !== user.playerId).concat(newState === 'CONFIRMED' ? [user.playerId] : []);
       return { sessionId: session.sessionId, playerId: user.playerId, state: newState };
     }
 
@@ -1324,7 +1396,11 @@ function switchTab(tabName) {
   if (!state.currentUser) return;
   if (tabName === 'sessions') loadSessions();
   if (tabName === 'preferences') loadPreferences();
-  if (tabName === 'leaderboard') loadLeaderboard();
+  if (tabName === 'leaderboard') {
+    // Opening the page always starts with the Monatscup
+    state.rankingBoard = 'MONTHLY';
+    loadLeaderboard();
+  }
   if (tabName === 'profile') loadProfile();
   if (tabName === 'admin') loadOrgaTab();
   if (tabName === 'knowledge') loadKnowledge();
@@ -1672,6 +1748,8 @@ function showSignedOut(message) {
   state.currentUser = null;
   clearReadCache();
   dom.userName.textContent = 'Nicht angemeldet';
+  state.photos = {};
+  renderHeaderAvatar();
   dom.roleBadge.textContent = 'Gast';
   dom.adminNavTab.style.display = 'none';
   dom.playerRankSummary.replaceChildren();
@@ -1689,6 +1767,7 @@ function applyUser(me) {
   state.features = new Set(Array.isArray(me.features) ? me.features : []);
   // Only the first name, the header has little room. The full name is under Einstellungen.
   dom.userName.textContent = me.firstName;
+  renderHeaderAvatar();
   dom.roleBadge.textContent = ROLE_LABELS[me.role] || me.role;
   // Members need no label, it would only push the name and the gear into a second row
   dom.roleBadge.hidden = me.role === 'PLAYER';
@@ -1720,6 +1799,7 @@ async function initUser() {
       if (!started) {
         started = true;
         loadSessions();
+        loadPhotos();
       }
     });
   } catch (err) {
@@ -1813,7 +1893,7 @@ function renderProfileBox(profile) {
   dom.profileEmail.value = profile.email || '';
   dom.emailBox.dataset.shown = dom.profileEmail.value;
   dom.profileWithdrawBtn.hidden = !profile.pending;
-  dom.profileSaveBtn.textContent = profile.pending ? 'Anfrage ändern' : 'Änderung beantragen';
+  dom.profileSaveBtn.textContent = profile.pending ? 'Anfrage ändern' : 'Speichern';
   const decision = profile.lastDecision;
   if (profile.pending) {
     dom.profileStatus.textContent = `Deine Anfrage vom ${formatDate(profile.pending.createdAt.substring(0, 10))} wartet auf die Freigabe. Bis dahin gelten deine bisherigen Daten: ${profile.firstName} ${profile.lastName}${profile.birthDate ? `, geboren am ${germanDate(profile.birthDate)}` : ''}.`;
@@ -1832,11 +1912,110 @@ function renderProfileBox(profile) {
 }
 
 function setProfileBusy(busy) {
-  [dom.profileFirstName, dom.profileLastName, dom.profileBirthDate, dom.profileSaveBtn, dom.profileWithdrawBtn].forEach(el => { el.disabled = busy; });
+  [dom.profileFirstName, dom.profileLastName, dom.profileBirthDate, dom.profileEmail, dom.profileSaveBtn, dom.profileWithdrawBtn].forEach(el => { el.disabled = busy; });
 }
+
+// --- The own profile picture ---
+
+function renderProfilePhoto() {
+  const me = state.currentUser;
+  if (!me) return;
+  const has = Boolean(state.photos[me.playerId]);
+  dom.profilePhotoPreview.innerHTML = avatarHtml({ playerId: me.playerId, name: `${me.firstName} ${me.lastName}`, initials: `${(me.firstName || '').charAt(0)}${(me.lastName || '').charAt(0)}`.toUpperCase() }, 'avatar-big');
+  dom.profilePhotoRemoveBtn.hidden = !has;
+  dom.profilePhotoBtn.textContent = has ? 'Bild ändern' : 'Bild wählen';
+}
+
+// Square from the middle, 128 px, JPEG: a few kilobytes, well below what a request may carry
+const PHOTO_SIZE = 128;
+const PHOTO_MAX_CHARS = 16000;
+// Read without a blob: address, the Content-Security-Policy only allows data: pictures
+async function openPhoto(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return { source: bitmap, width: bitmap.width, height: bitmap.height };
+    } catch {
+      // Then the slower way below
+    }
+  }
+  const url = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Das Bild lässt sich nicht öffnen.'));
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Das Bild lässt sich nicht öffnen.'));
+    el.src = url;
+  });
+  return { source: img, width: img.naturalWidth, height: img.naturalHeight };
+}
+
+async function shrinkPhoto(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error('Bitte wähle ein Bild.');
+  const picture = await openPhoto(file);
+  const side = Math.min(picture.width, picture.height);
+  if (!side) throw new Error('Das Bild lässt sich nicht öffnen.');
+  const canvas = document.createElement('canvas');
+  canvas.width = PHOTO_SIZE;
+  canvas.height = PHOTO_SIZE;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+  ctx.drawImage(picture.source, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+  if (typeof picture.source.close === 'function') picture.source.close();
+  for (const quality of [0.8, 0.65, 0.5, 0.35]) {
+    const data = canvas.toDataURL('image/jpeg', quality);
+    if (data.length <= PHOTO_MAX_CHARS) return data;
+  }
+  throw new Error('Das Bild ist zu groß.');
+}
+
+async function savePhoto(photo, message) {
+  [dom.profilePhotoBtn, dom.profilePhotoRemoveBtn].forEach(el => { el.disabled = true; });
+  try {
+    const saved = await callApi('setPhoto', { photo });
+    // The server confirmed it: shown at once, everywhere
+    state.photos = { ...state.photos };
+    if (saved.photo) state.photos[saved.playerId] = saved.photo;
+    else delete state.photos[saved.playerId];
+    renderHeaderAvatar();
+    renderProfilePhoto();
+    if (Array.isArray(state.sessions)) renderSessions(state.sessions);
+    showToast(message(saved));
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`, 6000);
+  } finally {
+    [dom.profilePhotoBtn, dom.profilePhotoRemoveBtn].forEach(el => { el.disabled = false; });
+  }
+}
+
+dom.profilePhotoBtn.addEventListener('click', () => dom.profilePhotoInput.click());
+dom.profilePhotoInput.addEventListener('change', async () => {
+  const file = dom.profilePhotoInput.files && dom.profilePhotoInput.files[0];
+  dom.profilePhotoInput.value = '';
+  if (!file) return;
+  let photo;
+  try {
+    photo = await shrinkPhoto(file);
+  } catch (err) {
+    showToast(err.message, 6000);
+    return;
+  }
+  await savePhoto(photo, () => 'Bild gespeichert.');
+});
+dom.profilePhotoRemoveBtn.addEventListener('click', () => {
+  if (confirm('Dein Bild entfernen?')) savePhoto('', () => 'Bild entfernt.');
+});
 
 async function loadProfileBox() {
   dom.profileBox.hidden = false;
+  // The pictures need a backend that knows them
+  dom.photoBox.hidden = state.persona === 'live' && !state.photosKnown;
+  renderProfilePhoto();
   dom.profileStatus.textContent = 'Lade …';
   setProfileBusy(true);
   try {
@@ -1861,11 +2040,38 @@ async function submitProfile(action, data, message) {
   setProfileBusy(false);
 }
 
-dom.profileSaveBtn.addEventListener('click', () => submitProfile('requestProfileChange', {
-  firstName: dom.profileFirstName.value,
-  lastName: dom.profileLastName.value,
-  birthDate: dom.profileBirthDate.value
-}, 'Anfrage an die Admins geschickt.'));
+// One button for all of "Meine Daten": name and birth date go to the admins, the e-mail address counts at once.
+// The values are taken first, every answer of the server would otherwise overwrite what was typed.
+dom.profileSaveBtn.addEventListener('click', async () => {
+  if (dom.profileSaveBtn.disabled) return;
+  const values = { firstName: dom.profileFirstName.value, lastName: dom.profileLastName.value, birthDate: dom.profileBirthDate.value };
+  const email = dom.profileEmail.value.trim();
+  const dataChanged = dom.profileBox.dataset.shown !== JSON.stringify([values.firstName, values.lastName, values.birthDate]);
+  const emailChanged = !dom.emailBox.hidden && email !== (dom.emailBox.dataset.shown || '');
+  if (!dataChanged && !emailChanged) {
+    showToast('Nichts geändert.');
+    return;
+  }
+  setProfileBusy(true);
+  const done = [];
+  try {
+    let profile = null;
+    if (dataChanged) {
+      profile = await callApi('requestProfileChange', values);
+      done.push('Anfrage an die Admins geschickt.');
+    }
+    if (emailChanged) {
+      profile = await callApi('setEmail', { email: email });
+      done.push(profile.email ? 'E-Mail gespeichert.' : 'E-Mail entfernt.');
+    }
+    // Always shows what the server has stored
+    renderProfileBox(profile);
+    showToast(done.join(' '));
+  } catch (err) {
+    showToast(`${done.length ? done.join(' ') + ' ' : ''}Fehler: ${err.message}`, 6000);
+  }
+  setProfileBusy(false);
+});
 dom.profileWithdrawBtn.addEventListener('click', () => submitProfile('withdrawProfileRequest', {}, 'Anfrage zurückgezogen.'));
 
 // In the demo there is no real device, the switch only shows how the page behaves
@@ -2049,21 +2255,6 @@ dom.installCloseBtn.addEventListener('click', () => {
 });
 renderInstallHint();
 
-dom.emailSaveBtn.addEventListener('click', async () => {
-  if (dom.emailSaveBtn.disabled) return;
-  dom.emailSaveBtn.disabled = true;
-  try {
-    const profile = await callApi('setEmail', { email: dom.profileEmail.value.trim() });
-    dom.profileEmail.value = profile.email || '';
-    dom.emailBox.dataset.shown = dom.profileEmail.value;
-    showToast(profile.email ? 'E-Mail gespeichert.' : 'E-Mail entfernt.');
-  } catch (err) {
-    showToast(`Fehler: ${err.message}`, 6000);
-  } finally {
-    dom.emailSaveBtn.disabled = false;
-  }
-});
-
 dom.settingsCloseBtn.addEventListener('click', () => {
   if (mayLeaveSettings()) history.back();
 });
@@ -2188,6 +2379,54 @@ function keyIconHtml(session) {
   return `<span class="wk-key ${session.keyCovered ? 'wk-key-yes' : 'wk-key-no'}" title="${label}"><span class="wk-key-icon" role="img" aria-label="${label}">🔑</span></span>`;
 }
 
+// --- Profile pictures: round, the own one in the header, the sign-ups on the card ---
+
+// A member without a picture gets the initials in a circle
+function avatarHtml(person, cls = '') {
+  const photo = person && state.photos[person.playerId];
+  const name = person && person.name ? person.name : '';
+  if (photo) return `<img class="avatar ${cls}" src="${esc(photo)}" alt="${esc(name)}" title="${esc(name)}" loading="lazy" decoding="async">`;
+  return `<span class="avatar avatar-initials ${cls}" title="${esc(name)}" aria-label="${esc(name)}">${esc(person && person.initials ? person.initials : '?')}</span>`;
+}
+
+// From right to left in the order of the sign-ups, six per row, then the next row starts
+function facesHtml(session) {
+  const signups = Array.isArray(session.signups) ? session.signups : [];
+  if (signups.length === 0) return '';
+  return `<div class="wk-faces" role="list" aria-label="Zusagen">${signups.map(p => `<span role="listitem">${avatarHtml(p)}</span>`).join('')}</div>`;
+}
+
+function renderHeaderAvatar() {
+  const me = state.currentUser;
+  const photo = me && state.photos[me.playerId];
+  dom.userAvatar.replaceChildren();
+  if (photo) {
+    const img = document.createElement('img');
+    img.className = 'avatar avatar-head';
+    img.src = photo;
+    img.alt = '';
+    dom.userAvatar.append(img);
+  } else {
+    dom.userAvatar.textContent = '👤';
+  }
+}
+
+// Every member sees the pictures of the others. They stay in memory only, never in the stored reads.
+async function loadPhotos() {
+  try {
+    await cachedRead('getPhotos', {}, data => {
+      state.photos = (data && data.photos) || {};
+      state.photosKnown = true;
+      if (dom.photoBox) dom.photoBox.hidden = false;
+      renderHeaderAvatar();
+      renderProfilePhoto();
+      if (Array.isArray(state.sessions) && !state.detailSessionId) renderSessions(state.sessions);
+    });
+  } catch {
+    // An older backend has no pictures: initials and the symbol stay
+  }
+}
+
 // Variant B (wish of the operator): on the cards the sign-up shows as a green edge, the words only for screen readers
 function signedUpText(session) {
   return session.myRegistration === 'CONFIRMED' ? 'Du bist angemeldet' : 'Du bist nicht angemeldet';
@@ -2233,9 +2472,11 @@ function weekCard(session, size, tag) {
     const n = Number(session.confirmedCount) || 0;
     card.innerHTML = `
       <span class="wk-tag">${esc(tag)}</span>
+      ${keyIconHtml(session) ? `<div class="wk-corner">${keyIconHtml(session)}</div>` : ''}
       <div class="wk-when${struck}">${esc(shortDate(session.dateLocal))} · ${time}</div>
       <div class="wk-where">${hallChipHtml(session.venue)}${where ? `<span>${where}</span>` : ''}</div>
-      <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span>${keyIconHtml(session)}</div>
+      <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span></div>
+      ${facesHtml(session)}
       ${trainerChipHtml(session) ? `<div class="wk-trainer">${trainerChipHtml(session)}</div>` : ''}
       <div class="wk-state">${stateHtml}</div>
       ${registrationButtonHtml(session)}
@@ -2438,7 +2679,7 @@ async function loadLeaderboard() {
       fillSelect(dom.rankingMonth, rankings.months.map(month => [month, formatMonth(month)]));
       dom.rankingMonth.value = rankings.yearMonth;
       state.rankingMonth = rankings.yearMonth;
-      if (state.rankingBoard === 'LEGACY') state.rankingBoard = 'ANNUAL';
+      if (state.rankingBoard === 'LEGACY') state.rankingBoard = 'MONTHLY';
     } else {
       await cachedRead('getLeaderboard', { seasonYear }, data => {
         state.leaderboard = data.standings;

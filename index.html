@@ -49,7 +49,7 @@
     </div>
     <div class="user-bar">
       <div class="user-info-text">
-        <span>👤</span>
+        <span id="userAvatar" class="user-avatar" aria-hidden="true">👤</span>
         <span id="userName">Lade Profil...</span>
         <button id="settingsBtn" class="settings-btn" type="button" aria-label="Einstellungen" hidden>⚙️</button>
       </div>
@@ -256,9 +256,9 @@
       </div>
       <div id="rankingTabs" class="ranking-tabs">
         <button type="button" data-board="LEGACY">Saison 2026</button>
-        <button type="button" data-board="ANNUAL">Jahrescup</button>
-        <button type="button" data-board="CONSISTENCY">Konstanzpokal</button>
         <button type="button" data-board="MONTHLY">Monatscup</button>
+        <button type="button" data-board="CONSISTENCY">Konstanzpokal</button>
+        <button type="button" data-board="ANNUAL">Jahrescup</button>
       </div>
       <label id="rankingMonthWrap" class="ranking-select" hidden>Monat: <select id="rankingMonth" class="demo-selector"></select></label>
       <label id="rankingSeasonWrap" class="ranking-select" hidden>Saison: <select id="rankingSeason" class="demo-selector"></select></label>
@@ -314,18 +314,23 @@
       </div>
       <fieldset id="profileBox" class="settings-group settings-card" hidden>
         <legend>Meine Daten</legend>
-        <p class="settings-note">Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat.</p>
+        <div id="photoBox" class="profile-photo" hidden>
+          <span id="profilePhotoPreview" class="profile-photo-preview"></span>
+          <div class="profile-photo-actions">
+            <button id="profilePhotoBtn" class="btn btn-secondary" type="button">Bild wählen</button>
+            <button id="profilePhotoRemoveBtn" class="btn btn-decline" type="button" hidden>Bild entfernen</button>
+            <input id="profilePhotoInput" type="file" accept="image/*" hidden>
+            <p class="settings-note">Rund in der Kopfzeile und bei deinen Zusagen. Nur Vereinsmitglieder sehen es.</p>
+          </div>
+        </div>
         <div class="profile-field"><label for="profileFirstName">Vorname</label><input id="profileFirstName" class="demo-selector" type="text" maxlength="50" autocomplete="given-name"></div>
         <div class="profile-field"><label for="profileLastName">Nachname</label><input id="profileLastName" class="demo-selector" type="text" maxlength="50" autocomplete="family-name"></div>
         <div class="profile-field"><label for="profileBirthDate">Geburtsdatum</label><input id="profileBirthDate" class="demo-selector" type="date" min="1900-01-01"></div>
+        <div id="emailBox" class="profile-field" hidden><label for="profileEmail">E-Mail-Adresse</label><input id="profileEmail" class="demo-selector" type="email" maxlength="100" autocomplete="email" inputmode="email" spellcheck="false"></div>
+        <p class="settings-note">Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat. Die E-Mail-Adresse gilt sofort. Nur du und die Admins sehen sie.</p>
         <p id="profileStatus" class="settings-note" role="status"></p>
-        <button id="profileSaveBtn" class="btn btn-primary" type="button">Änderung beantragen</button>
+        <button id="profileSaveBtn" class="btn btn-primary" type="button">Speichern</button>
         <button id="profileWithdrawBtn" class="btn btn-decline" type="button" hidden>Anfrage zurückziehen</button>
-        <div id="emailBox" class="profile-email" hidden>
-          <div class="profile-field"><label for="profileEmail">E-Mail-Adresse (freiwillig)</label><input id="profileEmail" class="demo-selector" type="email" maxlength="100" autocomplete="email" inputmode="email" spellcheck="false"></div>
-          <p class="settings-note">Nur du und die Admins sehen sie. Der Verein nutzt sie nur, um dich zu erreichen. Sie gilt sofort, ohne Freigabe.</p>
-          <button id="emailSaveBtn" class="btn btn-primary" type="button">E-Mail speichern</button>
-        </div>
       </fieldset>
       <fieldset id="notificationBox" class="settings-group settings-card" hidden>
         <legend>Benachrichtigungen</legend>
