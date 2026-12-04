@@ -60,6 +60,10 @@ const matchesSessionView = (audience, view) => !view || view === 'ALL' || (audie
 const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 
 // Global App State
+// Switched off on 05.12.2026 (wish of the operator): the circles show the photo or the initials again.
+// The code and the saved choices stay, switching back on is this one value.
+const MASCOT_PILOT = false;
+
 const state = {
   activeTab: 'sessions',
   persona: demoMode ? 'anna' : 'live', // 'anna' | 'ben' | 'orga' | 'admin' | 'live'
@@ -2047,7 +2051,7 @@ function renderAvatarBox() {
   const A = window.BmsAvatar;
   const me = state.currentUser;
   if (!dom.avatarBox) return;
-  dom.avatarBox.hidden = !A || !me || (state.persona === 'live' && !state.avatarsKnown);
+  dom.avatarBox.hidden = !MASCOT_PILOT || !A || !me || (state.persona === 'live' && !state.avatarsKnown);
   if (dom.avatarBox.hidden) return;
   const saved = state.avatars[me.playerId] || null;
   const choice = avatarChoice();
@@ -2503,6 +2507,7 @@ function facesHtml(session) {
 // Only catalog values get here (BmsAvatar.normalize), so the markup never carries anything from outside.
 // Small circles (cards, header) show the head view, the whole figure would be too small to see there.
 function mascotHtml(avatar, cls = '', name = '') {
+  if (!MASCOT_PILOT) return '';
   const view = /avatar-big/.test(cls) ? 'full' : 'head';
   const A = window.BmsAvatar;
   if (!A || !avatar) return '';
