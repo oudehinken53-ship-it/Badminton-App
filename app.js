@@ -77,6 +77,9 @@ const state = {
   rankings: null,
   rankingBoard: 'LEGACY',
   photos: {},
+  // Mascot avatars by player ID: { colorId, faceId } (pilot: colour and glasses)
+  avatars: {},
+  avatarDraft: null,
   rankingMonth: '',
   archive: null,
   sharedSession: false
@@ -100,6 +103,8 @@ const mockDb = {
   },
   // Profile pictures by player ID; the demo draws a few itself (demoPhotos)
   photos: null,
+  // Mascot avatars by player ID, a few preset in the demo
+  avatars: { 'p-ben': { colorId: 'blue', faceId: 'none' }, 'p-david': { colorId: 'teal', faceId: 'round_glasses' }, 'p-gustav': { colorId: 'orange', faceId: 'sunglasses' }, 'p-ida': { colorId: 'mint', faceId: 'sport_glasses' } },
   profileRequests: [],
   sessions: [],
   templates: [
@@ -218,6 +223,12 @@ const dom = {
   profilePhotoBtn: document.getElementById('profilePhotoBtn'),
   profilePhotoRemoveBtn: document.getElementById('profilePhotoRemoveBtn'),
   profilePhotoInput: document.getElementById('profilePhotoInput'),
+  avatarBox: document.getElementById('avatarBox'),
+  avatarPreview: document.getElementById('avatarPreview'),
+  avatarColors: document.getElementById('avatarColors'),
+  avatarFaces: document.getElementById('avatarFaces'),
+  avatarSaveBtn: document.getElementById('avatarSaveBtn'),
+  avatarRemoveBtn: document.getElementById('avatarRemoveBtn'),
   installBox: document.getElementById('installBox'),
   installText: document.getElementById('installText'),
   installBtn: document.getElementById('installBtn'),
@@ -994,7 +1005,19 @@ async function runMockApi(action, data) {
     }
 
     case 'getPhotos':
-      return { photos: { ...demoPhotos() } };
+      return { photos: { ...demoPhotos() }, avatars: { ...mockDb.avatars } };
+
+    case 'setAvatar': {
+      // Like the server: only the own avatar, only the colours and glasses of the pilot
+      const pilot = window.BmsAvatar.CATALOG.pilot;
+      const colorId = String(data.colorId || '');
+      const faceId = String(data.faceId || 'none');
+      if ((colorId && !window.BmsAvatar.colorHex(colorId)) || !pilot.face.includes(faceId)) throw apiError('INVALID_AVATAR');
+      const avatar = colorId ? { colorId, faceId } : null;
+      if (avatar) mockDb.avatars[user.playerId] = avatar;
+      else delete mockDb.avatars[user.playerId];
+      return { playerId: user.playerId, avatar };
+    }
 
     case 'setPhoto': {
       // Like the server: only the own picture, only small JPEG, PNG or WebP
@@ -1749,6 +1772,7 @@ function showSignedOut(message) {
   clearReadCache();
   dom.userName.textContent = 'Nicht angemeldet';
   state.photos = {};
+  state.avatars = {};
   renderHeaderAvatar();
   dom.roleBadge.textContent = 'Gast';
   dom.adminNavTab.style.display = 'none';
@@ -2011,11 +2035,88 @@ dom.profilePhotoRemoveBtn.addEventListener('click', () => {
   if (confirm('Dein Bild entfernen?')) savePhoto('', () => 'Bild entfernt.');
 });
 
+// --- The own mascot (pilot): feather colour and glasses ---
+
+function avatarChoice() {
+  const me = state.currentUser;
+  const saved = me && state.avatars[me.playerId];
+  return state.avatarDraft || saved || null;
+}
+
+function renderAvatarBox() {
+  const A = window.BmsAvatar;
+  const me = state.currentUser;
+  if (!dom.avatarBox) return;
+  dom.avatarBox.hidden = !A || !me || (state.persona === 'live' && !state.avatarsKnown);
+  if (dom.avatarBox.hidden) return;
+  const saved = state.avatars[me.playerId] || null;
+  const choice = avatarChoice();
+  dom.avatarPreview.innerHTML = choice
+    ? mascotHtml(choice, 'avatar-big')
+    : '<span class="avatar avatar-big avatar-initials" aria-hidden="true">?</span>';
+  dom.avatarColors.innerHTML = A.CATALOG.colors.map(c => {
+    const on = choice && choice.colorId === c.id;
+    return `<button type="button" class="avatar-color${on ? ' is-on' : ''}" role="radio" aria-checked="${on ? 'true' : 'false'}" data-color="${esc(c.id)}" title="${esc(c.label)}" aria-label="${esc(c.label)}" style="background:${esc(c.hex)}"></button>`;
+  }).join('');
+  dom.avatarFaces.innerHTML = A.CATALOG.pilot.face.map(id => {
+    const on = (choice ? choice.faceId : 'none') === id;
+    const label = id === 'none' ? 'Keine' : A.CATALOG.face[id].label;
+    return `<button type="button" class="avatar-face${on ? ' is-on' : ''}" role="radio" aria-checked="${on ? 'true' : 'false'}" data-face="${esc(id)}"${choice ? '' : ' disabled'}>${esc(label)}</button>`;
+  }).join('');
+  const changed = Boolean(state.avatarDraft) && JSON.stringify(state.avatarDraft) !== JSON.stringify(saved);
+  dom.avatarSaveBtn.disabled = !changed;
+  dom.avatarRemoveBtn.hidden = !saved;
+}
+
+dom.avatarColors.addEventListener('click', event => {
+  const button = event.target.closest('[data-color]');
+  if (!button) return;
+  const current = avatarChoice();
+  state.avatarDraft = { colorId: button.dataset.color, faceId: current ? current.faceId : 'none' };
+  renderAvatarBox();
+});
+
+dom.avatarFaces.addEventListener('click', event => {
+  const button = event.target.closest('[data-face]');
+  const current = avatarChoice();
+  if (!button || !current) return;
+  state.avatarDraft = { colorId: current.colorId, faceId: button.dataset.face };
+  renderAvatarBox();
+});
+
+async function saveAvatar(avatar, message) {
+  [dom.avatarSaveBtn, dom.avatarRemoveBtn].forEach(el => { el.disabled = true; });
+  try {
+    const saved = await callApi('setAvatar', avatar || { colorId: '' });
+    state.avatars = { ...state.avatars };
+    if (saved.avatar) state.avatars[saved.playerId] = saved.avatar;
+    else delete state.avatars[saved.playerId];
+    state.avatarDraft = null;
+    renderHeaderAvatar();
+    renderProfilePhoto();
+    if (Array.isArray(state.sessions)) renderSessions(state.sessions);
+    showToast(message);
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`, 6000);
+  } finally {
+    renderAvatarBox();
+  }
+}
+
+dom.avatarSaveBtn.addEventListener('click', () => {
+  if (state.avatarDraft) saveAvatar(state.avatarDraft, 'Federball gespeichert.');
+});
+dom.avatarRemoveBtn.addEventListener('click', () => {
+  if (confirm('Deinen Federball entfernen?')) saveAvatar(null, 'Federball entfernt.');
+});
+
 async function loadProfileBox() {
   dom.profileBox.hidden = false;
   // The pictures need a backend that knows them
   dom.photoBox.hidden = state.persona === 'live' && !state.photosKnown;
   renderProfilePhoto();
+  state.avatarDraft = null;
+  renderAvatarBox();
   dom.profileStatus.textContent = 'Lade …';
   setProfileBusy(true);
   try {
@@ -2386,6 +2487,8 @@ function avatarHtml(person, cls = '') {
   const photo = person && state.photos[person.playerId];
   const name = person && person.name ? person.name : '';
   if (photo) return `<img class="avatar ${cls}" src="${esc(photo)}" alt="${esc(name)}" title="${esc(name)}" loading="lazy" decoding="async">`;
+  const mascot = person && mascotHtml(state.avatars[person.playerId], cls, name);
+  if (mascot) return mascot;
   return `<span class="avatar avatar-initials ${cls}" title="${esc(name)}" aria-label="${esc(name)}">${esc(person && person.initials ? person.initials : '?')}</span>`;
 }
 
@@ -2396,11 +2499,29 @@ function facesHtml(session) {
   return `<div class="wk-faces" role="list" aria-label="Zusagen">${signups.map(p => `<span role="listitem">${avatarHtml(p)}</span>`).join('')}</div>`;
 }
 
+// The mascot of the pilot: the coloured base picture, glasses on top as SVG on the same 256 area.
+// Only catalog values get here (BmsAvatar.normalize), so the markup never carries anything from outside.
+function mascotHtml(avatar, cls = '', name = '') {
+  const A = window.BmsAvatar;
+  if (!A || !avatar) return '';
+  const pilot = A.CATALOG.pilot;
+  const config = A.normalize({ colorId: avatar.colorId, faceId: pilot.face.includes(avatar.faceId) ? avatar.faceId : 'none' });
+  if (!config) return '';
+  const layers = A.layers(config).map(l => l.kind === 'base'
+    ? `<img src="${esc(A.baseSrc(config, 'avatar/v1/'))}" alt="" loading="lazy" decoding="async" draggable="false">`
+    : l.markup).join('');
+  const label = name ? ` role="img" title="${esc(name)}" aria-label="${esc(name)}"` : ' aria-hidden="true"';
+  return `<span class="avatar avatar-mascot ${cls}"${label}>${layers}</span>`;
+}
+
 function renderHeaderAvatar() {
   const me = state.currentUser;
   const photo = me && state.photos[me.playerId];
+  const mascot = me && !photo && mascotHtml(state.avatars[me.playerId], 'avatar-head');
   dom.userAvatar.replaceChildren();
-  if (photo) {
+  if (mascot) {
+    dom.userAvatar.innerHTML = mascot;
+  } else if (photo) {
     const img = document.createElement('img');
     img.className = 'avatar avatar-head';
     img.src = photo;
@@ -2416,10 +2537,14 @@ async function loadPhotos() {
   try {
     await cachedRead('getPhotos', {}, data => {
       state.photos = (data && data.photos) || {};
+      // An older backend sends no avatars: then the pilot stays hidden
+      state.avatarsKnown = Boolean(data && data.avatars);
+      state.avatars = (data && data.avatars) || {};
       state.photosKnown = true;
       if (dom.photoBox) dom.photoBox.hidden = false;
       renderHeaderAvatar();
       renderProfilePhoto();
+      renderAvatarBox();
       if (Array.isArray(state.sessions) && !state.detailSessionId) renderSessions(state.sessions);
     });
   } catch {

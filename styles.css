@@ -1555,6 +1555,24 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .avatar-big { width: 72px; height: 72px; font-size: 1.4rem; }
 .user-avatar { display: inline-grid; place-items: center; min-width: 26px; height: 26px; }
 .avatar-head { width: 26px; height: 26px; border-width: 1px; box-shadow: none; }
+/* Federball-Maskottchen (Pilot): Basisbild und Brille liegen übereinander auf derselben Fläche */
+.avatar-mascot { position: relative; overflow: hidden; padding: 0; }
+.avatar-mascot > img, .avatar-mascot > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.profile-avatar { margin: 4px 0 16px; padding: 12px; border: 1px solid var(--gray-200); border-radius: 12px; }
+.profile-avatar[hidden] { display: none; }
+.profile-avatar-head { display: flex; align-items: center; gap: 14px; }
+.profile-avatar-head .settings-note { margin: 2px 0 0; }
+.profile-avatar-title { margin: 0; font-weight: 800; color: var(--gray-900, #0F172A); }
+.profile-avatar-pilot { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--gray-100); color: var(--gray-700); font-size: 0.7rem; font-weight: 700; vertical-align: middle; }
+.profile-avatar-label { margin: 12px 0 6px; font-size: 0.85rem; font-weight: 700; color: var(--gray-700); }
+.avatar-colors { display: grid; grid-template-columns: repeat(6, 44px); gap: 8px; }
+.avatar-color { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--union-white); box-shadow: 0 0 0 1px var(--gray-200); cursor: pointer; padding: 0; }
+.avatar-color.is-on { box-shadow: 0 0 0 3px var(--gray-900, #0F172A); }
+.avatar-faces { display: flex; flex-wrap: wrap; gap: 8px; }
+.avatar-face { min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid var(--gray-200); background: var(--union-white); font-size: 0.85rem; cursor: pointer; }
+.avatar-face.is-on { border-color: var(--gray-900, #0F172A); font-weight: 700; box-shadow: inset 0 0 0 1px var(--gray-900, #0F172A); }
+.avatar-face:disabled { opacity: 0.5; cursor: default; }
+.profile-avatar .profile-photo-actions { margin-top: 12px; }
 header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 /* On the card: from right to left, six per row, the next row starts again on the right */
 .wk-faces { display: grid; grid-template-columns: repeat(6, 34px); gap: 6px; direction: rtl; justify-content: start; margin: 0 0 10px; }

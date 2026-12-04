@@ -323,6 +323,23 @@
             <p class="settings-note">Rund in der Kopfzeile und bei deinen Zusagen. Nur Vereinsmitglieder sehen es.</p>
           </div>
         </div>
+        <div id="avatarBox" class="profile-avatar" hidden>
+          <div class="profile-avatar-head">
+            <span id="avatarPreview" class="profile-avatar-preview"></span>
+            <div>
+              <p class="profile-avatar-title">Dein Federball <span class="profile-avatar-pilot">Pilot</span></p>
+              <p class="settings-note">Erscheint überall dort, wo du kein Bild hast. Farben dürfen mehrfach vorkommen.</p>
+            </div>
+          </div>
+          <p class="profile-avatar-label" id="avatarColorsLabel">Federfarbe</p>
+          <div id="avatarColors" class="avatar-colors" role="radiogroup" aria-labelledby="avatarColorsLabel"></div>
+          <p class="profile-avatar-label" id="avatarFacesLabel">Brille</p>
+          <div id="avatarFaces" class="avatar-faces" role="radiogroup" aria-labelledby="avatarFacesLabel"></div>
+          <div class="profile-photo-actions">
+            <button id="avatarSaveBtn" class="btn btn-secondary" type="button" disabled>Federball speichern</button>
+            <button id="avatarRemoveBtn" class="btn btn-decline" type="button" hidden>Federball entfernen</button>
+          </div>
+        </div>
         <div class="profile-field"><label for="profileFirstName">Vorname</label><input id="profileFirstName" class="demo-selector" type="text" maxlength="50" autocomplete="given-name"></div>
         <div class="profile-field"><label for="profileLastName">Nachname</label><input id="profileLastName" class="demo-selector" type="text" maxlength="50" autocomplete="family-name"></div>
         <div class="profile-field"><label for="profileBirthDate">Geburtsdatum</label><input id="profileBirthDate" class="demo-selector" type="date" min="1900-01-01"></div>
@@ -614,6 +631,7 @@
   <script src="config.js"></script>
   <script src="scoring.js"></script>
   <script src="week.js"></script>
+  <script src="avatar/avatar.js"></script>
   <script src="app.js"></script>
   <script src="mannschaft.js"></script>
 </body>
