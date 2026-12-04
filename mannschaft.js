@@ -184,6 +184,15 @@ function ratingOf(playerId, art) {
   return r ? r.level : null;
 }
 
+// Wie sicher eine vorgeschlagene Stufe ist, aus der 80-%-Spanne (web/spielstaerke.html, Formel 7)
+function strengthCertainty(sug) {
+  const low = sug.levelLow || sug.level;
+  const high = sug.levelHigh || sug.level;
+  const width = high - low;
+  if (width <= 1) return '(recht sicher)';
+  return `(${width === 2 ? 'mittel' : 'unsicher'}, ${low}–${high})`;
+}
+
 // Vorschlag aus nuLiga (nur Planer bekommen ihn vom Server)
 function strengthOf(playerId, art) {
   return (team.data.strength || []).find(x => x.playerId === playerId && x.discipline === art) || null;
@@ -612,9 +621,7 @@ function ratingsHtml() {
     const parts = ['E', 'D', 'X'].map(a => {
       const sug = strengthOf(m.playerId, a);
       if (!sug) return '';
-      const few = sug.games + sug.gamesPrev < 3 ? ', wenig Spiele' : '';
-      const range = sug.levelLow !== undefined && sug.levelLow !== sug.levelHigh ? ` (${sug.levelLow}–${sug.levelHigh})` : '';
-      return `${TEAM_ART[a]} ${sug.level}${range} · ${String(sug.share).replace('.', ',')} % · ${sug.games}+${sug.gamesPrev} Sp.${few}`;
+      return `${TEAM_ART[a]} ${sug.level} ${strengthCertainty(sug)} · ${String(sug.share).replace('.', ',')} % · ${sug.games}+${sug.gamesPrev} Sp.`;
     }).filter(Boolean);
     return parts.length ? `<small class="team-suggest">nuLiga: ${esc(parts.join(' · '))}</small>` : '';
   };
@@ -623,9 +630,9 @@ function ratingsHtml() {
     : 'Noch nicht berechnet.';
   return `<details class="team-ratings"${team.ratingsOpen ? ' open' : ''}><summary>Spielstärke (nur für Planer sichtbar)</summary>
       <p class="settings-note">1 bis 5 je Einzel, Doppel und Mixed. Hilft beim Ordnen der Positionen. Spieler sehen das nicht.
-        Darunter steht der Vorschlag aus den nuLiga-Spielberichten: Stufe, in Klammern die Spanne, wenn sie noch unsicher ist,
-        erwarteter Anteil der Ballpunkte gegen einen Durchschnittsgegner der Staffel, Spiele dieser Saison + früherer
-        Saisons. Deine eigene Stufe fließt als Startwert ein. Wie gerechnet wird, mit Formeln:
+        Darunter steht der Vorschlag aus den nuLiga-Spielberichten: Stufe, wie sicher sie ist, erwarteter Anteil der
+        Ballpunkte gegen den Durchschnitt der eigenen Gruppe (Herren oder Damen), Spiele dieser Saison + früherer Saisons.
+        Der Vorschlag kommt nur aus den Spielen, deine Stufe fließt nicht ein. Wie gerechnet wird, mit Formeln und Test:
         <a href="spielstaerke.html" target="_blank" rel="noopener">So wird die Spielstärke berechnet</a>.</p>
       <div class="action-buttons"><button class="btn btn-secondary" id="teamStrengthBtn">Aus nuLiga berechnen</button></div>
       <p class="settings-note">${esc(when)} Ohne eigene Einschätzung zeigt die Aufstellung den Vorschlag mit ~.</p>

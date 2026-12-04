@@ -35,17 +35,18 @@
   <main class="help">
     <a class="back" href="./hilfe.html#spielstaerke">← Zur Hilfe</a>
     <h1>Wie die Spielstärke berechnet wird</h1>
-    <p class="lead">Die App schlägt dem Mannschaftsführer für jede Person eine Spielstärke von 1 bis 5 vor, getrennt für Einzel, Doppel und Mixed. Diese Seite zeigt, wie das gerechnet wird: in Worten, als Formel und mit den Verfahren, auf denen es beruht. Die Rechnung ist für alle gleich, niemand wird von Hand bevorzugt oder benachteiligt.</p>
+    <p class="lead">Die App schlägt dem Mannschaftsführer für jede Person eine Spielstärke von 1 bis 5 vor, getrennt für Einzel, Doppel und Mixed. Diese Seite zeigt, wie das gerechnet wird: in Worten, als Formel, mit den Verfahren, auf denen es beruht, und mit einem ehrlichen Test, wie gut es tatsächlich trifft. Die Rechnung ist für alle gleich, niemand wird von Hand bevorzugt oder benachteiligt.</p>
 
     <section>
       <h2>Das Wichtigste in Kürze</h2>
       <ul>
         <li><strong>Grundlage sind Ballpunkte</strong> aus den nuLiga-Spielberichten, nicht nur Sieg oder Niederlage. Ein knappes 19:21 zeigt mehr Stärke als ein 8:21.</li>
-        <li><strong>Die Gegner zählen mit.</strong> Wer gegen starke Gegner knapp verliert, liegt vor jemandem, der gegen schwache Gegner knapp gewinnt. Dafür werden alle Spielerinnen und Spieler der Staffel gemeinsam geschätzt.</li>
-        <li><strong>Im Doppel zählt das Paar.</strong> Ein starker Partner wird nicht dem schwächeren gutgeschrieben.</li>
+        <li><strong>Die Gegner zählen mit.</strong> Wer gegen starke Gegner knapp verliert, wird an diesen Gegnern gemessen, nicht am Durchschnitt.</li>
+        <li><strong>Im Doppel zählt das Paar als Ganzes:</strong> der Durchschnitt beider Partner. Die Rechnung teilt das Ergebnis auf beide auf, je nachdem, wie stark jeder auch mit anderen Partnern und im Einzel war.</li>
+        <li><strong>Herren und Damen werden getrennt eingestuft.</strong> Sie spielen in Einzel und Doppel nie gegeneinander. Stufe 4 im Dameneinzel heißt also: stark unter den Damen.</li>
         <li><strong>Neuere Spiele zählen mehr.</strong> Ein Spiel zählt nach einem Jahr halb, nach zwei Jahren ein Viertel.</li>
-        <li><strong>Wenige Spiele heißt unsicher.</strong> Die App zeigt dann eine Spanne, zum Beispiel „Stufe 2 bis 4“.</li>
-        <li><strong>Es ist ein Vorschlag.</strong> Der Mannschaftsführer setzt die Stufe selbst. Mitglieder sehen weder Vorschlag noch Stufe.</li>
+        <li><strong>Die App sagt, wie sicher sie ist.</strong> Bei wenigen Spielen oder festen Paaren steht „unsicher“ und eine Spanne, zum Beispiel „Stufe 2 bis 5“.</li>
+        <li><strong>Nur ein Vorschlag, nur aus Daten.</strong> Der Mannschaftsführer setzt die Stufe selbst. Seine Stufe steht daneben und fließt nicht in die Rechnung ein. Mitglieder sehen weder Vorschlag noch Stufe.</li>
       </ul>
     </section>
 
@@ -63,13 +64,14 @@
       <div class="formula" role="img" aria-label="r i t gleich b i plus o i t">
         <math display="block"><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><msub><mi>b</mi><mi>i</mi></msub><mo>+</mo><msub><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math>
       </div>
-      <p class="note">So hilft ein gutes Einzel auch ein wenig beim Doppel, aber jede Disziplin darf eigene Stärken haben.</p>
+      <p class="note">So hilft ein gutes Einzel auch ein wenig beim Doppel, aber jede Disziplin darf eigene Stärken haben. Die Werte liegen auf der Logit-Skala: 0 ist Durchschnitt, +0,4 bedeutet etwa 60 % der Ballpunkte gegen den Durchschnitt.</p>
 
       <h3>2. Stärke einer Seite</h3>
-      <p>Im Einzel ist das die Stärke der Person, im Doppel und Mixed der Mittelwert beider Partner:</p>
+      <p>Im Einzel ist das die Stärke der Person, im Doppel und Mixed der Durchschnitt beider Partner:</p>
       <div class="formula" role="img" aria-label="R A gleich Summe der Stärken der Seite A geteilt durch ihre Anzahl">
         <math display="block"><msub><mi>R</mi><mi>A</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mo>|</mo><mi>A</mi><mo>|</mo></mrow></mfrac><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mi>A</mi></mrow></munder><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math>
       </div>
+      <p class="note">Das Paar wird an seiner gemeinsamen Leistung gemessen. Wie viel davon auf wen entfällt, ergibt sich aus allen übrigen Spielen beider. Wer immer mit demselben Partner spielt, lässt sich von ihm nicht trennen. Das sieht man dann an der breiten Spanne (Formel 7).</p>
 
       <h3>3. Erwarteter Anteil der Ballpunkte</h3>
       <p>Aus dem Unterschied der Stärken folgt, welchen Anteil der Ballpunkte Seite A erwarten kann:</p>
@@ -85,31 +87,35 @@
         <math display="block"><mi>L</mi><mo>=</mo><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>w</mi><mi>g</mi></msub><mo>·</mo><mi>c</mi><mo>·</mo><mo>[</mo><msub><mi>P</mi><mrow><mi>A</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><msub><mi>p</mi><mi>g</mi></msub><mo>+</mo><msub><mi>P</mi><mrow><mi>B</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo><mo>]</mo></math>
         <span class="label">Vorwissen: ohne Daten liegt man in der Mitte</span>
         <math display="block"><mo>−</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><msubsup><mi>b</mi><mi>i</mi><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>b</mi><mn>2</mn></msubsup></mrow></mfrac><mo>−</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><mfrac><msubsup><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>o</mi><mn>2</mn></msubsup></mrow></mfrac></math>
-        <span class="label">Eigene Einschätzung des Mannschaftsführers als Startwert (nur wenn er eine vergeben hat)</span>
-        <math display="block"><mo>−</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><mfrac><msup><mrow><mo>(</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mi>m</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>)</mo></mrow><mn>2</mn></msup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>m</mi><mn>2</mn></msubsup></mrow></mfrac></math>
       </div>
-      <p><var>P</var><sub>A,g</sub> und <var>P</var><sub>B,g</sub> sind die tatsächlichen Ballpunkte beider Seiten im Spiel <var>g</var>, über alle Sätze. Der erste Teil wird groß, wenn die Stärken die echten Ballpunkte gut erklären. Die anderen Teile ziehen Werte mit wenigen Spielen zur Mitte oder zum Startwert, damit ein einzelnes Spiel nicht alles bestimmt.</p>
+      <p><var>P</var><sub>A,g</sub> und <var>P</var><sub>B,g</sub> sind die tatsächlichen Ballpunkte beider Seiten im Spiel <var>g</var>, über alle Sätze. Der erste Teil wird groß, wenn die Stärken die echten Ballpunkte gut erklären. Der zweite zieht Werte mit wenigen Spielen zur Mitte, damit ein einzelnes Spiel nicht alles bestimmt. Eine Einschätzung des Mannschaftsführers kommt in der Rechnung nicht vor. Sonst würde ein übernommener Vorschlag beim nächsten Mal als „unabhängige“ Meinung zurückkommen und sich selbst bestätigen.</p>
 
       <h3>5. Gewicht nach Alter</h3>
       <div class="formula" role="img" aria-label="w g gleich ein halb hoch Alter in Tagen durch 365">
         <math display="block"><msub><mi>w</mi><mi>g</mi></msub><mo>=</mo><msup><mrow><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></mrow><mrow><mtext>Alter in Tagen</mtext><mo>/</mo><mn>365</mn></mrow></msup></math>
       </div>
-      <p class="note">Ein Spiel von heute zählt 1, eins von vor einem Jahr 0,5, von vor zwei Jahren 0,25. So zählen frühere Leistungen noch, aber die aktuelle Form bestimmt das Bild. Wer schon lange dabei ist, bekommt dadurch keinen Vorteil: Viele Spiele machen den Wert sicherer, nicht höher.</p>
+      <p class="note">Ein Spiel von heute zählt 1, eins von vor einem Jahr 0,5, von vor zwei Jahren 0,25. Wer schon lange dabei ist, bekommt dadurch keinen Vorteil: Viele Spiele machen den Wert sicherer, nicht höher.</p>
 
-      <h3>6. Was angezeigt wird</h3>
-      <p><strong>Anteil:</strong> der erwartete Anteil der Ballpunkte gegen einen durchschnittlichen Gegner der Staffel:</p>
-      <div class="formula" role="img" aria-label="s gleich 100 Prozent mal 1 durch 1 plus e hoch minus r">
-        <math display="block"><msub><mi>s</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>%</mo><mo>·</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow></msup></mrow></mfrac></math>
+      <h3>6. Anteil und Stufe, getrennt für Herren und Damen</h3>
+      <p>Für die Anzeige wird jede Person mit dem Durchschnitt ihrer Gruppe verglichen. Gruppen sind Herreneinzel, Dameneinzel, Herrendoppel, Damendoppel, Mixed der Herren und Mixed der Damen. <var>r̄</var><sub>G</sub> ist der Durchschnitt aller, die in der Gruppe <var>G</var> gespielt haben:</p>
+      <div class="formula" role="img" aria-label="s gleich 100 Prozent mal 1 durch 1 plus e hoch minus r minus Gruppendurchschnitt">
+        <math display="block"><msub><mi>s</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>%</mo><mo>·</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mo>(</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mover><mi>r</mi><mo>‾</mo></mover><mi>G</mi></msub><mo>)</mo></mrow></msup></mrow></mfrac></math>
       </div>
-      <p><strong>Stufe:</strong> Alle Personen der Staffel, die in einer Disziplin gespielt haben, werden nach ihrem Wert sortiert und in fünf gleich große Gruppen geteilt. Stufe 5 sind die besten 20 Prozent, Stufe 1 die 20 Prozent am Ende. Mit den Grenzen <var>q</var><sub>0,2</sub>, <var>q</var><sub>0,4</sub>, <var>q</var><sub>0,6</sub>, <var>q</var><sub>0,8</sub>:</p>
-      <div class="formula" role="img" aria-label="Stufe gleich 1 plus Anzahl der Grenzen, die r erreicht">
-        <math display="block"><mtext>Stufe</mtext><mo>=</mo><mn>1</mn><mo>+</mo><mo>#</mo><mo>{</mo><mi>k</mi><mo>:</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>≥</mo><msub><mi>q</mi><mi>k</mi></msub><mo>}</mo></math>
+      <p>Das ist der erwartete Anteil der Ballpunkte gegen einen durchschnittlichen Gegner der eigenen Gruppe. Die Stufe folgt aus festen Grenzen. Sie bleibt dadurch über Saisons vergleichbar und ändert sich nicht, nur weil die Staffel stärker oder schwächer besetzt ist:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Stufe</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead>
+          <tbody><tr><td>Anteil <var>s</var></td><td>unter 44,5 %</td><td>44,5 bis 48,5 %</td><td>48,5 bis 51,5 %</td><td>51,5 bis 55,5 %</td><td>ab 55,5 %</td></tr></tbody>
+        </table>
       </div>
-      <p><strong>Spanne:</strong> Wie sicher ein Wert ist, folgt aus der Zahl und Knappheit der Spiele (Laplace-Näherung). Die Spanne zeigt die Stufen für die mittleren 50 Prozent der Unsicherheit:</p>
-      <div class="formula" role="img" aria-label="Spanne von r minus 0,674 mal Standardfehler bis r plus 0,674 mal Standardfehler">
-        <math display="block"><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>±</mo><mn>0,674</mn><mo>·</mo><mi>SE</mi><mo>,</mo><mspace width="1em"></mspace><mi>SE</mi><mo>=</mo><mfrac><mn>1</mn><msqrt><mrow><mfrac><mn>1</mn><mrow><msubsup><mi>σ</mi><mi>b</mi><mn>2</mn></msubsup><mo>+</mo><msubsup><mi>σ</mi><mi>o</mi><mn>2</mn></msubsup></mrow></mfrac><mo>+</mo><munder><mo>∑</mo><mi>g</mi></munder><mfrac><mrow><msub><mi>w</mi><mi>g</mi></msub><mi>c</mi><mo>(</mo><msub><mi>P</mi><mi>A</mi></msub><mo>+</mo><msub><mi>P</mi><mi>B</mi></msub><mo>)</mo><msub><mi>p</mi><mi>g</mi></msub><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo></mrow><msup><mrow><mo>|</mo><mi>A</mi><mo>|</mo></mrow><mn>2</mn></msup></mfrac></mrow></msqrt></mfrac></math>
+
+      <h3>7. Wie sicher die Stufe ist</h3>
+      <p>Die Unsicherheit eines Werts folgt aus der Krümmung von Formel 4 an der Lösung, der Hesse-Matrix <var>H</var> (Laplace-Näherung). Gerechnet wird mit der ganzen Matrix, also mit den Abhängigkeiten zwischen Partnern und Gegnern. Für <var>r</var><sub>i,t</sub> = <var>b</var><sub>i</sub> + <var>o</var><sub>i,t</sub> ist <var>e</var> der Vektor mit einer 1 bei <var>b</var><sub>i</sub> und bei <var>o</var><sub>i,t</sub>:</p>
+      <div class="formula" role="img" aria-label="SE gleich Wurzel aus e transponiert mal H invers mal e, Spanne r plus minus 1,2816 mal SE">
+        <math display="block"><mi>SE</mi><mo>=</mo><msqrt><mrow><msup><mi>e</mi><mo>⊤</mo></msup><msup><mi>H</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi>e</mi></mrow></msqrt><mo>,</mo><mspace width="1em"></mspace><mtext>Spanne: </mtext><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>±</mo><mn>1,2816</mn><mo>·</mo><mi>SE</mi></math>
       </div>
-      <p class="note">Bei einem Startwert des Mannschaftsführers kommt unter der Wurzel noch 1/σ<sub>m</sub>² dazu.</p>
+      <p>Die Spanne umfasst die mittleren 80 Prozent der Unsicherheit. Die App zeigt dazu ein Wort: <strong>recht sicher</strong>, wenn die Spanne höchstens zwei benachbarte Stufen umfasst, <strong>mittel</strong> bei drei Stufen, <strong>unsicher</strong> bei vier oder fünf.</p>
+      <p class="note">Ehrlich gesagt: Bei unserer Datenmenge ist die Stufe für die meisten Personen unsicher. Fünf Stufen liegen auf der Skala nur etwa ±0,2 auseinander, eine Saison mit 5 bis 15 Spielen reicht selten für eine genaue Einordnung. Sicherer wird es mit jeder weiteren Saison und später mit Trainingsspielen.</p>
     </section>
 
     <section>
@@ -121,32 +127,48 @@
             <tr><td><var>c</var></td><td>0,15</td><td>Ballwechsel einer Partie hängen zusammen, etwa über Tagesform und Taktik. Eine Partie zählt deshalb ungefähr wie 12 unabhängige Ballwechsel, nicht wie 80. Sonst wäre die Rechnung zu selbstsicher.</td></tr>
             <tr><td>σ<sub>b</sub></td><td>0,6</td><td>Übliche Streuung der Grundstärken in einer Kreisliga. Personen mit wenigen Spielen bleiben dadurch nahe der Mitte.</td></tr>
             <tr><td>σ<sub>o</sub></td><td>0,3</td><td>Wie weit Einzel, Doppel und Mixed voneinander abweichen dürfen.</td></tr>
-            <tr><td>σ<sub>m</sub></td><td>0,35</td><td>Gewicht der eigenen Einschätzung als Startwert. Sie zählt etwa wie drei Spiele. Bei vielen Spielen setzen sich die Daten durch.</td></tr>
-            <tr><td><var>m</var></td><td>Stufe 1–5 → 42, 47, 50, 53, 58 %</td><td>Startwert aus der eigenen Stufe des Mannschaftsführers, umgerechnet in einen erwarteten Ballpunkt-Anteil.</td></tr>
             <tr><td>Halbwertszeit</td><td>365 Tage</td><td>Ein Spiel verliert pro Jahr die Hälfte seines Gewichts.</td></tr>
-            <tr><td>Spanne</td><td>0,674 · SE</td><td>Die mittleren 50 Prozent einer Normalverteilung.</td></tr>
+            <tr><td>Stufengrenzen</td><td>44,5 / 48,5 / 51,5 / 55,5 %</td><td>Feste Grenzen beim erwarteten Ballpunkt-Anteil gegen den Durchschnitt der eigenen Gruppe. Stufe 3 heißt etwa ausgeglichen.</td></tr>
+            <tr><td>Spanne</td><td>1,2816 · SE</td><td>Die mittleren 80 Prozent einer Normalverteilung.</td></tr>
             <tr><td>Rechnung</td><td>Adam, 1500 Schritte, Schrittweite 0,05</td><td>Übliches Verfahren, um das Maximum mit vielen Unbekannten zu finden.</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="note">Kampflose Spiele (21:0) zählen nicht. Spiele, bei denen eine Seite niemanden hatte, sagen nichts über Stärke.</p>
+      <p class="note">Kampflose Spiele zählen nicht. Erkannt werden sie daran, dass auf einer Seite niemand eingetragen ist. Ein tatsächlich gespieltes 21:0 zählt also ganz normal.</p>
     </section>
 
     <section>
       <h2>Ein Beispiel</h2>
-      <p>Nehmen wir zwei erfundene Personen. Lena hat im Einzel einen Anteil von 52 %, also <var>r</var> = ln(0,52 / 0,48) ≈ 0,08. Ihre Gegnerin Mara hat 60 %, also <var>r</var> ≈ 0,41.</p>
+      <p>Nehmen wir zwei erfundene Personen. Lena hat im Einzel einen Wert von <var>r</var> = 0,08, das sind etwa 52 % gegen den Durchschnitt. Ihre Gegnerin Mara hat <var>r</var> = 0,41, also etwa 60 %.</p>
       <p>Für Lena erwartet das Modell gegen Mara <var>p</var> = 1 / (1 + e<sup>0,33</sup>) ≈ 42 % der Ballpunkte, also etwa 15:21 pro Satz. Holt Lena tatsächlich 19:21 und 20:22, ist das besser als erwartet. Ihr Wert steigt, obwohl sie verloren hat. Holt sie nur 10:21, sinkt er.</p>
-      <p>Genau das gleicht den Nachteil von Spitzenpositionen aus: Wer auf Herren 1 oft gegen die Besten spielt, wird an diesen Gegnern gemessen, nicht am Durchschnitt.</p>
+      <p>So werden Spitzenpositionen fair behandelt: Wer auf Herren 1 oft gegen die Besten spielt, wird an diesen Gegnern gemessen.</p>
+    </section>
+
+    <section>
+      <h2>Wie gut es trifft: ein ehrlicher Test</h2>
+      <p>Für jeden der letzten 8 Spieltage (Januar bis November 2026) hat das Modell nur aus den Spielen <em>davor</em> gelernt und dann die Spiele dieses Tages vorhergesagt. Zusammen 315 Spiele, die es vorher nicht kannte:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rechnung</th><th>Sieger richtig</th><th>Abweichung beim Punkteanteil</th></tr></thead>
+          <tbody>
+            <tr><td>Immer 50 : 50</td><td>–</td><td>12,2 Prozentpunkte</td></tr>
+            <tr><td>Einfach: bisheriger Punkteanteil, ohne Gegnerstärke</td><td>77,5 %</td><td>8,4 Prozentpunkte</td></tr>
+            <tr><td><strong>Dieses Modell</strong></td><td><strong>77,3 %</strong></td><td><strong>7,9 Prozentpunkte</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Das Modell trifft den Sieger in gut drei von vier Spielen. Den Punkteanteil schätzt es genauer als die einfache Rechnung, beim Sieger ist es gleichauf. In unserer kleinen Staffel spielt fast jeder gegen fast alle, deshalb bringt die Gegnerstärke hier weniger als in großen Ligen. Andere Halbwertszeiten (180 oder 730 Tage) und andere Werte für <var>c</var> ändern das Ergebnis kaum.</p>
+      <p class="note">Eine frühere Fassung dieser Seite nannte „gut neun von zehn“. Das war auf denselben Spielen gemessen, aus denen das Modell gelernt hatte, und damit zu optimistisch.</p>
     </section>
 
     <section>
       <h2>Woher das Verfahren stammt</h2>
       <ul>
         <li><strong>Paarweise Vergleiche:</strong> Ernst Zermelo hat 1929 Schachturniere so ausgewertet. Ralph Bradley und Milton Terry haben das Modell 1952 allgemein beschrieben. Es heißt seitdem Bradley-Terry-Modell. Formel 3 ist dieses Modell.</li>
-        <li><strong>Elo-Zahlen:</strong> Arpad Elo hat daraus das Wertungssystem im Schach entwickelt. Elo passt Spiel für Spiel an. Diese App schätzt alle Spiele gemeinsam, das ist bei wenigen Spielen genauer und hängt nicht von der Reihenfolge ab.</li>
+        <li><strong>Elo-Zahlen:</strong> Arpad Elo hat daraus das Wertungssystem im Schach entwickelt. Elo passt Spiel für Spiel an. Diese App schätzt alle Spiele gemeinsam, das hängt nicht von der Reihenfolge ab.</li>
         <li><strong>Unsicherheit und Zeit:</strong> Mark Glickmans Glicko-System ergänzt Elo um eine Unsicherheit, die mit der Zeit ohne Spiele wächst. Daher die Spanne und das abnehmende Gewicht alter Spiele.</li>
-        <li><strong>Teams aus Einzelnen:</strong> Systeme wie TrueSkill von Microsoft schätzen die Stärke eines Teams aus den Stärken der Mitglieder. Für Doppel nimmt die App den Mittelwert beider.</li>
-        <li><strong>Vorwissen:</strong> Die Strafterme in Formel 4 entsprechen einer Normalverteilung als Vorwissen (Bayes-Statistik). Bei wenigen Daten bleibt der Wert dadurch nahe der Mitte. Das ist dieselbe Idee wie die „vorläufige Wertung“ bei Elo-Neulingen.</li>
+        <li><strong>Teams aus Einzelnen:</strong> Systeme wie TrueSkill von Microsoft schätzen die Stärke eines Teams aus den Stärken der Mitglieder. Für Doppel nimmt die App den Durchschnitt beider.</li>
+        <li><strong>Vorwissen:</strong> Der zweite Teil von Formel 4 entspricht einer Normalverteilung als Vorwissen (Bayes-Statistik). Bei wenigen Daten bleibt der Wert nahe der Mitte. Die Unsicherheit aus der Hesse-Matrix ist die übliche Laplace-Näherung dieser Rechnung.</li>
         <li><strong>Ballpunkte statt Siege:</strong> Weil im Badminton jeder Ballwechsel zählt, liefern Ballpunkte viel mehr Information als nur Sieg oder Niederlage. Deshalb werden sie wie viele kleine Vergleiche behandelt, gedämpft durch <var>c</var>.</li>
       </ul>
       <h3>Quellen</h3>
@@ -161,13 +183,13 @@
     </section>
 
     <section>
-      <h2>Wie gut es passt, und wo die Grenzen sind</h2>
-      <p>Mit den Spielen der laufenden Saison und der Vorsaison unserer Staffel (Stand Dezember 2026, gut 500 Spiele) sagt das Modell den Sieger in gut neun von zehn Spielen richtig voraus. Das ist auf denselben Spielen gemessen, aus denen es gelernt hat. An neuen Spielen ist es etwas weniger.</p>
+      <h2>Grenzen</h2>
       <ul>
-        <li><strong>Wenige Spiele:</strong> Mit ein oder zwei Spielen ist jede Schätzung unsicher. Darum die Spanne.</li>
+        <li><strong>Wenige Spiele:</strong> Mit einer Saison ist die Stufe meist unsicher. Darum die Spanne und das Wort dazu.</li>
+        <li><strong>Feste Paare:</strong> Wer im Doppel oder Mixed immer mit derselben Person spielt, lässt sich von ihr nicht trennen. Die Spanne bleibt dann breit, auch nach vielen Spielen.</li>
+        <li><strong>Herren und Damen:</strong> Ihre Stufen sind nicht miteinander vergleichbar, nur innerhalb der eigenen Gruppe.</li>
         <li><strong>Tagesform und Verletzungen</strong> kennt die Rechnung nicht.</li>
-        <li><strong>Feste Paare:</strong> Wer im Mixed immer mit derselben Person spielt, lässt sich nicht von ihr trennen. Beide bekommen fast denselben Wert.</li>
-        <li><strong>Nur die eigene Staffel:</strong> Die Stufen vergleichen innerhalb der Staffel. Stufe 3 in der Kreisliga ist nicht Stufe 3 in der Bezirksliga.</li>
+        <li><strong>Nur unsere Staffel:</strong> Gerechnet wird mit den Spielen dieser Staffel. Wer stark ist, in einer schwachen Staffel spielt und nie auf Stärkere trifft, wirkt hier stärker als in einer höheren Liga.</li>
       </ul>
       <p>Darum bleibt es ein Vorschlag. Der Mannschaftsführer kennt Form, Paarungen und Ziele und entscheidet selbst.</p>
     </section>
