@@ -2501,17 +2501,21 @@ function facesHtml(session) {
 
 // The mascot of the pilot: the coloured base picture, glasses on top as SVG on the same 256 area.
 // Only catalog values get here (BmsAvatar.normalize), so the markup never carries anything from outside.
+// Small circles (cards, header) show the head view, the whole figure would be too small to see there.
 function mascotHtml(avatar, cls = '', name = '') {
+  const view = /avatar-big/.test(cls) ? 'full' : 'head';
   const A = window.BmsAvatar;
   if (!A || !avatar) return '';
   const pilot = A.CATALOG.pilot;
   const config = A.normalize({ colorId: avatar.colorId, faceId: pilot.face.includes(avatar.faceId) ? avatar.faceId : 'none' });
   if (!config) return '';
-  const layers = A.layers(config).map(l => l.kind === 'base'
-    ? `<img src="${esc(A.baseSrc(config, 'avatar/v1/'))}" alt="" loading="lazy" decoding="async" draggable="false">`
+  const layers = A.layers(config, view).map(l => l.kind === 'base'
+    ? `<img src="${esc(A.baseSrc(config, view === 'head' ? 'avatar/v1/head/' : 'avatar/v1/'))}" alt="" loading="lazy" decoding="async" draggable="false">`
     : l.markup).join('');
   const label = name ? ` role="img" title="${esc(name)}" aria-label="${esc(name)}"` : ' aria-hidden="true"';
-  return `<span class="avatar avatar-mascot ${cls}"${label}>${layers}</span>`;
+  // In the head view the feathers barely show, so the circle carries the colour: that is what tells members apart
+  const tint = view === 'head' ? ` style="background:color-mix(in srgb, ${esc(A.colorHex(config.colorId))} 55%, #fff)"` : '';
+  return `<span class="avatar avatar-mascot ${cls}"${label}${tint}>${layers}</span>`;
 }
 
 function renderHeaderAvatar() {

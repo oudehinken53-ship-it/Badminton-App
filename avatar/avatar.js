@@ -171,13 +171,19 @@
     return safeDir + (c ? c.colorId + '.png' : FALLBACK_BASE);
   }
 
-  // Ebenen in z-Reihenfolge: { z, kind: 'base' } oder { z, kind: 'svg', markup }
-  function layers(config) {
+  // Kopfansicht für kleine Kreise (Karten, Kopfzeile): Ausschnitt x, y, Größe auf der 256er Fläche.
+  // Muss HEAD_VIEW in scripts/avatar_base.py entsprechen, das die passenden Basisbilder schneidet.
+  const HEAD_VIEW = Object.freeze({ x: 75, y: 45, size: 106 });
+
+  // Ebenen in z-Reihenfolge: { z, kind: 'base' } oder { z, kind: 'svg', markup }.
+  // view 'head' schneidet das Zubehör auf denselben Ausschnitt wie die Kopfbilder.
+  function layers(config, view) {
+    const box = view === 'head' ? `${HEAD_VIEW.x} ${HEAD_VIEW.y} ${HEAD_VIEW.size} ${HEAD_VIEW.size}` : '0 0 256 256';
     const c = normalize(config);
     const hex = c ? colorHex(c.colorId) : '#A8A29E';
     const out = [{ z: 20, kind: 'base' }];
     if (c) [HEAD[c.headId], FACE[c.faceId], EXTRA[c.extraId]].forEach(part => part.layers.forEach(l =>
-      out.push({ z: l.z, kind: 'svg', markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" aria-hidden="true">${l.draw(hex)}</svg>` })));
+      out.push({ z: l.z, kind: 'svg', markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" aria-hidden="true">${l.draw(hex)}</svg>` })));
     return out.sort((a, b) => a.z - b.z);
   }
 
@@ -194,5 +200,5 @@
     return `<span class="bms-avatar"${a11y} style="position:relative;display:inline-block;overflow:hidden;width:${size}px;height:${size}px;background:${bg}">${inner}</span>`;
   }
 
-  root.BmsAvatar = Object.freeze({ STYLE_VERSION, CATALOG, normalize, signature, layers, html, baseSrc, colorHex });
+  root.BmsAvatar = Object.freeze({ STYLE_VERSION, CATALOG, HEAD_VIEW, normalize, signature, layers, html, baseSrc, colorHex });
 })(typeof window !== 'undefined' ? window : globalThis);
