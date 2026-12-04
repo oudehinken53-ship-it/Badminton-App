@@ -1568,3 +1568,6 @@ header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 .profile-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; }
 .profile-photo-actions .settings-note { flex-basis: 100%; margin: 0; }
 .profile-photo-actions .btn { min-height: 44px; padding: 0 14px; white-space: nowrap; font-size: 0.9rem; width: auto; }
+/* Small cards: the faces get their own row below, a bit smaller, still six per row from the right */
+.wk-compact .wk-faces { grid-column: 1 / -1; grid-template-columns: repeat(6, 28px); gap: 5px; margin: 6px 0 0; }
+.wk-compact .wk-faces .avatar { width: 28px; height: 28px; font-size: 0.7rem; }

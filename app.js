@@ -2488,6 +2488,7 @@ function weekCard(session, size, tag) {
       <div class="wk-l1${struck}">${esc(shortDate(session.dateLocal))} · ${time}</div>
       <div class="wk-side">${keyIconHtml(session)}${registrationButtonHtml(session)}</div>
       <div class="wk-l2">${esc(session.venue)}${session.audience === 'YOUTH' ? ' · Jugend' : ''}${groupLabel(session) ? ` · <span class="wk-group">${groupLabel(session)}</span>` : ''} · <strong>${esc(countText(session))}</strong>${session.status === 'OPEN' ? stateHtml : ` · ${stateHtml}`}${trainerMissing}</div>
+      ${facesHtml(session)}
     `;
   }
   wireWeekCard(card, session);
