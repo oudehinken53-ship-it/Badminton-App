@@ -469,7 +469,24 @@ function noteTiming(entry) {
 }
 globalThis.bmsTimings = () => timings.slice();
 
+// A read that is still on its way is not sent a second time: the second caller gets the same answer
+// (docs/KI-BEWERTUNG-LADEZEITEN.md, proposal H). Only with the same data, the same device and no save in
+// between: a read from before a save is never handed to somebody who asks after it.
+const runningReads = new Map();
+
 async function sendApi(action, data) {
+  if (!READ_ACTIONS.has(action)) return sendApiOnce(action, data);
+  const key = [action, JSON.stringify(data), writeGeneration, state.persona, state.deviceToken || ''].join('|');
+  const running = runningReads.get(key);
+  if (running) return running;
+  const request = sendApiOnce(action, data).finally(() => {
+    if (runningReads.get(key) === request) runningReads.delete(key);
+  });
+  runningReads.set(key, request);
+  return request;
+}
+
+async function sendApiOnce(action, data) {
   // Demo Mode: run local mock backend
   if (state.persona !== 'live') {
     return runMockApi(action, data);
@@ -525,7 +542,7 @@ async function sendApi(action, data) {
 // rosters are never cached, their version numbers have to be current. Only what a member sees about
 // themselves survives a reload on the device; lists of other people stay in memory.
 const STORED_READS = new Set(['whoami', 'listSessions', 'listTemplates', 'getPreferences', 'getProgress']);
-const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail', 'getPhotos']);
+const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail', 'getSessionPage', 'getPhotos']);
 const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
   'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures']);
 const READ_CACHE_KEY = 'bms_read_cache';
@@ -582,6 +599,7 @@ function setRefreshing(change) {
  * apply(data, isOldAnswer, isCurrent) draws a page. isCurrent: no save happened since the request started. With a stored answer it runs at once, and again when the server
  * has something else to say. options.always: also when nothing changed, options.slot: only the newest
  * request of this slot may draw, so a slow older answer cannot replace a newer page.
+ * options.keep(data): the part of an answer that may be kept in the cache, the rest always comes fresh.
  * options.freshness({ at, stale }) is told how old the shown data is; then a failed refresh stays visible
  * there instead of a short message.
  */
@@ -611,7 +629,7 @@ async function cachedRead(action, data, apply, options = {}) {
     // A save in between: this answer may be from before it, so it is not kept (outside review, M1)
     const current = generation === writeGeneration;
     if (current) {
-      const entry = { data: fresh, at: Date.now(), stored: STORED_READS.has(action) };
+      const entry = { data: options.keep ? options.keep(fresh) : fresh, at: Date.now(), stored: STORED_READS.has(action) };
       readCache.set(key, entry);
       if (entry.stored) storeReads();
     }
@@ -1319,6 +1337,13 @@ async function runMockApi(action, data) {
       return { playerId: target.playerId, linked: false };
     }
 
+    case 'getSessionPage': {
+      const page = { detail: await runMockApi('getSessionDetail', data) };
+      if (page.detail.session.attendance) page.attendance = await runMockApi('getAttendance', data);
+      if (user.role === 'ORGANIZER' || user.role === 'ADMIN') page.roster = await runMockApi('getSessionRoster', data);
+      return page;
+    }
+
     case 'getSessionDetail': {
       const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
       if (!session) throw apiError('SESSION_NOT_FOUND');
@@ -1555,7 +1580,7 @@ function showSessionPage(sessionId) {
 function sessionPreview(sessionId) {
   if (state.sessionsGeneration !== writeGeneration || !Array.isArray(state.sessions)) return null;
   // With a stored full answer cachedRead draws that one at once
-  if (readCache.has('getSessionDetail' + JSON.stringify({ sessionId }))) return null;
+  if (readCache.has('getSessionPage' + JSON.stringify({ sessionId }))) return null;
   const session = state.sessions.find(s => s.sessionId === sessionId);
   if (!session || !Array.isArray(session.signups)) return null;
   return {
@@ -1612,18 +1637,23 @@ async function loadSessionPage(sessionId) {
   const freshness = info => {
     if (state.detailSessionId === sessionId) renderDataState(dom.detailDataState, info);
   };
-  // The roster of trainers needs nothing from the details, so it does not wait for them (proposal D)
-  const managing = loadManageExtras(sessionId);
+  // The hall list for editing is loaded once, alongside
+  const templates = loadManageTemplates();
   try {
-    // A page drawn from the list already knows whether there is attendance to show
-    let extras = state.detailShown === sessionId ? loadSessionExtras(sessionId) : null;
-    await cachedRead('getSessionDetail', { sessionId }, (detail, old) => {
+    // Details, attendance and the trainer roster in one request (proposal G): measured 05.12.2026 as fast as
+    // three requests at once in the median, without their outliers of 14 and 22 s. Only the details are kept
+    // in the cache: attendance and roster carry versions and always come fresh.
+    await cachedRead('getSessionPage', { sessionId }, (page, old) => {
       if (state.detailSessionId !== sessionId) return;
-      drawSessionPage(detail);
+      drawSessionPage(page.detail);
       noteFirstDraw(sessionId, old ? 'Zwischenspeicher' : 'Server');
-      if (!extras) extras = loadSessionExtras(sessionId);
-    }, { slot: 'sessionDetail', freshness });
-    await Promise.all([extras, managing]);
+      if (page.attendance && page.attendance.sharedAttendance) {
+        state.attendance = page.attendance;
+        renderAttendance();
+      }
+      if (page.roster) renderRoster(sessionId, page.roster.roster, page.roster.session, page.roster.otherPlayers || []);
+    }, { slot: 'sessionDetail', freshness, always: true, keep: page => ({ detail: page.detail }) });
+    await templates;
   } catch (err) {
     // A page already on screen stays, with a lasting note that it is not current
     if (state.detailSessionId === sessionId && state.detailShown === sessionId) {
@@ -1694,17 +1724,9 @@ function drawSessionPage(detail) {
     dom.orgaSessionTools.hidden = !canManage || partial;
 }
 
-async function loadSessionExtras(sessionId) {
-  if (state.sharedSession) await loadAttendance(sessionId);
-}
-
-async function loadManageExtras(sessionId) {
+async function loadManageTemplates() {
   const canManage = state.currentUser?.role === 'ORGANIZER' || state.currentUser?.role === 'ADMIN';
-  if (!canManage) return;
-  await Promise.all([
-    dom.editVenue.options.length === 0 ? loadTemplates() : null,
-    loadRoster(sessionId)
-  ]);
+  if (canManage && dom.editVenue.options.length === 0) await loadTemplates();
 }
 
 // The list knows how many guests there are, not who: never shown as "no guests"
