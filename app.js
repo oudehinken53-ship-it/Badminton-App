@@ -460,6 +460,15 @@ async function callApi(action, data = {}, options = {}) {
   }
 }
 
+// The last durations, to look at in the browser console with bmsTimings() (docs/KI-BEWERTUNG-LADEZEITEN.md).
+// Only action names and milliseconds, never data.
+const timings = [];
+function noteTiming(entry) {
+  timings.push({ at: new Date().toISOString(), ...entry });
+  if (timings.length > 100) timings.shift();
+}
+globalThis.bmsTimings = () => timings.slice();
+
 async function sendApi(action, data) {
   // Demo Mode: run local mock backend
   if (state.persona !== 'live') {
@@ -479,6 +488,7 @@ async function sendApi(action, data) {
     return err;
   };
   let response;
+  const started = Date.now();
   try {
     response = await fetch(cfg.gatewayUrl.replace(/\/$/, '') + '/api', {
       method: 'POST',
@@ -504,6 +514,7 @@ async function sendApi(action, data) {
     }
     throw unclear(result.code || 'BACKEND_ERROR');
   }
+  noteTiming({ action, ms: Date.now() - started, upstreamMs: result.timing?.upstreamMs, scriptMs: result.timing?.totalMs });
   if (result.deviceToken) saveDeviceToken(result.deviceToken);
   if (writing) markWritten();
   return result.data;
@@ -568,7 +579,7 @@ function setRefreshing(change) {
 }
 
 /**
- * apply(data, isOldAnswer) draws a page. With a stored answer it runs at once, and again when the server
+ * apply(data, isOldAnswer, isCurrent) draws a page. isCurrent: no save happened since the request started. With a stored answer it runs at once, and again when the server
  * has something else to say. options.always: also when nothing changed, options.slot: only the newest
  * request of this slot may draw, so a slow older answer cannot replace a newer page.
  * options.freshness({ at, stale }) is told how old the shown data is; then a failed refresh stays visible
@@ -588,7 +599,8 @@ async function cachedRead(action, data, apply, options = {}) {
   latestRead.set(slot, ticket);
   const hit = readCache.get(key);
   if (hit) {
-    Promise.resolve(apply(hit.data, true)).catch(err => console.warn(err));
+    // Only answers from after the last save are in the cache (markWritten empties it)
+    Promise.resolve(apply(hit.data, true, true)).catch(err => console.warn(err));
     tell({ at: hit.at, stale: false });
   }
 
@@ -604,7 +616,7 @@ async function cachedRead(action, data, apply, options = {}) {
       if (entry.stored) storeReads();
     }
     const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(fresh);
-    if (latestRead.get(slot) === ticket && (changed || options.always)) await apply(fresh, false);
+    if (latestRead.get(slot) === ticket && (changed || options.always)) await apply(fresh, false, current);
     if (latestRead.get(slot) === ticket) tell({ at: Date.now(), stale: false });
     return fresh;
   } catch (err) {
@@ -1524,7 +1536,42 @@ function showSessionPage(sessionId) {
   dom.detailGuestsTitle.textContent = '';
   [dom.walkInBox, dom.sessionEditBox, dom.closeBox, dom.cancelSessionBox, dom.guestBox].forEach(box => { box.open = false; });
   resetAttendanceBox();
+  state.detailOpenedAt = Date.now();
+  state.detailFirstDraw = null;
+  const preview = sessionPreview(sessionId);
+  if (preview) {
+    drawSessionPage(preview);
+    state.detailShownAt = state.sessionsInfo ? state.sessionsInfo.at : Date.now();
+    renderDataState(dom.detailDataState, state.sessionsInfo);
+    noteFirstDraw(sessionId, 'Terminliste');
+  }
   loadSessionPage(sessionId);
+}
+
+// The list of sessions already holds most of a session page: date, hall, key, my sign-up and who signed up.
+// The page shows that at once and the full answer replaces it (outside review 05.12.2026, proposal A).
+// Only a list from after the last own save may do that, otherwise it could hide that save (invariant 10).
+// Guest names and attendance are not in the list: they show as "loading", never as empty.
+function sessionPreview(sessionId) {
+  if (state.sessionsGeneration !== writeGeneration || !Array.isArray(state.sessions)) return null;
+  // With a stored full answer cachedRead draws that one at once
+  if (readCache.has('getSessionDetail' + JSON.stringify({ sessionId }))) return null;
+  const session = state.sessions.find(s => s.sessionId === sessionId);
+  if (!session || !Array.isArray(session.signups)) return null;
+  return {
+    session,
+    myRegistration: session.myRegistration,
+    participants: session.signups.map(s => s.name).filter(Boolean).sort((a, b) => a.localeCompare(b)),
+    guests: null,
+    guestCount: session.guestCount || 0
+  };
+}
+
+// How long it took from the tap to the first picture of the page, and where it came from
+function noteFirstDraw(sessionId, source) {
+  if (state.detailSessionId !== sessionId || state.detailFirstDraw) return;
+  state.detailFirstDraw = source;
+  noteTiming({ action: 'Termin angezeigt', source, ms: Date.now() - state.detailOpenedAt });
 }
 
 const HALLS_URL = 'https://www.wietmarschen.de/tourismus-freizeit/sport-und-freizeitanlagen/sporthallen-und-sportplaetze/';
@@ -1565,14 +1612,18 @@ async function loadSessionPage(sessionId) {
   const freshness = info => {
     if (state.detailSessionId === sessionId) renderDataState(dom.detailDataState, info);
   };
+  // The roster of trainers needs nothing from the details, so it does not wait for them (proposal D)
+  const managing = loadManageExtras(sessionId);
   try {
-    let extras = null;
-    await cachedRead('getSessionDetail', { sessionId }, detail => {
+    // A page drawn from the list already knows whether there is attendance to show
+    let extras = state.detailShown === sessionId ? loadSessionExtras(sessionId) : null;
+    await cachedRead('getSessionDetail', { sessionId }, (detail, old) => {
       if (state.detailSessionId !== sessionId) return;
       drawSessionPage(detail);
+      noteFirstDraw(sessionId, old ? 'Zwischenspeicher' : 'Server');
       if (!extras) extras = loadSessionExtras(sessionId);
     }, { slot: 'sessionDetail', freshness });
-    await extras;
+    await Promise.all([extras, managing]);
   } catch (err) {
     // A page already on screen stays, with a lasting note that it is not current
     if (state.detailSessionId === sessionId && state.detailShown === sessionId) {
@@ -1602,6 +1653,8 @@ function drawMyRegistration(session, myRegistration) {
 
 function drawSessionPage(detail) {
     const { session, myRegistration, participants, guests } = detail;
+    // From the list only (sessionPreview): no guest names and no attendance yet
+    const partial = guests === null;
     const isOpen = session.status === 'OPEN';
     const canManage = state.currentUser?.role === 'ORGANIZER' || state.currentUser?.role === 'ADMIN';
 
@@ -1635,17 +1688,36 @@ function drawSessionPage(detail) {
       dom.detailParticipants.append(row);
     });
 
-    renderGuests(guests, isOpen);
-    dom.orgaSessionTools.hidden = !canManage;
+    if (partial) renderGuestsLoading(detail.guestCount);
+    else renderGuests(guests, isOpen);
+    // Editing and closing work on the full answer only
+    dom.orgaSessionTools.hidden = !canManage || partial;
 }
 
 async function loadSessionExtras(sessionId) {
+  if (state.sharedSession) await loadAttendance(sessionId);
+}
+
+async function loadManageExtras(sessionId) {
   const canManage = state.currentUser?.role === 'ORGANIZER' || state.currentUser?.role === 'ADMIN';
+  if (!canManage) return;
   await Promise.all([
-    state.sharedSession ? loadAttendance(sessionId) : null,
-    canManage && dom.editVenue.options.length === 0 ? loadTemplates() : null,
-    canManage ? loadRoster(sessionId) : null
+    dom.editVenue.options.length === 0 ? loadTemplates() : null,
+    loadRoster(sessionId)
   ]);
+}
+
+// The list knows how many guests there are, not who: never shown as "no guests"
+function renderGuestsLoading(count) {
+  dom.detailGuestsTitle.textContent = `Gäste (${count})`;
+  dom.detailGuests.replaceChildren();
+  if (count > 0) {
+    const row = document.createElement('div');
+    row.className = 'detail-name detail-loading';
+    row.textContent = 'Namen werden geladen …';
+    dom.detailGuests.append(row);
+  }
+  dom.guestBox.hidden = true;
 }
 
 function renderGuests(guests, isOpen) {
@@ -1695,6 +1767,8 @@ dom.detailRegBtn.addEventListener('click', async () => {
     showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgemeldet');
     // The server confirmed it: show that at once, the reload of the list comes after
     if (state.detailSession) drawMyRegistration(state.detailSession, res.state);
+    // The week is reloaded alongside: its counts changed, and only a current list may stand in for a page
+    loadSessions();
     await loadSessionPage(state.detailSessionId);
   } catch (err) {
     showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : `Fehler: ${err.message}`, err.unclear ? 8000 : 3000);
@@ -1843,8 +1917,10 @@ async function loadSessions() {
     renderDataState(dom.dataState, info);
   };
   try {
-    await cachedRead('listSessions', {}, sessions => {
+    await cachedRead('listSessions', {}, (sessions, old, current) => {
       state.sessions = sessions;
+      // Only such a list may stand in for a session page (sessionPreview)
+      state.sessionsGeneration = current ? writeGeneration : -1;
       renderSessionViewHint();
       renderSessions(sessions);
     }, { freshness });
@@ -4150,6 +4226,7 @@ async function loadPlayerLinks() {
 async function loadRoster(sessionId) {
   try {
     const data = await callApi('getSessionRoster', { sessionId });
+    if (state.detailSessionId !== sessionId) return;
     renderRoster(sessionId, data.roster, data.session, data.otherPlayers || []);
   } catch (err) {
     dom.orgaRosterContainer.innerHTML = `<p style="color: var(--danger);">Fehler: ${esc(err.message)}</p>`;

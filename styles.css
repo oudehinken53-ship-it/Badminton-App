@@ -1087,6 +1087,11 @@ a.hall-chip { text-decoration: none; }
   font-weight: 600;
 }
 
+.detail-name.detail-loading {
+  font-weight: 400;
+  color: var(--gray-600);
+}
+
 .detail-name small {
   display: block;
   font-size: 0.8rem;
