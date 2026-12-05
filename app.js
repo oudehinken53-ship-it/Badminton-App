@@ -3671,7 +3671,7 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
     if (btn.dataset.orgaView === 'profiles') loadProfilesView();
     if (btn.dataset.orgaView === 'trainers') loadTrainerSignups();
     if (btn.dataset.orgaView === 'features') loadFeatures();
-    if (btn.dataset.orgaView === 'claims' && typeof loadClaims === 'function') loadClaims();
+    if (btn.dataset.orgaView === 'claims' && typeof openClaims === 'function') openClaims();
   });
 });
 

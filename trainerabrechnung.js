@@ -356,3 +356,169 @@ function trainerClaimMaskIban_(iban) {
   const clean = String(iban || '').replace(/\s+/g, '');
   return clean ? '*** ' + clean.slice(-4) : '';
 }
+
+// --- The claim as a document (step 4): page 1 like the club form, detail pages, protocol page ---
+
+const BMS_TRAINER_CLAIM_DOC = Object.freeze({
+  VERSION: '2026.1',
+  ROWS_PER_PAGE: 54,
+  CLUB: 'SV Union Lohne 1920 e. V.',
+  DEPARTMENT: 'Badminton',
+  TITLES: Object.freeze({
+    UNLICENSED: 'Abrechnung Aufwandsentschädigung – Übungsleiter ohne Lizenz – Zeitaufwand',
+    LICENSED_TRAINING: 'Abrechnung – Übungsleiter mit Lizenz – Zeitaufwand für Übungsstunden',
+    LICENSED_OTHER: 'Abrechnung – Übungsleiter mit Lizenz – Zeitaufwand außer Übungsstunden'
+  }),
+  REASON_HEADS: Object.freeze({
+    UNLICENSED: 'Grund der Tätigkeit (z. B. Training, Heimspiel, Auswärtsspiel)',
+    LICENSED_TRAINING: 'Art der Übungsstunde / der Trainingseinheit',
+    LICENSED_OTHER: 'Grund der Tätigkeit (z. B. Heimspiel, Auswärtsspiel, Planung)'
+  }),
+  LINE_TEXTS: Object.freeze({
+    TRAINING: 'Trainings-, Übungseinheiten',
+    HOME_MATCH: 'Heimspiel(e)',
+    AWAY_MATCH: 'Auswärtsspiel(e)',
+    OTHER: 'Sonstiges'
+  })
+});
+
+function trainerClaimEsc_(value) {
+  return String(value === undefined || value === null ? '' : value).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function trainerClaimGermanDate_(dateLocal) {
+  const parts = String(dateLocal || '').split('-');
+  return parts.length === 3 ? parts[2] + '.' + parts[1] + '.' + parts[0] : '';
+}
+
+// Only a PNG data URL ever goes into an <img>; anything else shows as an empty field
+function trainerClaimSignatureImage_(image) {
+  return /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(String(image || '')) ? image : '';
+}
+
+/**
+ * The parts of a claim that the signatures cover: form, lines, sums and every item, plus the header with
+ * name, address and bank account. The backend hashes trainerClaimSnapshotText_ of exactly this.
+ */
+function trainerClaimSnapshot_(claimId, range, form, header) {
+  return {
+    claim: {
+      claimId: claimId,
+      from: range.from,
+      to: range.to,
+      form: form.form,
+      lines: form.lines,
+      totalMinutes: form.totalMinutes,
+      rateCents: form.rateCents,
+      fullCents: form.fullCents,
+      amountCents: form.amountCents,
+      capped: form.capped,
+      taxFreeMaxCents: form.taxExemption ? form.taxExemption.maxCents : BMS_TRAINER_CLAIM_DEFAULTS.taxFreeMaxCents,
+      items: form.items.map(item => ({
+        source: item.source, refId: item.refId, kind: item.kind, dateLocal: item.dateLocal, minutes: item.minutes, label: item.label
+      }))
+    },
+    header: {
+      name: header.name || '', street: header.street || '', postalCode: header.postalCode || '', city: header.city || '',
+      iban: header.iban || '', bic: header.bic || '', group: header.group || ''
+    }
+  };
+}
+
+function trainerClaimSignatureBox_(signature, caption) {
+  const s = signature || {};
+  const image = trainerClaimSignatureImage_(s.image);
+  return '<div class="sig"><div class="sig-line">' +
+    (s.place ? trainerClaimEsc_(s.place) + ', ' + trainerClaimEsc_(trainerClaimGermanDate_(s.dateLocal)) : '&nbsp;') +
+    (image ? '<img src="' + image + '" alt="Unterschrift">' : '') +
+    '</div><div class="sig-caption">' + trainerClaimEsc_(caption) + '</div></div>';
+}
+
+/**
+ * HTML of one claim, ready for the PDF (Apps Script converts HTML to PDF) and for the preview in the app.
+ *
+ * snapshot     result of trainerClaimSnapshot_ (the header may carry a masked IBAN for the preview)
+ * signatures   { TRAINER: {...}, DEPARTMENT_HEAD: {...} }, each { name, place, dateLocal, timeLocal, image, account }
+ * options      { preview: true } prints "Vorschau" across the page, { hash } the state that was signed
+ */
+function trainerClaimDocumentHtml_(snapshot, signatures, options) {
+  const claim = snapshot.claim;
+  const h = snapshot.header;
+  const opts = options || {};
+  const sig = signatures || {};
+  const year = claim.from.substring(0, 4);
+  const e = trainerClaimEsc_;
+  const footer = '<div class="foot">Version ' + BMS_TRAINER_CLAIM_DOC.VERSION + ' · ' + e(claim.claimId) + '</div>';
+  const mark = opts.preview ? '<div class="mark">Vorschau</div>' : '';
+
+  const lines = claim.lines.map(line =>
+    '<tr><td class="n">' + (line.count || '') + '</td><td>' + e(BMS_TRAINER_CLAIM_DOC.LINE_TEXTS[line.kind] || line.label) + '</td>' +
+    '<td class="n">' + (line.count ? 'zu je ' + e(line.perUnit) : '') + '</td><td class="n">' + (line.count ? e(line.hours) : '') + '</td></tr>').join('');
+  const total = trainerClaimHoursText_(claim.totalMinutes);
+  const rate = trainerClaimEuroText_(claim.rateCents);
+  const amount = trainerClaimEuroText_(claim.amountCents);
+  const capNote = claim.capped
+    ? '<p class="small">Berechnet ' + trainerClaimEuroText_(claim.fullCents) + ' €, ausgezahlt wird höchstens die Quartalsgrenze.</p>' : '';
+  const trainerCaption = claim.form === 'LICENSED_TRAINING' ? 'Ort, Datum, Unterschrift (Übungsleiter)' : 'Ort, Datum, Unterschrift (Trainer / Betreuer)';
+
+  const page1 = '<section class="page">' + mark +
+    '<p class="to">An<br>' + e(BMS_TRAINER_CLAIM_DOC.CLUB) + '<br>Abteilungsleitung ' + e(BMS_TRAINER_CLAIM_DOC.DEPARTMENT) + '</p>' +
+    '<h1>' + e(BMS_TRAINER_CLAIM_DOC.TITLES[claim.form]) + '</h1>' +
+    '<table class="head">' +
+    '<tr><th>Name, Vorname</th><td>' + e(h.name) + '</td></tr>' +
+    '<tr><th>Straße, Hausnummer</th><td>' + e(h.street) + '</td></tr>' +
+    '<tr><th>PLZ, Wohnort</th><td>' + e((h.postalCode + ' ' + h.city).trim()) + '</td></tr>' +
+    '<tr><th>IBAN</th><td>' + e(h.iban) + '</td></tr>' +
+    '<tr><th>BIC</th><td>' + e(h.bic) + '</td></tr>' +
+    '<tr><th>Mannschaft / Gruppe</th><td>' + e(h.group) + '</td></tr></table>' +
+    '<p>Für die Zeit vom <b>' + e(trainerClaimGermanDate_(claim.from)) + '</b> bis <b>' + e(trainerClaimGermanDate_(claim.to)) + '</b> beantrage ich die Entschädigung für folgenden Zeitaufwand:</p>' +
+    '<table class="lines"><tr><th>Anzahl</th><th>für</th><th>Stunden</th><th>= Stunden</th></tr>' + lines +
+    '<tr class="sum"><td></td><td>Gesamt</td><td></td><td class="n">' + e(total) + '</td></tr></table>' +
+    '<p>Gesamtzeitaufwand <b>' + e(total) + '</b> Stunden zu je <b>' + e(rate) + ' €</b> = <b>' + e(amount) + ' €</b></p>' + capNote +
+    '<p class="box">☒ Ich verzichte ausdrücklich auf den Anspruch auf Vergütung bzw. des Aufwandsersatzes.</p>' +
+    '<p class="box">☒ Ich nehme die Steuerbefreiung nach § 3 Nr. 26 EStG für das Kalenderjahr ' + e(year) +
+    ' für diese Tätigkeit in der gesamten Höhe von ' + e(trainerClaimEuroText_(claim.taxFreeMaxCents)) + ' € in Anspruch.</p>' +
+    '<div class="sigs">' + trainerClaimSignatureBox_(sig.TRAINER, trainerCaption) +
+    trainerClaimSignatureBox_(sig.DEPARTMENT_HEAD, 'Sachlich richtig: Ort, Datum, Unterschrift (Abteilungsleiter)') + '</div>' +
+    footer + '</section>';
+
+  const pages = [];
+  const items = claim.items;
+  for (let start = 0; start === 0 || start < items.length; start += BMS_TRAINER_CLAIM_DOC.ROWS_PER_PAGE) {
+    const rows = items.slice(start, start + BMS_TRAINER_CLAIM_DOC.ROWS_PER_PAGE).map(item =>
+      '<tr><td>' + e(trainerClaimGermanDate_(item.dateLocal)) + '</td><td class="n">' + e(trainerClaimHoursText_(item.minutes)) +
+      '</td><td>' + e(item.label) + '</td></tr>').join('');
+    pages.push('<section class="page">' + mark + '<h2>Details Zeitaufwand' + (start ? ' (Fortsetzung)' : '') + '</h2>' +
+      '<p class="small">' + e(h.name) + ' · ' + e(trainerClaimGermanDate_(claim.from)) + ' bis ' + e(trainerClaimGermanDate_(claim.to)) + '</p>' +
+      '<table class="items"><tr><th>Datum</th><th>Dauer in h</th><th>' + e(BMS_TRAINER_CLAIM_DOC.REASON_HEADS[claim.form]) + '</th></tr>' +
+      (rows || '<tr><td colspan="3">keine Einträge</td></tr>') + '</table>' + footer + '</section>');
+  }
+
+  // Who signed when, and which state. No address, no bank account.
+  const protocolEntry = (label, s) => s
+    ? '<p><b>' + e(label) + ':</b> ' + e(s.name) + ', ' + e(s.account) + ', am ' + e(trainerClaimGermanDate_(s.dateLocal)) +
+      ' um ' + e(s.timeLocal) + ' Uhr in ' + e(s.place) + '</p>'
+    : '<p><b>' + e(label) + ':</b> noch nicht unterschrieben</p>';
+  const protocol = '<section class="page">' + mark + '<h2>Protokoll der elektronischen Unterschriften</h2>' +
+    '<p>Dieser Beleg wurde in der BadApp der Badmintonabteilung elektronisch unterschrieben. Jede Unterschrift ist eine eigene ' +
+    'Handlung der angemeldeten Person und gilt für genau den unten genannten Belegstand.</p>' +
+    protocolEntry('Trainer / Übungsleiter', sig.TRAINER) +
+    protocolEntry('Abteilungsleiter (sachlich richtig)', sig.DEPARTMENT_HEAD) +
+    '<p><b>Belegstand (SHA-256):</b> <span class="hash">' + e(opts.hash || '–') + '</span></p>' +
+    '<p><b>Beleg:</b> ' + e(claim.claimId) + '</p>' + footer + '</section>';
+
+  const style = '<style>@page{size:A4;margin:16mm}body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;color:#111}' +
+    '.page{position:relative;page-break-after:always}.page:last-child{page-break-after:auto}h1{font-size:14pt;margin:14px 0}' +
+    'h2{font-size:12pt}.to{font-size:9.5pt}table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border:1px solid #999;padding:3px 6px;text-align:left}' +
+    '.head th{width:38%;background:#f3f3f3}.n{text-align:right}.sum td{font-weight:bold}.small{font-size:9pt;color:#444}' +
+    '.box{margin:6px 0}.sigs{display:flex;gap:16px;margin-top:24px}.sig{flex:1}.sig-line{min-height:60px;border-bottom:1px solid #111}' +
+    '.sig-line img{display:block;max-height:52px;max-width:100%}.sig-caption{font-size:8.5pt;margin-top:3px}' +
+    '.items td,.items th{padding:2px 6px;font-size:9.5pt}.foot{margin-top:14px;font-size:8pt;color:#666}' +
+    '.mark{position:absolute;top:40%;left:15%;font-size:64pt;color:rgba(225,3,31,.15);transform:rotate(-25deg)}.hash{font-family:monospace;word-break:break-all}' +
+    // Only on a narrow screen (preview in the app); the PDF stays A4
+    '@media screen and (max-width:560px){body{font-size:9pt;margin:6px}h1{font-size:11.5pt}th,td{padding:2px 3px}.sigs{display:block}' +
+    '.sig{margin-bottom:14px}.mark{font-size:40pt}.page{border-bottom:2px dashed #ccc;padding-bottom:12px;margin-bottom:12px}}</style>';
+  return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + e(BMS_TRAINER_CLAIM_DOC.TITLES[claim.form]) + '</title>' +
+    style + '</head><body>' + page1 + pages.join('') + protocol + '</body></html>';
+}

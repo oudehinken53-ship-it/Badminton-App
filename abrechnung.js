@@ -5,9 +5,11 @@
 // deren Helfer: callApi, esc, showToast, berlinToday, germanDate, ERROR_MESSAGES, apiError, trainerClaim…_.
 
 const CLAIM_ACTIONS = new Set(['getTrainerClaimProfile', 'setTrainerClaimProfile', 'getTrainerClaimQuarter',
-  'saveTrainerActivity', 'deleteTrainerActivity', 'setTrainerSessionAdjustment', 'setTrainerLicense']);
+  'saveTrainerActivity', 'deleteTrainerActivity', 'setTrainerSessionAdjustment', 'setTrainerLicense',
+  'getTrainerSignature', 'setTrainerSignature', 'previewTrainerClaim', 'submitTrainerClaim', 'withdrawTrainerClaim', 'listTrainerClaims', 'getTrainerClaimDocument', 'approveTrainerClaim', 'returnTrainerClaim', 'getTrainerClaimPdf']);
 // Lesen zeigt keinen Federball (Wunsch vom 09.11.2026), nur Speichern
-['getTrainerClaimProfile', 'getTrainerClaimQuarter'].forEach(action => READ_ACTIONS.add(action));
+['getTrainerClaimProfile', 'getTrainerClaimQuarter', 'getTrainerSignature', 'previewTrainerClaim', 'listTrainerClaims',
+  'getTrainerClaimDocument', 'getTrainerClaimPdf'].forEach(action => READ_ACTIONS.add(action));
 
 // Nur Codes, die es noch nicht gibt: bestehende Meldungen anderer Bereiche bleiben, wie sie sind
 const CLAIM_ERRORS = {
@@ -40,7 +42,9 @@ const CLAIM_FORM_TITLES = {
 };
 
 // adjust: Termin, dessen Dauer gerade geändert wird; activity: 'new' oder ID des Eintrags im Formular
-const claim = { profile: null, data: null, year: null, quarter: null, adjust: null, activity: null, busy: false };
+// page: null Übersicht, 'sign' Beleg ansehen und unterschreiben, 'review' Prüfliste (Admin), 'doc:<claimId>' ein Beleg
+const claim = { profile: null, data: null, year: null, quarter: null, adjust: null, activity: null, busy: false,
+  signature: '', drawing: false, page: null, preview: null, review: null, doc: null };
 
 function claimQuarterNow() {
   const today = berlinToday();
@@ -78,29 +82,42 @@ function claimFail(err) {
 
 // --- Laden ---
 
+// Aus dem Orga-Menü: immer die Übersicht, ohne halb offene Formulare von vorher
+function openClaims() {
+  Object.assign(claim, { page: null, adjust: null, activity: null, drawing: false, preview: null, review: null, doc: null });
+  loadClaims();
+}
+
 async function loadClaims() {
   const body = document.getElementById('claimBody');
   if (!claim.year) Object.assign(claim, claimQuarterNow());
   if (!claim.data) body.innerHTML = '<p class="settings-note">Lädt …</p>';
   try {
-    const [profile, data] = await Promise.all([
+    const [profile, data, signature] = await Promise.all([
       callApi('getTrainerClaimProfile'),
-      callApi('getTrainerClaimQuarter', { year: claim.year, quarter: claim.quarter })
+      callApi('getTrainerClaimQuarter', { year: claim.year, quarter: claim.quarter }),
+      callApi('getTrainerSignature')
     ]);
     claim.profile = profile;
     claim.data = data;
+    claim.signature = signature.image || '';
+    if (claim.page) await loadClaimPage();
     renderClaims();
   } catch (err) {
     body.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }
 }
 
-function claimShiftQuarter(step) {
+function claimShiftQuarterOnly(step) {
   let { year, quarter } = claim;
   quarter += step;
   if (quarter === 0) { quarter = 4; year -= 1; }
   if (quarter === 5) { quarter = 1; year += 1; }
   Object.assign(claim, { year, quarter, adjust: null, activity: null });
+}
+
+function claimShiftQuarter(step) {
+  claimShiftQuarterOnly(step);
   loadClaims();
 }
 
@@ -108,6 +125,11 @@ function claimShiftQuarter(step) {
 
 function renderClaims() {
   const body = document.getElementById('claimBody');
+  if (claim.page) {
+    body.innerHTML = renderClaimPage();
+    bindClaims(body);
+    return;
+  }
   const d = claim.data;
   const p = claim.profile;
   const now = claimQuarterNow();
@@ -134,8 +156,9 @@ function renderClaims() {
       <div class="claim-sum-row"><span>Betrag</span><strong>${esc(d.amountText)} €</strong></div>
       ${d.forms.map(renderClaimForm).join('')}
       ${d.capped ? '<p class="claim-hint">Die Quartalsgrenze ist erreicht. Mehr zahlt der Verein in einem Quartal nicht aus, die Stunden stehen trotzdem vollständig auf dem Beleg.</p>' : ''}
-      <p class="settings-note">Vorschau. Einreichen und Unterschreiben kommen mit dem nächsten Schritt.</p>
     </article>
+
+    ${renderClaimStatus(d)}
 
     <h3 class="team-sub">Trainings</h3>
     <div class="claim-list">${sessions}</div>
@@ -145,8 +168,10 @@ function renderClaims() {
     ${claim.activity === 'new' ? renderClaimActivityForm(null) : (d.editable ? '<button type="button" class="btn btn-secondary claim-add" data-claim-new>+ Eintrag hinzufügen</button>' : '')}
 
     ${renderClaimProfile(p)}
+    ${state.currentUser && state.currentUser.role === 'ADMIN' ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="review">Belege prüfen (Abteilungsleitung)</button>' : ''}
   `;
   bindClaims(body);
+  bindSignaturePad(body);
 }
 
 function renderClaimForm(form) {
@@ -259,7 +284,8 @@ function renderClaimProfile(p) {
       <label class="claim-toggle claim-fixed"><input type="checkbox" checked disabled> Steuerbefreiung nach § 3 Nr. 26 EStG in der gesamten Höhe von ${esc(p.taxExemption ? p.taxExemption.maxText : '3.300,00')} €</label>
       <p class="settings-note">Die IBAN zeigt die App nach dem Speichern nur noch als *** und die letzten vier Zeichen. Vollständig steht sie nur auf dem Beleg.</p>
       <button type="button" class="btn btn-primary claim-wide" data-claim-profile-save>Meine Daten speichern</button>
-    </details>`;
+    </details>
+    ${renderSignatureBox()}`;
 }
 
 // --- Aktionen ---
@@ -276,6 +302,22 @@ function bindClaims(body) {
   body.querySelectorAll('[data-claim-delete]').forEach(btn => btn.addEventListener('click', () => claimDeleteActivity(btn.dataset.claimDelete)));
   body.querySelectorAll('[data-claim-activity-save]').forEach(btn => btn.addEventListener('click', claimSaveActivity));
   body.querySelectorAll('[data-claim-profile-save]').forEach(btn => btn.addEventListener('click', claimSaveProfile));
+  body.querySelectorAll('[data-claim-page]').forEach(btn => btn.addEventListener('click', () => claimOpenPage(btn.dataset.claimPage)));
+  body.querySelectorAll('[data-claim-overview]').forEach(btn => btn.addEventListener('click', () => claimOpenPage(null)));
+  body.querySelectorAll('[data-claim-submit]').forEach(btn => btn.addEventListener('click', claimSubmit));
+  body.querySelectorAll('[data-claim-withdraw]').forEach(btn => btn.addEventListener('click', claimWithdraw));
+  body.querySelectorAll('[data-claim-pdf]').forEach(btn => btn.addEventListener('click', () => claimDownloadPdf(btn.dataset.claimPdf, btn)));
+  body.querySelectorAll('[data-claim-approve]').forEach(btn => btn.addEventListener('click', () => claimApprove(btn.dataset.claimApprove)));
+  body.querySelectorAll('[data-claim-return]').forEach(btn => btn.addEventListener('click', () => claimReturn(btn.dataset.claimReturn)));
+  body.querySelectorAll('[data-claim-review-shift]').forEach(btn => btn.addEventListener('click', () => {
+    claimShiftQuarterOnly(Number(btn.dataset.claimReviewShift));
+    claimOpenPage('review');
+  }));
+  const confirmBox = body.querySelector('#claimConfirm');
+  if (confirmBox) confirmBox.addEventListener('change', () => {
+    const btn = body.querySelector('[data-claim-submit]');
+    if (btn) btn.disabled = !confirmBox.checked;
+  });
   const kind = body.querySelector('#claimActKind');
   if (kind) kind.addEventListener('change', () => { body.querySelector('#claimActNoteHint').textContent = kind.value === 'OTHER' ? '(Pflicht)' : '(freiwillig)'; });
 }
@@ -366,9 +408,371 @@ function claimSaveProfile() {
   claimWrite('setTrainerClaimProfile', data, 'Meine Daten gespeichert ✓');
 }
 
+// --- Schritt 4: Beleg ansehen, unterschreiben, einreichen; Prüfliste des Abteilungsleiters ---
+
+const CLAIM_STEP4_ERRORS = {
+  CONFIRM_REQUIRED: 'Bitte bestätigen, dass die Angaben stimmen.',
+  QUARTER_NOT_OVER: 'Einreichen geht erst, wenn das Quartal vorbei ist.',
+  PROFILE_INCOMPLETE: 'Für den Beleg fehlt noch deine Anschrift (Meine Daten).',
+  SIGNATURE_MISSING: 'Bitte erst unter „Meine Unterschrift“ eine Unterschrift zeichnen und speichern.',
+  NOTHING_TO_CLAIM: 'In diesem Quartal gibt es nichts abzurechnen.',
+  CLAIM_CHANGED: 'Seit dem Öffnen hat sich am Beleg etwas geändert. Bitte noch einmal ansehen und dann unterschreiben.',
+  CLAIM_LOCKED: 'Der Beleg für dieses Quartal ist eingereicht. Ändern geht erst nach dem Zurückziehen.',
+  CLAIM_APPROVED: 'Der Beleg ist schon gegengezeichnet. Ändern geht nur, wenn die Abteilungsleitung ihn zurückschickt.',
+  CLAIM_NOT_SUBMITTED: 'Dieser Beleg ist nicht eingereicht.',
+  CLAIM_NOT_FOUND: 'Diesen Beleg gibt es nicht.',
+  CLAIM_SENT: 'Dieser Beleg ist schon an die Geschäftsstelle gegangen.',
+  CLAIM_DAMAGED: 'Der Beleg wurde nach dem Unterschreiben in der Tabelle verändert. Bitte zurückschicken.',
+  CLAIM_FOLDER_NOT_CONFIGURED: 'Der Ablageordner für die PDFs ist noch nicht eingerichtet (TRAINER_CLAIM_FOLDER_ID).',
+  INVALID_SIGNATURE: 'Die Unterschrift ist zu groß oder kein Bild. Bitte noch einmal etwas einfacher zeichnen.',
+  INVALID_PLACE: 'Bitte einen Ort eintragen, höchstens 60 Zeichen.',
+  REASON_REQUIRED: 'Bitte kurz schreiben, was zu ändern ist.',
+  PDF_NOT_READY: 'Das PDF gibt es erst nach der Gegenzeichnung.',
+  PDF_DAMAGED: 'Das PDF im Archiv passt nicht mehr zum Beleg. Bitte bei Albert melden.'
+};
+Object.keys(CLAIM_STEP4_ERRORS).forEach(code => { if (!(code in ERROR_MESSAGES)) ERROR_MESSAGES[code] = CLAIM_STEP4_ERRORS[code]; });
+// Das PDF holt ein Knopf, die Antwort kommt als Datei: dabei soll man sehen, dass etwas passiert
+LOUD_READS.add('getTrainerClaimPdf');
+
+const CLAIM_STATUS_TEXT = {
+  NEW: 'Noch nicht eingereicht',
+  DRAFT: 'Noch nicht eingereicht',
+  SUBMITTED: 'Eingereicht, wartet auf die Gegenzeichnung',
+  APPROVED: 'Gegengezeichnet',
+  SENT: 'An die Geschäftsstelle geschickt',
+  WITHDRAWN: 'Zurückgezogen'
+};
+const CLAIM_FROZEN = ['SUBMITTED', 'APPROVED', 'SENT'];
+const CLAIM_PROBLEM_TEXT = {
+  QUARTER_NOT_OVER: 'Das Quartal läuft noch.',
+  PROFILE_INCOMPLETE: 'Deine Anschrift fehlt (Meine Daten).',
+  SIGNATURE_MISSING: 'Du hast noch keine Unterschrift gespeichert (Meine Unterschrift in der Übersicht).',
+  NOTHING_TO_CLAIM: 'In diesem Quartal gibt es nichts abzurechnen.'
+};
+
+function claimWhen(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function claimDayAfter(iso) {
+  const day = new Date(iso + 'T00:00:00Z');
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().substring(0, 10);
+}
+
+// Der Beleg läuft ohne Skripte in einem eigenen Rahmen: nichts darin kann die App erreichen
+function claimFrame(html) {
+  return `<iframe class="claim-doc" sandbox="" title="Beleg" srcdoc="${esc(html)}"></iframe>`;
+}
+
+function claimPdfButtons(claims) {
+  return claims.filter(c => c.hasPdf).map(c =>
+    `<button type="button" class="btn btn-secondary claim-wide" data-claim-pdf="${esc(c.claimId)}">PDF herunterladen${claims.length > 1 ? ` (${esc(CLAIM_FORM_TITLES[c.form] || c.form)})` : ''}</button>`).join('');
+}
+
+function renderClaimStatus(d) {
+  const claims = d.claims || [];
+  const frozen = claims.filter(c => CLAIM_FROZEN.includes(c.status));
+  const returned = claims.find(c => c.status === 'DRAFT' && c.returnReason);
+  let inner;
+  if (frozen.length) {
+    inner = frozen.map(c => `
+      <div class="claim-sum-row"><span>${frozen.length > 1 ? esc(CLAIM_FORM_TITLES[c.form] || c.form) + ': ' : ''}${esc(CLAIM_STATUS_TEXT[c.status])}</span><strong>${esc(c.amountText)} €</strong></div>
+      <p class="settings-note">${esc(c.totalHours)} Std. · eingereicht am ${esc(claimWhen(c.submittedAt))}${c.approvedAt ? ` · gegengezeichnet am ${esc(claimWhen(c.approvedAt))}` : ''}</p>`).join('') +
+      '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="sign">Beleg ansehen</button>' +
+      (frozen.every(c => c.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') +
+      claimPdfButtons(frozen);
+  } else if (d.quarterOver) {
+    const late = d.today > d.deadlines.trainer;
+    inner = `<p class="${late ? 'claim-hint' : 'settings-note'}">Das Quartal ist vorbei. ${late ? `Die Frist war der ${esc(germanDate(d.deadlines.trainer))}, bitte jetzt unterschreiben.` : `Bitte bis zum ${esc(germanDate(d.deadlines.trainer))} unterschreiben.`}</p>
+      <button type="button" class="btn btn-primary claim-wide" data-claim-page="sign">Beleg ansehen und unterschreiben</button>`;
+  } else {
+    inner = `<p class="settings-note">Unterschreiben und Einreichen geht ab dem ${esc(germanDate(claimDayAfter(d.quarter.to)))}.</p>`;
+  }
+  return `<article class="session-card claim-status">
+      <h3 class="claim-card-title">Beleg</h3>
+      ${returned ? `<p class="claim-hint" role="status">Zurückgeschickt: ${esc(returned.returnReason)}. Bitte korrigieren und neu unterschreiben.</p>` : ''}
+      ${inner}
+    </article>`;
+}
+
+async function claimOpenPage(page) {
+  claim.page = page;
+  claim.adjust = null;
+  claim.activity = null;
+  window.scrollTo(0, 0);
+  if (!page) {
+    loadClaims();
+    return;
+  }
+  document.getElementById('claimBody').innerHTML = '<p class="settings-note">Lädt …</p>';
+  try {
+    await loadClaimPage();
+    renderClaims();
+  } catch (err) {
+    claim.page = null;
+    showToast(`Fehler: ${err.message}`, 4000);
+    loadClaims();
+  }
+}
+
+async function loadClaimPage() {
+  const q = { year: claim.year, quarter: claim.quarter };
+  if (claim.page === 'sign') claim.preview = await callApi('previewTrainerClaim', q);
+  else if (claim.page === 'review') claim.review = await callApi('listTrainerClaims', q);
+  else if (claim.page && claim.page.startsWith('doc:')) claim.doc = await callApi('getTrainerClaimDocument', { claimId: claim.page.substring(4) });
+}
+
+function renderClaimPage() {
+  if (claim.page === 'sign') return renderClaimSignPage();
+  if (claim.page === 'review') return renderClaimReviewPage();
+  return renderClaimDocPage();
+}
+
+function renderClaimSignPage() {
+  const pv = claim.preview;
+  const forms = pv.forms.map(f => `
+    ${pv.forms.length > 1 ? `<h3 class="team-sub">${esc(CLAIM_FORM_TITLES[f.form] || f.form)}</h3>` : ''}
+    <p class="settings-note">${esc(CLAIM_STATUS_TEXT[f.status] || f.status)} · ${esc(f.totalHours)} Std. · ${esc(f.amountText)} €</p>
+    ${claimFrame(f.html)}`).join('');
+  const problems = pv.problems.length
+    ? `<div class="claim-hint" role="status"><strong>Unterschreiben geht noch nicht:</strong><ul>${pv.problems.map(p => `<li>${esc(CLAIM_PROBLEM_TEXT[p] || p)}</li>`).join('')}</ul></div>` : '';
+  const sign = pv.canSubmit ? `
+    <article class="session-card claim-form">
+      <label class="claim-label" for="claimPlace">Ort</label>
+      <input id="claimPlace" class="demo-selector" type="text" maxlength="60" autocomplete="address-level2" value="${esc(pv.placeDefault)}">
+      <p class="claim-label">Deine gespeicherte Unterschrift</p>
+      ${claimSignatureImg(claim.signature)}
+      <label class="claim-toggle"><input id="claimConfirm" type="checkbox"> Ich bestätige, dass die Angaben stimmen.</label>
+      <button type="button" class="btn btn-primary claim-wide" data-claim-submit disabled>Mit meiner gespeicherten Unterschrift unterschreiben</button>
+      <p class="settings-note">Danach ist das Quartal eingefroren. Bis zur Gegenzeichnung kannst du den Beleg zurückziehen.</p>
+    </article>` : '';
+  const frozen = pv.frozen ? (pv.forms.every(f => f.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') + claimPdfButtons(pv.forms) : '';
+  return `
+    <button type="button" class="btn btn-secondary claim-small" data-claim-overview>← Übersicht</button>
+    <h3 class="team-sub">Beleg ${pv.quarter.quarter}. Quartal ${pv.quarter.year}</h3>
+    ${problems}
+    ${forms || '<p class="settings-note">Kein Beleg für dieses Quartal.</p>'}
+    ${sign}${frozen}`;
+}
+
+function renderClaimReviewPage() {
+  const rv = claim.review;
+  const rowsHtml = rv.claims.map(c => `
+    <button type="button" class="team-row claim-review-row" data-claim-page="doc:${esc(c.claimId)}">
+      <span><strong>${esc(c.name)}</strong>${c.outsideApp ? ' <span class="team-chip">eigene Abrechnung</span>' : ''}<br>
+        <span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)} · ${esc(CLAIM_STATUS_TEXT[c.status] || c.status)}${c.returnReason ? ' · zurückgeschickt' : ''}</span></span>
+      <span>${esc(c.amountText)} €</span><span aria-hidden="true">›</span>
+    </button>`).join('') || '<p class="settings-note">Noch kein Beleg für dieses Quartal.</p>';
+  const missing = rv.missing.length
+    ? `<h3 class="team-sub">Noch nicht eingereicht</h3><p class="settings-note">${rv.missing.map(m => esc(m.name) + (m.outsideApp ? ' (eigene Abrechnung)' : '')).join(', ')}</p>` : '';
+  return `
+    <button type="button" class="btn btn-secondary claim-small" data-claim-overview>← Übersicht</button>
+    <div class="claim-quarter" role="group" aria-label="Quartal wählen">
+      <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="-1" aria-label="Voriges Quartal">‹</button>
+      <div class="claim-quarter-title"><strong>Belege ${rv.quarter.quarter}. Quartal ${rv.quarter.year}</strong>
+        <span>Gegenzeichnen bis ${esc(germanDate(rv.deadlines.departmentHead))}</span></div>
+      <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="1" aria-label="Nächstes Quartal">›</button>
+    </div>
+    <div class="claim-list">${rowsHtml}</div>
+    ${missing}`;
+}
+
+function renderClaimDocPage() {
+  const doc = claim.doc;
+  const canApprove = doc.status === 'SUBMITTED';
+  const canReturn = doc.status === 'SUBMITTED' || doc.status === 'APPROVED';
+  return `
+    <button type="button" class="btn btn-secondary claim-small" data-claim-page="review">← Prüfliste</button>
+    <h3 class="team-sub">${esc(doc.name || '')} · ${esc(CLAIM_FORM_TITLES[doc.form] || doc.form)}</h3>
+    <p class="settings-note">${esc(CLAIM_STATUS_TEXT[doc.status] || doc.status)} · ${esc(doc.totalHours)} Std. · ${esc(doc.amountText)} €</p>
+    ${claimFrame(doc.html)}
+    ${canApprove ? `
+    <article class="session-card claim-form">
+      ${claim.signature ? claimSignatureImg(claim.signature) : '<p class="claim-hint">Bitte erst in der Übersicht unter „Meine Unterschrift“ eine Unterschrift speichern.</p>'}
+      <label class="claim-label" for="claimHeadPlace">Ort</label>
+      <input id="claimHeadPlace" class="demo-selector" type="text" maxlength="60" value="Wietmarschen">
+      <button type="button" class="btn btn-primary claim-wide" data-claim-approve="${esc(doc.claimId)}"${claim.signature ? '' : ' disabled'}>Sachlich richtig: gegenzeichnen</button>
+    </article>` : ''}
+    ${canReturn ? `
+    <details class="orga-details">
+      <summary>Zurückschicken</summary>
+      <label class="claim-label" for="claimReturnReason">Was ist zu ändern?</label>
+      <input id="claimReturnReason" class="demo-selector" type="text" maxlength="300" autocomplete="off" placeholder="z. B. Heimspiel am 14.03. fehlt">
+      <button type="button" class="btn btn-secondary claim-wide" data-claim-return="${esc(doc.claimId)}">An den Trainer zurückschicken</button>
+    </details>` : ''}
+    ${claimPdfButtons([doc])}`;
+}
+
+// Erst nach der Antwort des Servers zeigt die Seite den neuen Stand
+async function claimAct(action, data, done, nextPage) {
+  if (claim.busy) return;
+  claim.busy = true;
+  const controls = Array.from(document.querySelectorAll('#claimBody button, #claimBody input')).filter(el => !el.disabled);
+  controls.forEach(el => { el.disabled = true; });
+  try {
+    await callApi(action, data);
+    showToast(done);
+  } catch (err) {
+    claim.busy = false;
+    controls.forEach(el => { el.disabled = false; });
+    if (err.code === 'CLAIM_CHANGED' || err.unclear) {
+      showToast(err.message, 6000);
+      claimOpenPage(claim.page);
+      return;
+    }
+    claimFail(err);
+    return;
+  }
+  claim.busy = false;
+  claimOpenPage(nextPage);
+}
+
+function claimSubmit() {
+  const pv = claim.preview;
+  const hashes = Object.fromEntries(pv.forms.map(f => [f.claimId, f.snapshotHash]));
+  claimAct('submitTrainerClaim', {
+    year: pv.quarter.year, quarter: pv.quarter.quarter, hashes,
+    place: document.getElementById('claimPlace').value,
+    confirm: document.getElementById('claimConfirm').checked
+  }, 'Unterschrieben und eingereicht ✓', 'sign');
+}
+
+function claimWithdraw() {
+  if (!confirm('Beleg zurückziehen? Deine Unterschrift verfällt, danach kannst du ändern und neu unterschreiben.')) return;
+  claimAct('withdrawTrainerClaim', { year: claim.year, quarter: claim.quarter }, 'Zurückgezogen ✓', null);
+}
+
+function claimApprove(claimId) {
+  claimAct('approveTrainerClaim', {
+    claimId, snapshotHash: claim.doc.snapshotHash, place: document.getElementById('claimHeadPlace').value
+  }, 'Gegengezeichnet, PDF liegt im Archiv ✓', 'doc:' + claimId);
+}
+
+function claimReturn(claimId) {
+  const reason = document.getElementById('claimReturnReason').value;
+  claimAct('returnTrainerClaim', { claimId, reason }, 'Zurückgeschickt ✓', 'review');
+}
+
+async function claimDownloadPdf(claimId, btn) {
+  btn.disabled = true;
+  try {
+    const file = await callApi('getTrainerClaimPdf', { claimId });
+    const bytes = Uint8Array.from(atob(file.base64), c => c.charCodeAt(0));
+    const type = /\.pdf$/i.test(file.fileName) ? 'application/pdf' : 'text/html';
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = file.fileName;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (err) {
+    claimFail(err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// --- Meine Unterschrift: einmal mit dem Finger zeichnen, dann mit einem Tipp verwenden ---
+
+const CLAIM_SIGNATURE_MAX = 15500;
+
+function claimSignatureImg(image) {
+  return /^data:image\/png;base64,/.test(image || '')
+    ? `<img class="claim-signature-img" src="${esc(image)}" alt="Deine gespeicherte Unterschrift">` : '';
+}
+
+function renderSignatureBox() {
+  const drawing = claim.drawing || !claim.signature;
+  return `
+    <details class="orga-details claim-signature"${claim.signature && !claim.drawing ? '' : ' open'}>
+      <summary>Meine Unterschrift${claim.signature ? ' ✓' : ''}</summary>
+      <p class="settings-note">Einmal zeichnen, danach unterschreibst du jeden Beleg mit einem Tipp. Jede Verwendung hält die App mit Uhrzeit fest. Bereits unterschriebene Belege behalten ihre Unterschrift.</p>
+      ${drawing ? `
+        <canvas id="claimPad" class="claim-pad" width="600" height="200" aria-label="Feld zum Unterschreiben mit dem Finger"></canvas>
+        <div class="claim-buttons">
+          <button type="button" class="btn btn-primary" data-claim-sig-save>Unterschrift speichern</button>
+          <button type="button" class="btn btn-secondary" data-claim-sig-clear>Leeren</button>
+          ${claim.signature ? '<button type="button" class="btn btn-secondary" data-claim-sig-cancel>Abbrechen</button>' : ''}
+        </div>` : `
+        ${claimSignatureImg(claim.signature)}
+        <div class="claim-buttons">
+          <button type="button" class="btn btn-secondary" data-claim-sig-new>Neu zeichnen</button>
+          <button type="button" class="btn btn-secondary" data-claim-sig-delete>Löschen</button>
+        </div>`}
+    </details>`;
+}
+
+function bindSignaturePad(body) {
+  const on = (sel, fn) => body.querySelectorAll(sel).forEach(btn => btn.addEventListener('click', fn));
+  on('[data-claim-sig-new]', () => { claim.drawing = true; renderClaims(); });
+  on('[data-claim-sig-cancel]', () => { claim.drawing = false; renderClaims(); });
+  on('[data-claim-sig-delete]', () => {
+    if (!confirm('Gespeicherte Unterschrift löschen? Unterschriebene Belege behalten ihre.')) return;
+    claimWrite('setTrainerSignature', { image: '' }, 'Unterschrift gelöscht ✓');
+  });
+  const pad = body.querySelector('#claimPad');
+  if (!pad) return;
+  const ctx = pad.getContext('2d');
+  let drawn = false;
+  let last = null;
+  const point = event => {
+    const box = pad.getBoundingClientRect();
+    return { x: (event.clientX - box.left) * pad.width / box.width, y: (event.clientY - box.top) * pad.height / box.height };
+  };
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#111';
+  pad.addEventListener('pointerdown', event => {
+    pad.setPointerCapture(event.pointerId);
+    last = point(event);
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#111';
+    ctx.fill();
+    drawn = true;
+  });
+  pad.addEventListener('pointermove', event => {
+    if (!last) return;
+    const next = point(event);
+    ctx.beginPath();
+    ctx.moveTo(last.x, last.y);
+    ctx.lineTo(next.x, next.y);
+    ctx.stroke();
+    last = next;
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(type => pad.addEventListener(type, () => { last = null; }));
+  on('[data-claim-sig-clear]', () => { ctx.clearRect(0, 0, pad.width, pad.height); drawn = false; });
+  on('[data-claim-sig-save]', () => {
+    if (!drawn) { showToast('Bitte erst im Feld unterschreiben.'); return; }
+    const image = claimSignatureExport(pad);
+    if (!image) { showToast(ERROR_MESSAGES.INVALID_SIGNATURE, 5000); return; }
+    claim.drawing = false;
+    claimWrite('setTrainerSignature', { image }, 'Unterschrift gespeichert ✓');
+  });
+}
+
+// Als PNG, bei Bedarf kleiner, damit die Anfrage klein bleibt
+function claimSignatureExport(pad) {
+  let image = pad.toDataURL('image/png');
+  for (const width of [450, 330]) {
+    if (image.length <= CLAIM_SIGNATURE_MAX) break;
+    const small = document.createElement('canvas');
+    small.width = width;
+    small.height = Math.round(width / 3);
+    small.getContext('2d').drawImage(pad, 0, 0, small.width, small.height);
+    image = small.toDataURL('image/png');
+  }
+  return image.length <= CLAIM_SIGNATURE_MAX ? image : '';
+}
+
 // --- Demo ohne Server: erfundene Termine im laufenden und im vorigen Quartal, Olaf und Ada leiten ---
 
-const claimDemo = { profiles: {}, adjustments: [], activities: [], sessions: null, signups: null, seq: 0 };
+const claimDemo = { profiles: {}, adjustments: [], activities: [], sessions: null, signups: null, seq: 0, signatures: {}, claims: {} };
 
 function claimDemoBuild() {
   if (claimDemo.sessions) return;
@@ -416,10 +820,190 @@ function claimDemoEarliest(today) {
   return own.quarter === 1 ? trainerClaimQuarter_(own.year - 1, 4).from : trainerClaimQuarter_(own.year, own.quarter - 1).from;
 }
 
-function claimDemoCheckDate(date, today, allowToday) {
+function claimDemoCheckDate(date, today, allowToday, playerId) {
   if (!trainerClaimIsDate_(date)) throw apiError('INVALID_DATE');
   if (date > today || (!allowToday && date === today)) throw apiError('DATE_IN_FUTURE');
   if (date < claimDemoEarliest(today)) throw apiError('DATE_TOO_OLD');
+  if (playerId && claimDemoLocked(playerId, date)) throw apiError('CLAIM_LOCKED');
+}
+
+// Demo für Schritt 4: Unterschrift, Einreichen, Gegenzeichnen. Das "PDF" ist in der Demo die HTML-Seite.
+function claimDemoHash(text) {
+  let out = '';
+  for (let seed = 0; seed < 8; seed++) {
+    let h = (0x811c9dc5 ^ seed) >>> 0;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+    out += h.toString(16).padStart(8, '0');
+  }
+  return out;
+}
+
+function claimDemoUser(playerId) {
+  return Object.values(mockDb.users).find(u => u.playerId === playerId) || { firstName: '', lastName: playerId };
+}
+
+function claimDemoDrafts(user, range, today) {
+  const profile = claimDemoProfile(user);
+  const adjustments = claimDemo.adjustments.filter(a => a.player_id === user.playerId);
+  const items = trainerClaimItems_({ playerId: user.playerId, year: range.year, quarter: range.quarter, today,
+    sessions: claimDemo.sessions, signups: claimDemo.signups, adjustments, activities: claimDemo.activities });
+  const groups = [...new Set(items.filter(i => i.source !== 'ACTIVITY')
+    .map(i => (claimDemo.sessions.find(s => s.session_id === i.refId) || {}).group_name).filter(Boolean))];
+  const header = { name: `${user.lastName}, ${user.firstName}`, street: profile.street, postalCode: profile.postal_code, city: profile.city,
+    iban: profile.iban, bic: profile.bic, group: groups.join(', ') };
+  return trainerClaimForms_(items, profile.license).filter(f => f.items.length > 0).map(form => {
+    const claimId = trainerClaimId_(range.year, range.quarter, user.playerId, form.form);
+    const snapshot = trainerClaimSnapshot_(claimId, range, form, header);
+    return { claimId, form, snapshot, hash: claimDemoHash(trainerClaimSnapshotText_(snapshot.claim, snapshot.header)) };
+  });
+}
+
+function claimDemoMasked(snapshot) {
+  return { claim: snapshot.claim, header: { ...snapshot.header, iban: trainerClaimMaskIban_(snapshot.header.iban) } };
+}
+
+function claimDemoRows(playerId, range) {
+  return Object.values(claimDemo.claims).filter(c => c.playerId === playerId && c.year === range.year && c.quarter === range.quarter);
+}
+
+function claimDemoView(c) {
+  return { claimId: c.claimId, form: c.form, status: c.status, snapshotHash: c.hash, totalHours: trainerClaimHoursText_(c.snapshot.claim.totalMinutes),
+    amountText: trainerClaimEuroText_(c.snapshot.claim.amountCents), submittedAt: c.submittedAt, approvedAt: c.approvedAt || '',
+    returnReason: c.returnReason || '', hasPdf: c.status === 'APPROVED', version: c.version };
+}
+
+function claimDemoHtml(c, masked) {
+  return trainerClaimDocumentHtml_(masked ? claimDemoMasked(c.snapshot) : c.snapshot, c.sigs, { hash: c.hash });
+}
+
+function claimDemoSign(user, place, image) {
+  const now = new Date();
+  return { name: `${user.firstName} ${user.lastName}`, place, dateLocal: berlinToday(),
+    timeLocal: now.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }),
+    image, account: `angemeldet in der BadApp (Kennung ${user.playerId})` };
+}
+
+function claimDemoLocked(playerId, date) {
+  const q = trainerClaimQuarterOf_(date);
+  return claimDemoRows(playerId, trainerClaimQuarter_(q.year, q.quarter)).some(c => CLAIM_FROZEN.includes(c.status));
+}
+
+function claimDemoFor(user, claimId) {
+  const c = claimDemo.claims[claimId];
+  if (!c || (c.playerId !== user.playerId && user.role !== 'ADMIN')) throw apiError('CLAIM_NOT_FOUND');
+  return c;
+}
+
+function claimMockStep4(action, data, user, today) {
+  const playerId = user.playerId;
+  switch (action) {
+    case 'getTrainerSignature':
+      return { image: claimDemo.signatures[playerId] || '', updatedAt: '' };
+    case 'setTrainerSignature': {
+      const image = String(data.image || '');
+      if (image && (!/^data:image\/png;base64,iVBORw0KGgo/.test(image) || image.length > 16000)) throw apiError('INVALID_SIGNATURE');
+      claimDemo.signatures[playerId] = image;
+      return { image, updatedAt: '' };
+    }
+    case 'previewTrainerClaim': {
+      const range = trainerClaimQuarter_(data.year, data.quarter);
+      const rows = claimDemoRows(playerId, range);
+      const frozen = rows.filter(c => CLAIM_FROZEN.includes(c.status));
+      const profile = claimDemoProfile(user);
+      const forms = frozen.length
+        ? frozen.map(c => ({ ...claimDemoView(c), html: claimDemoHtml(c, true) }))
+        : claimDemoDrafts(user, range, today).map(d => {
+          const row = rows.find(c => c.claimId === d.claimId);
+          return { claimId: d.claimId, form: d.form.form, status: row ? row.status : 'NEW', snapshotHash: d.hash, totalHours: d.form.totalHours,
+            amountText: d.form.amountText, returnReason: row ? row.returnReason || '' : '', hasPdf: false,
+            html: trainerClaimDocumentHtml_(claimDemoMasked(d.snapshot), {}, { preview: true, hash: d.hash }) };
+        });
+      const problems = [];
+      if (!frozen.length) {
+        if (today <= range.to) problems.push('QUARTER_NOT_OVER');
+        if (!(profile.street && profile.postal_code && profile.city)) problems.push('PROFILE_INCOMPLETE');
+        if (!claimDemo.signatures[playerId]) problems.push('SIGNATURE_MISSING');
+        if (!forms.length) problems.push('NOTHING_TO_CLAIM');
+      }
+      return { quarter: range, deadlines: trainerClaimDeadlines_(range.year, range.quarter), frozen: frozen.length > 0,
+        canSubmit: !frozen.length && !problems.length, problems, placeDefault: profile.city, forms };
+    }
+    case 'submitTrainerClaim': {
+      if (data.confirm !== true) throw apiError('CONFIRM_REQUIRED');
+      const range = trainerClaimQuarter_(data.year, data.quarter);
+      if (today <= range.to) throw apiError('QUARTER_NOT_OVER');
+      const profile = claimDemoProfile(user);
+      if (!(profile.street && profile.postal_code && profile.city)) throw apiError('PROFILE_INCOMPLETE');
+      if (!claimDemo.signatures[playerId]) throw apiError('SIGNATURE_MISSING');
+      const place = String(data.place || '').trim() || profile.city;
+      if (place.length > 60) throw apiError('INVALID_PLACE');
+      if (claimDemoRows(playerId, range).some(c => CLAIM_FROZEN.includes(c.status))) throw apiError('CLAIM_LOCKED');
+      const drafts = claimDemoDrafts(user, range, today);
+      if (!drafts.length) throw apiError('NOTHING_TO_CLAIM');
+      if (drafts.some(d => (data.hashes || {})[d.claimId] !== d.hash)) throw apiError('CLAIM_CHANGED');
+      const submittedAt = new Date().toISOString();
+      drafts.forEach(d => {
+        const before = claimDemo.claims[d.claimId];
+        claimDemo.claims[d.claimId] = { claimId: d.claimId, playerId, year: range.year, quarter: range.quarter, form: d.form.form,
+          status: 'SUBMITTED', snapshot: d.snapshot, hash: d.hash, submittedAt, version: (before ? before.version : 0) + 1,
+          sigs: { TRAINER: claimDemoSign(user, place, claimDemo.signatures[playerId]) } };
+      });
+      return { claims: drafts.map(d => claimDemoView(claimDemo.claims[d.claimId])), repeated: false };
+    }
+    case 'withdrawTrainerClaim': {
+      const rows = claimDemoRows(playerId, trainerClaimQuarter_(data.year, data.quarter));
+      if (rows.some(c => c.status === 'APPROVED')) throw apiError('CLAIM_APPROVED');
+      const submitted = rows.filter(c => c.status === 'SUBMITTED');
+      if (!submitted.length) throw apiError('CLAIM_NOT_SUBMITTED');
+      submitted.forEach(c => Object.assign(c, { status: 'DRAFT', sigs: {}, version: c.version + 1 }));
+      return { claims: rows.map(claimDemoView) };
+    }
+    case 'listTrainerClaims': {
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      const range = trainerClaimQuarter_(data.year, data.quarter);
+      const claims = Object.values(claimDemo.claims).filter(c => c.year === range.year && c.quarter === range.quarter)
+        .map(c => { const u = claimDemoUser(c.playerId); return { ...claimDemoView(c), playerId: c.playerId, name: `${u.firstName} ${u.lastName}`, outsideApp: false }; });
+      const handed = new Set(claims.filter(c => CLAIM_FROZEN.includes(c.status)).map(c => c.playerId));
+      const missing = Object.values(mockDb.users).filter(u => (u.role === 'ORGANIZER' || u.role === 'ADMIN') && !handed.has(u.playerId))
+        .map(u => ({ playerId: u.playerId, name: `${u.firstName} ${u.lastName}`, outsideApp: false }));
+      return { quarter: range, deadlines: trainerClaimDeadlines_(range.year, range.quarter), claims, missing };
+    }
+    case 'getTrainerClaimDocument': {
+      const c = claimDemoFor(user, data.claimId);
+      if (!CLAIM_FROZEN.includes(c.status)) throw apiError('CLAIM_NOT_SUBMITTED');
+      const u = claimDemoUser(c.playerId);
+      return { ...claimDemoView(c), playerId: c.playerId, name: `${u.firstName} ${u.lastName}`, html: claimDemoHtml(c, true) };
+    }
+    case 'approveTrainerClaim': {
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      const c = claimDemoFor(user, data.claimId);
+      if (c.status === 'APPROVED') return { ...claimDemoView(c), repeated: true };
+      if (c.status !== 'SUBMITTED') throw apiError('CLAIM_NOT_SUBMITTED');
+      if (data.snapshotHash !== c.hash) throw apiError('CLAIM_CHANGED');
+      if (!claimDemo.signatures[playerId]) throw apiError('SIGNATURE_MISSING');
+      const place = String(data.place || '').trim() || 'Wietmarschen';
+      c.sigs.DEPARTMENT_HEAD = claimDemoSign(user, place, claimDemo.signatures[playerId]);
+      Object.assign(c, { status: 'APPROVED', approvedAt: new Date().toISOString(), version: c.version + 1 });
+      return { ...claimDemoView(c), repeated: false };
+    }
+    case 'returnTrainerClaim': {
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      const c = claimDemoFor(user, data.claimId);
+      const reason = String(data.reason || '').trim();
+      if (reason.length < 3) throw apiError('REASON_REQUIRED');
+      if (!CLAIM_FROZEN.includes(c.status)) throw apiError('CLAIM_NOT_SUBMITTED');
+      claimDemoRows(c.playerId, trainerClaimQuarter_(c.year, c.quarter)).filter(x => CLAIM_FROZEN.includes(x.status))
+        .forEach(x => Object.assign(x, { status: 'DRAFT', returnReason: reason, sigs: {}, approvedAt: '', version: x.version + 1 }));
+      return { claims: claimDemoRows(c.playerId, trainerClaimQuarter_(c.year, c.quarter)).map(claimDemoView) };
+    }
+    case 'getTrainerClaimPdf': {
+      const c = claimDemoFor(user, data.claimId);
+      if (c.status !== 'APPROVED') throw apiError('PDF_NOT_READY');
+      const html = claimDemoHtml(c, false);
+      return { fileName: `${c.year}-Q${c.quarter} Abrechnung (Demo).html`, base64: btoa(unescape(encodeURIComponent(html))) };
+    }
+  }
+  return null;
 }
 
 function claimMockApi(action, data, user) {
@@ -427,6 +1011,8 @@ function claimMockApi(action, data, user) {
   claimDemoBuild();
   const today = berlinToday();
   const playerId = user.playerId;
+  const step4 = claimMockStep4(action, data, user, today);
+  if (step4) return step4;
   switch (action) {
     case 'getTrainerClaimProfile':
       return claimDemoProfileView(user);
@@ -465,7 +1051,8 @@ function claimMockApi(action, data, user) {
       const earliest = claimDemoEarliest(today);
       return {
         quarter: range, deadlines: trainerClaimDeadlines_(range.year, range.quarter), today,
-        editable: range.to >= earliest && range.from <= today, earliestDate: earliest,
+        editable: !claimDemoLocked(playerId, range.from) && range.to >= earliest && range.from <= today, earliestDate: earliest,
+        locked: claimDemoLocked(playerId, range.from), quarterOver: today > range.to, claims: claimDemoRows(playerId, range).map(claimDemoView),
         license: profile.license, profileComplete: Boolean(profile.street && profile.postal_code && profile.city),
         sessions: all.filter(i => i.source !== 'ACTIVITY').map(i => {
           const s = claimDemo.sessions.find(x => x.session_id === i.refId) || {};
@@ -483,7 +1070,7 @@ function claimMockApi(action, data, user) {
       };
     }
     case 'saveTrainerActivity': {
-      claimDemoCheckDate(data.dateLocal, today, true);
+      claimDemoCheckDate(data.dateLocal, today, true, playerId);
       if (!TRAINER_KIND_TEXT[data.kind]) throw apiError('INVALID_KIND');
       if (!trainerClaimValidMinutes_(data.minutes)) throw apiError('INVALID_MINUTES');
       const note = String(data.note || '').trim();
@@ -514,7 +1101,7 @@ function claimMockApi(action, data, user) {
         ? claimDemo.signups.some(x => x.session_id === s.session_id && x.player_id === playerId)
         : s.trainer_player_id === playerId);
       if (!led) throw apiError('SESSION_NOT_LED');
-      claimDemoCheckDate(s.date_local, today, false);
+      claimDemoCheckDate(s.date_local, today, false, playerId);
       if (data.minutes !== '' && !trainerClaimValidMinutes_(data.minutes)) throw apiError('INVALID_MINUTES');
       let a = claimDemo.adjustments.find(x => x.session_id === s.session_id && x.player_id === playerId);
       if (a && Number(data.expectedVersion) !== a.version) throw apiError('VERSION_CONFLICT');
