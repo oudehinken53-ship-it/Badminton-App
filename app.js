@@ -1766,6 +1766,8 @@ function renderGuests(guests, isOpen) {
         btn.disabled = true;
         try {
           await callApi('removeGuest', { guestId: guest.guestId });
+          // The week shows the guests too: reloaded alongside, so it may stand in for a page again
+          loadSessions();
           await loadSessionPage(state.detailSessionId);
         } catch (err) {
           showToast(`Fehler: ${err.message}`);
@@ -1805,6 +1807,8 @@ document.getElementById('detailTrainerBtn').addEventListener('click', async even
   try {
     await callApi('setTrainerSignup', { sessionId: state.detailSessionId, active: button.dataset.active !== 'true' });
     showToast(button.dataset.active === 'true' ? 'Trainer-Anmeldung zurückgenommen.' : 'Als Trainer angemeldet.');
+    // The week shows who trains: reloaded alongside, so it may stand in for a page again
+    loadSessions();
     await loadSessionPage(state.detailSessionId);
   } catch (err) {
     showToast(err.message);
@@ -1848,6 +1852,8 @@ async function addGuest() {
     await callApi('addGuest', { sessionId: state.detailSessionId, label });
     dom.guestName.value = '';
     showToast('Gast angemeldet.');
+    // The week shows the guests too: reloaded alongside, so it may stand in for a page again
+    loadSessions();
     await loadSessionPage(state.detailSessionId);
   } catch (err) {
     showToast(`Fehler: ${err.message}`, 6000);
