@@ -522,3 +522,133 @@ function trainerClaimDocumentHtml_(snapshot, signatures, options) {
   return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + e(BMS_TRAINER_CLAIM_DOC.TITLES[claim.form]) + '</title>' +
     style + '</head><body>' + page1 + pages.join('') + protocol + '</body></html>';
 }
+
+// --- The final PDF from the club's own form (Google-Sheets copy of the Excel files, version 2026.1) ---
+
+// Cells of the club forms, read from the Excel files 2026.1. Page 1 is "Seite 1", the items go on "Seite 2"
+// (rows 4 to 56). Every value goes in as text, so formulas of the template (some of them wrong, such as
+// "=I27*6") never decide a sum. Signature images sit above the line of "Ort, Datum, Unterschrift".
+const BMS_TRAINER_CLAIM_SHEET = Object.freeze({
+  PAGE1: 'Seite 1',
+  PAGE2: 'Seite 2',
+  FIRST_ROW: 4,
+  ROWS_PER_PAGE: 53,
+  COLUMNS: Object.freeze({ count: 'C', perUnit: 'J', hours: 'P' }),
+  HEADER: Object.freeze({ department: 'A5', name: 'O3', street: 'O5', city: 'O7', iban: 'O9', bic: 'O11', group: 'O13', from: 'E18', to: 'G18' }),
+  SIGNATURE: Object.freeze({ width: 170, height: 52, offsetX: 4, offsetY: 6, trainerColumn: 3, headColumn: 16 }),
+  FORMS: Object.freeze({
+    UNLICENSED: Object.freeze({
+      rows: Object.freeze({ TRAINING: [21], HOME_MATCH: [22], AWAY_MATCH: [23], OTHER: [24] }),
+      sum: 'P25', total: 'I27', rate: '', amount: 'Q27', waiver: 'B30', year: 'S32', fullAmount: 'H34', signatureRow: 39
+    }),
+    LICENSED_TRAINING: Object.freeze({
+      rows: Object.freeze({ TRAINING: [21, 22], OTHER: [23] }),
+      sum: 'P24', total: 'I26', rate: 'P26', amount: 'R26', waiver: 'B29', year: 'T31', fullAmount: 'H33', signatureRow: 38
+    }),
+    LICENSED_OTHER: Object.freeze({
+      rows: Object.freeze({ HOME_MATCH: [21], AWAY_MATCH: [22], OTHER: [23] }),
+      sum: 'P24', total: 'I26', rate: '', amount: 'Q26', waiver: 'B29', year: 'S31', fullAmount: 'H33', signatureRow: 38
+    })
+  })
+});
+
+// Who signed when, which state, which form. Same facts as the protocol page of the HTML, without address or IBAN.
+function trainerClaimProtocolLines_(claim, signatures, hash) {
+  const entry = (label, s) => s
+    ? label + ': ' + s.name + ', ' + s.account + ', am ' + trainerClaimGermanDate_(s.dateLocal) + ' um ' + s.timeLocal + ' Uhr in ' + s.place
+    : label + ': noch nicht unterschrieben';
+  const lines = [
+    'Protokoll der elektronischen Unterschriften',
+    'Dieser Beleg wurde in der BadApp der Badmintonabteilung elektronisch unterschrieben. Jede Unterschrift ist eine eigene ' +
+      'Handlung der angemeldeten Person und gilt für genau den unten genannten Belegstand.',
+    entry('Trainer / Übungsleiter', signatures.TRAINER),
+    entry('Abteilungsleiter (sachlich richtig)', signatures.DEPARTMENT_HEAD),
+    'Belegstand (SHA-256): ' + (hash || '–'),
+    'Beleg: ' + claim.claimId,
+    'Formular: ' + BMS_TRAINER_CLAIM_DOC.TITLES[claim.form] + ', Version ' + BMS_TRAINER_CLAIM_DOC.VERSION
+  ];
+  if (claim.capped) {
+    lines.push('Berechnet ' + trainerClaimEuroText_(claim.fullCents) + ' €. Ausgezahlt wird höchstens die Quartalsgrenze, auf Seite 1 steht der ausgezahlte Betrag.');
+  }
+  return lines;
+}
+
+/**
+ * What goes where in the club's form: a plan for the backend, which fills a copy of the Google-Sheets template.
+ * Pure, so every cell can be tested without Google.
+ *
+ * Returns { pages: [{ name, copyOf, cells: [{ a1, value }], images: [{ row, column, image, width, height, offsetX, offsetY }] }],
+ *           protocol: [text lines] }
+ * A page with copyOf is a copy of "Seite 2" for more than 53 items.
+ */
+function trainerClaimSheetPlan_(snapshot, signatures, options) {
+  const claim = snapshot.claim;
+  const h = snapshot.header;
+  const sig = signatures || {};
+  const layout = BMS_TRAINER_CLAIM_SHEET.FORMS[claim.form];
+  if (!layout) throw new Error('INVALID_FORM');
+  const S = BMS_TRAINER_CLAIM_SHEET;
+  const col = S.COLUMNS;
+  const cells = [];
+  const put = (a1, value) => cells.push({ a1: a1, value: String(value === undefined || value === null ? '' : value) });
+
+  put(S.HEADER.department, BMS_TRAINER_CLAIM_DOC.DEPARTMENT);
+  put(S.HEADER.name, h.name);
+  put(S.HEADER.street, h.street);
+  put(S.HEADER.city, (h.postalCode + ' ' + h.city).trim());
+  put(S.HEADER.iban, h.iban);
+  put(S.HEADER.bic, h.bic);
+  put(S.HEADER.group, h.group);
+  put(S.HEADER.from, trainerClaimGermanDate_(claim.from));
+  put(S.HEADER.to, trainerClaimGermanDate_(claim.to));
+
+  // Every line row is written, empty ones too, so no template formula shows a 0 or a wrong product
+  Object.keys(layout.rows).forEach(kind => {
+    const own = claim.lines.filter(line => line.kind === kind);
+    if (own.length > layout.rows[kind].length) throw new Error('TOO_MANY_LINES');
+    layout.rows[kind].forEach((row, i) => {
+      const line = own[i];
+      const used = line && line.count > 0;
+      put(col.count + row, used ? line.count : '');
+      put(col.perUnit + row, used ? line.perUnit : '');
+      put(col.hours + row, used ? line.hours : '');
+    });
+  });
+  const total = trainerClaimHoursText_(claim.totalMinutes);
+  put(layout.sum, total);
+  put(layout.total, total);
+  if (layout.rate) put(layout.rate, trainerClaimEuroText_(claim.rateCents));
+  put(layout.amount, trainerClaimEuroText_(claim.amountCents));
+  put(layout.waiver, 'x');
+  put(layout.year, claim.from.substring(0, 4));
+  put(layout.fullAmount, 'x');
+
+  const images = [];
+  const sign = (s, column) => {
+    if (!s) return;
+    put(column === S.SIGNATURE.trainerColumn ? 'A' + layout.signatureRow : 'O' + layout.signatureRow,
+      s.place + ', ' + trainerClaimGermanDate_(s.dateLocal));
+    const image = trainerClaimSignatureImage_(s.image);
+    if (image) {
+      images.push({ row: layout.signatureRow - 2, column: column, image: image, width: S.SIGNATURE.width, height: S.SIGNATURE.height,
+        offsetX: S.SIGNATURE.offsetX, offsetY: S.SIGNATURE.offsetY });
+    }
+  };
+  sign(sig.TRAINER, S.SIGNATURE.trainerColumn);
+  sign(sig.DEPARTMENT_HEAD, S.SIGNATURE.headColumn);
+
+  const pages = [{ name: S.PAGE1, copyOf: '', cells: cells, images: images }];
+  const items = claim.items;
+  for (let start = 0, page = 0; start === 0 || start < items.length; start += S.ROWS_PER_PAGE, page++) {
+    const detail = [];
+    if (page > 0) detail.push({ a1: 'A1', value: 'Details Zeitaufwand (Fortsetzung)' });
+    items.slice(start, start + S.ROWS_PER_PAGE).forEach((item, i) => {
+      const row = S.FIRST_ROW + i;
+      detail.push({ a1: 'A' + row, value: trainerClaimGermanDate_(item.dateLocal) });
+      detail.push({ a1: 'B' + row, value: trainerClaimHoursText_(item.minutes) });
+      detail.push({ a1: 'C' + row, value: String(item.label || '') });
+    });
+    pages.push({ name: page === 0 ? S.PAGE2 : S.PAGE2 + ' (' + (page + 1) + ')', copyOf: page === 0 ? '' : S.PAGE2, cells: detail, images: [] });
+  }
+  return { pages: pages, protocol: trainerClaimProtocolLines_(claim, sig, options && options.hash) };
+}
