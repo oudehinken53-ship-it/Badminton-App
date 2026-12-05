@@ -116,7 +116,8 @@
           <button id="detailRegBtn" class="btn wk-btn" type="button" hidden></button>
         </section>
         <section id="detailTrainerSection" class="detail-section" hidden>
-          <h3 class="detail-section-title">Trainer-Einsatz</h3>
+          <h3 class="detail-section-title">Trainer-Einsatz <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerDuty" aria-label="Erklärung: Trainer-Einsatz"><span aria-hidden="true">i</span></button></h3>
+          <p id="infoTrainerDuty" class="info-text" hidden>Die Trainer-Anmeldung zählt nicht als Teilnahme.</p>
           <p id="detailTrainerText" class="settings-note"></p>
           <button id="detailTrainerBtn" class="btn trainer-signup-btn" type="button" hidden></button>
         </section>
@@ -223,11 +224,9 @@
 
     <!-- Tab 2: Preferences (Stammtage) -->
     <section id="tab-preferences" class="tab-content">
-      <h2 class="section-title">Meine festen Tage</h2>
+      <h2 class="section-title">Meine festen Tage <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoPreferences" aria-label="Erklärung: Feste Tage"><span aria-hidden="true">i</span></button></h2>
+      <p id="infoPreferences" class="info-text" hidden>An deinen festen Tagen (auch Stammtage genannt) wirst du automatisch angemeldet. Abmelden geht jederzeit beim Termin, das bleibt dann so. Änderungen hier gelten erst nach „Speichern“.</p>
       <div class="pref-card">
-        <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 16px;">
-          An deinen festen Tagen (auch Stammtage genannt) wirst du automatisch angemeldet. Abmelden geht jederzeit beim Termin, das bleibt dann so. Änderungen hier gelten erst nach „Speichern“.
-        </p>
 
         <p id="prefSheetHint" class="probe-hint" hidden>Bis zum 29.12. gelten deine festen Tage aus dem Sheet (Tab „Einstellungen“). Was du hier einstellst, zählt ab Januar.</p>
         <div id="prefList" aria-live="polite">
@@ -245,9 +244,10 @@
     <section id="tab-leaderboard" class="tab-content">
       <button class="orga-back" type="button">← Zurück</button>
       <div class="wk-head">
-        <h2 class="wk-title">Wertungen <span id="currentYear">2026</span></h2>
+        <h2 class="wk-title">Wertungen <span id="currentYear">2026</span> <button class="info-btn" type="button" aria-expanded="false" aria-controls="rankingInfo" aria-label="Erklärung: Wertung"><span aria-hidden="true">i</span></button></h2>
         <button id="refreshLeaderboardBtn" class="wk-refresh" type="button" aria-label="Wertungen aktualisieren">↻</button>
       </div>
+      <p id="rankingInfo" class="info-text" hidden></p>
       <p id="probeHintRankings" class="probe-hint" hidden>Probelauf bis 31.12.: So sieht die Wertung ab Januar aus. Zählt nicht für die Wertung 2026.</p>
       <p id="rankingMe" class="ranking-me" role="status"></p>
       <div id="rankingGroupTabs" class="ranking-tabs" hidden>
@@ -280,8 +280,8 @@
 
     <!-- Tab: Profile -->
     <section id="tab-knowledge" class="tab-content">
-      <h2 class="section-title">Team-Wissen</h2>
-      <p class="settings-note">Nur für Trainer und Vorstand. Bitte keine Passwörter und keine Daten von Mitgliedern eintragen.</p>
+      <h2 class="section-title">Team-Wissen <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoKnowledge" aria-label="Erklärung: Team-Wissen"><span aria-hidden="true">i</span></button></h2>
+      <p id="infoKnowledge" class="info-text" hidden>Nur für Trainer und Vorstand. Bitte keine Passwörter und keine Daten von Mitgliedern eintragen.</p>
       <div id="knowledgeBody" aria-live="polite"></div>
     </section>
 
@@ -302,25 +302,35 @@
     <section id="tab-settings" class="tab-content settings-page" aria-labelledby="settingsTitle">
       <button id="settingsCloseBtn" class="orga-back" type="button">← Zurück</button>
       <h2 id="settingsTitle" class="section-title">Einstellungen</h2>
-      <div class="settings-card">
-        <fieldset id="settingsViewGroup" class="settings-group">
-          <legend>Anzeige: Welche Termine möchtest du sehen?</legend>
-          <label><input type="radio" name="sessionView" value="ALL"> Alle Termine</label>
-          <label><input type="radio" name="sessionView" value="ADULT"> Nur Erwachsene</label>
-          <label><input type="radio" name="sessionView" value="YOUTH"> Nur Jugend</label>
-        </fieldset>
-        <p id="settingsRankingNote" class="settings-note" hidden></p>
-        <p class="settings-note">Termine, für die du zugesagt hast oder bei denen du als anwesend eingetragen bist, bleiben immer sichtbar.</p>
-      </div>
-      <fieldset id="profileBox" class="settings-group settings-card" hidden>
-        <legend>Meine Daten</legend>
-        <div id="photoBox" class="profile-photo" hidden>
+      <!-- One section per area, each opens and closes (docs/AI-HANDOVER.md, 05.12.2026) -->
+      <details id="settingsViewSection" class="settings-section" open>
+        <summary><span class="settings-section-icon" aria-hidden="true">📅</span>Anzeige<span id="settingsViewValue" class="settings-section-value"></span></summary>
+        <div class="settings-section-body">
+          <fieldset id="settingsViewGroup" class="settings-group">
+            <legend class="settings-label">Welche Termine möchtest du sehen? <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoSessionView" aria-label="Erklärung: Anzeige"><span aria-hidden="true">i</span></button></legend>
+            <p id="infoSessionView" class="info-text" hidden>Termine, für die du zugesagt hast oder bei denen du als anwesend eingetragen bist, bleiben immer sichtbar.</p>
+            <div class="segmented">
+              <label><input type="radio" name="sessionView" value="ALL"><span>Alle</span></label>
+              <label><input type="radio" name="sessionView" value="ADULT"><span>Erwachsene</span></label>
+              <label><input type="radio" name="sessionView" value="YOUTH"><span>Jugend</span></label>
+            </div>
+          </fieldset>
+          <p id="settingsRankingNote" class="settings-note" hidden></p>
+        </div>
+      </details>
+      <details id="profileBox" class="settings-section" hidden>
+        <summary><span class="settings-section-icon" aria-hidden="true">👤</span>Meine Daten<span class="settings-section-value"></span></summary>
+        <div class="settings-section-body">
+        <div id="photoBox" class="profile-photo-block" hidden>
+          <p class="settings-label">Profilbild <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoPhoto" aria-label="Erklärung: Profilbild"><span aria-hidden="true">i</span></button></p>
+          <p id="infoPhoto" class="info-text" hidden>Rund in der Kopfzeile und bei deinen Zusagen. Nur Vereinsmitglieder sehen es.</p>
+          <div class="profile-photo">
           <span id="profilePhotoPreview" class="profile-photo-preview"></span>
           <div class="profile-photo-actions">
             <button id="profilePhotoBtn" class="btn btn-secondary" type="button">Bild wählen</button>
             <button id="profilePhotoRemoveBtn" class="btn btn-decline" type="button" hidden>Bild entfernen</button>
             <input id="profilePhotoInput" type="file" accept="image/*" hidden>
-            <p class="settings-note">Rund in der Kopfzeile und bei deinen Zusagen. Nur Vereinsmitglieder sehen es.</p>
+          </div>
           </div>
         </div>
         <div id="avatarBox" class="profile-avatar" hidden>
@@ -340,26 +350,32 @@
             <button id="avatarRemoveBtn" class="btn btn-decline" type="button" hidden>Federball entfernen</button>
           </div>
         </div>
+        <p class="settings-label">Name und Kontakt <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoProfile" aria-label="Erklärung: Meine Daten"><span aria-hidden="true">i</span></button></p>
+        <p id="infoProfile" class="info-text" hidden>Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat. Die E-Mail-Adresse gilt sofort. Nur du und die Admins sehen sie.</p>
         <div class="profile-field"><label for="profileFirstName">Vorname</label><input id="profileFirstName" class="demo-selector" type="text" maxlength="50" autocomplete="given-name"></div>
         <div class="profile-field"><label for="profileLastName">Nachname</label><input id="profileLastName" class="demo-selector" type="text" maxlength="50" autocomplete="family-name"></div>
         <div class="profile-field"><label for="profileBirthDate">Geburtsdatum</label><input id="profileBirthDate" class="demo-selector" type="date" min="1900-01-01"></div>
         <div id="emailBox" class="profile-field" hidden><label for="profileEmail">E-Mail-Adresse</label><input id="profileEmail" class="demo-selector" type="email" maxlength="100" autocomplete="email" inputmode="email" spellcheck="false"></div>
-        <p class="settings-note">Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat. Die E-Mail-Adresse gilt sofort. Nur du und die Admins sehen sie.</p>
         <p id="profileStatus" class="settings-note" role="status"></p>
         <button id="profileSaveBtn" class="btn btn-primary" type="button">Speichern</button>
         <button id="profileWithdrawBtn" class="btn btn-decline" type="button" hidden>Anfrage zurückziehen</button>
-      </fieldset>
-      <fieldset id="notificationBox" class="settings-group settings-card" hidden>
-        <legend>Benachrichtigungen</legend>
+        </div>
+      </details>
+      <details id="notificationBox" class="settings-section" hidden>
+        <summary><span class="settings-section-icon" aria-hidden="true">🔔</span>Benachrichtigungen<span id="notificationValue" class="settings-section-value"></span></summary>
+        <div class="settings-section-body">
         <p id="notificationStatus" class="settings-note" role="status"></p>
-        <button id="notificationToggleBtn" class="btn btn-primary" type="button"></button>
-        <div id="notificationCategories"></div>
-      </fieldset>
-      <div class="settings-card">
-        <h3 class="settings-card-title">Hilfe</h3>
+        <button id="notificationToggleBtn" class="switch-row" type="button" role="switch" aria-checked="false" hidden><span class="switch-text">Auf diesem Gerät</span><span class="switch-track" aria-hidden="true"></span></button>
+        <div id="notificationCategories" class="switch-list"></div>
+        </div>
+      </details>
+      <details id="helpSection" class="settings-section">
+        <summary><span class="settings-section-icon" aria-hidden="true">❓</span>Hilfe<span class="settings-section-value"></span></summary>
+        <div class="settings-section-body">
         <button id="installGearBtn" class="btn btn-primary" type="button" style="width: 100%; margin-bottom: 8px;" hidden>App installieren</button>
         <p class="settings-note"><a href="hilfe.html">Häufige Fragen, App installieren, Benachrichtigungen</a></p>
-      </div>
+        </div>
+      </details>
     </section>
 
     <!-- Tab 4: Organizer & Admin Panel -->
@@ -432,9 +448,9 @@
 
       <div id="orga-templates" class="orga-view" hidden>
         <button class="orga-back" type="button">← Zurück</button>
-        <h2 class="section-title">Standardtermine</h2>
+        <h2 class="section-title">Standardtermine <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTemplates" aria-label="Erklärung: Standardtermine"><span aria-hidden="true">i</span></button></h2>
+        <p id="infoTemplates" class="info-text" hidden>Daraus entstehen automatisch die Termine der nächsten 2 Wochen.</p>
         <div class="pref-card" id="templateCard">
-          <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 8px;">Daraus entstehen automatisch die Termine der nächsten 2 Wochen.</p>
           <div id="templateRows" class="template-rows" aria-label="Standardtermine"></div>
           <label for="templateSelect" class="template-select-legacy">Standardtermin:</label>
           <select id="templateSelect" class="demo-selector template-select-legacy"></select>
@@ -482,16 +498,16 @@
 
       <div id="orga-ranking" class="orga-view" hidden>
         <button class="orga-back" type="button">← Zurück</button>
-        <h2 class="section-title">Ranglisten</h2>
+        <h2 class="section-title">Ranglisten <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoRankingMembers" aria-label="Erklärung: Ranglisten"><span aria-hidden="true">i</span></button></h2>
+        <p id="infoRankingMembers" class="info-text" hidden>Jede Person steht in genau einer Rangliste. „Automatisch“ heißt: unter 18 laut Jahrgang in der Jugend, sonst bei den Erwachsenen. Von Hand gesetzte stehen oben.</p>
         <input id="rankingMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; padding: 10px; font-size: 0.9rem; margin-bottom: 10px;">
-        <p class="settings-note">Jede Person steht in genau einer Rangliste. „Automatisch“ heißt: unter 18 laut Jahrgang in der Jugend, sonst bei den Erwachsenen. Von Hand gesetzte stehen oben.</p>
         <div id="rankingMemberList" aria-live="polite"></div>
       </div>
 
       <div id="orga-trainers" class="orga-view" hidden>
         <button class="orga-back" type="button">← Zurück</button>
-        <h2 class="section-title">Trainer-Einsätze</h2>
-        <p class="settings-note">Anmeldungen als Trainer für Jugendtermine im laufenden Jahr, ohne abgesagte. Sie zählen nicht für Ranglisten und Punkte.</p>
+        <h2 class="section-title">Trainer-Einsätze <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerSignups" aria-label="Erklärung: Trainer-Einsätze"><span aria-hidden="true">i</span></button></h2>
+        <p id="infoTrainerSignups" class="info-text" hidden>Anmeldungen als Trainer für Jugendtermine im laufenden Jahr, ohne abgesagte. Sie zählen nicht für Ranglisten und Punkte.</p>
         <div id="trainerSignupList" aria-live="polite"></div>
       </div>
 
@@ -508,8 +524,8 @@
             <div id="profileInactiveList" aria-live="polite"></div>
           </details>
         </div>
-        <h3 class="profile-subtitle">Mitglied ändern</h3>
-        <p id="profileEditNote" class="settings-note"></p>
+        <h3 class="profile-subtitle">Mitglied ändern <button class="info-btn" type="button" aria-expanded="false" aria-controls="profileEditNote" aria-label="Erklärung: Mitglied ändern"><span aria-hidden="true">i</span></button></h3>
+        <p id="profileEditNote" class="info-text" hidden></p>
         <input id="profileMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; padding: 10px; font-size: 0.9rem; margin-bottom: 10px;">
         <div id="profileMemberList" aria-live="polite"></div>
       </div>
@@ -561,8 +577,8 @@
       <!-- Switches for new functions (docs/ENTWICKLUNG-NEBEN-LIVE.md, Stufe 5), only for admins -->
       <div id="orga-features" class="orga-view" hidden>
         <button class="orga-back" type="button">← Zurück</button>
-        <h2 class="section-title">Neue Funktionen</h2>
-        <p class="settings-note">Eine neue Funktion kommt zuerst nur für Admins. Probier sie am eigenen Handy aus und gib sie dann hier frei. Das gilt sofort, ohne neue Version der App.</p>
+        <h2 class="section-title">Neue Funktionen <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoFeatures" aria-label="Erklärung: Neue Funktionen"><span aria-hidden="true">i</span></button></h2>
+        <p id="infoFeatures" class="info-text" hidden>Eine neue Funktion kommt zuerst nur für Admins. Probier sie am eigenen Handy aus und gib sie dann hier frei. Das gilt sofort, ohne neue Version der App.</p>
         <div id="featureList" aria-live="polite"></div>
       </div>
 
@@ -570,8 +586,8 @@
         <button class="orga-back" type="button">← Zurück</button>
         <h2 class="section-title">Punktkorrektur & System</h2>
         <div class="pref-card" style="margin-bottom: 16px;">
-          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);">Punktkorrektur</h3>
-          <p style="font-size: 0.85rem; color: var(--gray-600);">Wird als eigener Eintrag mit Begründung gespeichert, nichts wird überschrieben.</p>
+          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);">Punktkorrektur <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoCorrection" aria-label="Erklärung: Punktkorrektur"><span aria-hidden="true">i</span></button></h3>
+          <p id="infoCorrection" class="info-text" hidden>Wird als eigener Eintrag mit Begründung gespeichert, nichts wird überschrieben.</p>
           <label for="correctPlayer" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Spieler:</label>
           <select id="correctPlayer" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
           <label for="correctYear" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Jahr:</label>
@@ -588,9 +604,9 @@
           <button id="systemHealthBtn" class="btn btn-secondary" style="width: 100%;">System prüfen</button>
         </div>
         <div class="pref-card archive-danger">
-          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);">⚠ Saison archivieren</h3>
+          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);">⚠ Saison archivieren <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoArchive" aria-label="Erklärung: Saison archivieren"><span aria-hidden="true">i</span></button></h3>
+          <p id="infoArchive" class="info-text" hidden>Sichert den endgültigen Stand einer abgeschlossenen Saison. Danach sind keine Änderungen an ihr mehr möglich.</p>
           <p class="archive-warning">Nicht umkehrbar. Erst „Prüfen“, dann nur archivieren, wenn die Saison wirklich abgeschlossen ist.</p>
-          <p style="font-size: 0.85rem; color: var(--gray-600);">Sichert den endgültigen Stand einer abgeschlossenen Saison. Danach sind keine Änderungen an ihr mehr möglich.</p>
           <label for="archiveYear" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Saison:</label>
           <select id="archiveYear" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
           <div id="archiveInfo" role="status" style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;"></div>

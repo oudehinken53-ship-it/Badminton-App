@@ -316,6 +316,7 @@ const dom = {
   rankingSeasonWrap: document.getElementById('rankingSeasonWrap'),
   rankingSeason: document.getElementById('rankingSeason'),
   rankingHint: document.getElementById('rankingHint'),
+  rankingInfo: document.getElementById('rankingInfo'),
   rankingMe: document.getElementById('rankingMe'),
   leaderboardValueHead: document.getElementById('leaderboardValueHead'),
   newCounts: document.getElementById('newCounts'),
@@ -1617,8 +1618,8 @@ function drawSessionPage(detail) {
     const trainerBtn = document.getElementById('detailTrainerBtn');
     const trainerDuty = session.audience === 'YOUTH' && Array.isArray(session.trainerNames);
     dom.detailTrainerSection.hidden = !(trainerDuty || (canManage && session.audience === 'YOUTH' && isOpen));
-    dom.detailTrainerText.textContent = (session.trainerNames && session.trainerNames.length ? `🧑‍🏫 ${session.trainerNames.join(', ')}` : '🧑‍🏫 Noch kein Trainer') +
-      '. Die Trainer-Anmeldung zählt nicht als Teilnahme.';
+    // That it does not count as taking part stands behind the info symbol of the heading
+    dom.detailTrainerText.textContent = session.trainerNames && session.trainerNames.length ? `🧑‍🏫 ${session.trainerNames.join(', ')}` : '🧑‍🏫 Noch kein Trainer';
     trainerBtn.hidden = !(canManage && session.audience === 'YOUTH' && isOpen);
     trainerBtn.textContent = session.iAmTrainer ? 'Trainer-Anmeldung zurücknehmen' : '🧑‍🏫 Als Trainer anmelden';
     trainerBtn.dataset.active = session.iAmTrainer ? 'true' : 'false';
@@ -1864,6 +1865,47 @@ document.addEventListener('visibilitychange', () => {
   else loadSessions();
 });
 
+// --- Info symbol ---
+// Explanations stand behind a small "i" next to the heading. Tapping opens the text right below it,
+// tapping again or Escape closes it. Status and error messages never go there.
+function infoButtonFor(text) {
+  return document.querySelector(`.info-btn[aria-controls="${text.id}"]`);
+}
+
+function setInfoText(text, value) {
+  text.textContent = value || '';
+  const btn = infoButtonFor(text);
+  if (!value) {
+    text.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  if (btn) btn.hidden = !value;
+}
+
+function toggleInfo(btn, open) {
+  const text = document.getElementById(btn.getAttribute('aria-controls'));
+  if (!text) return;
+  text.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+}
+
+document.addEventListener('click', event => {
+  const btn = event.target.closest('.info-btn');
+  if (!btn) return;
+  // A button in a legend or heading must not trigger anything around it
+  event.preventDefault();
+  toggleInfo(btn, btn.getAttribute('aria-expanded') !== 'true');
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  const btn = event.target.closest?.('.info-btn[aria-expanded="true"]') ||
+    (event.target.closest?.('.info-text') && infoButtonFor(event.target.closest('.info-text')));
+  if (!btn) return;
+  toggleInfo(btn, false);
+  btn.focus();
+});
+
 function renderSessionViewHint() {
   const view = state.currentUser?.sessionView;
   dom.sessionViewHint.hidden = !view || view === 'ALL';
@@ -1871,9 +1913,11 @@ function renderSessionViewHint() {
 }
 
 function syncSettingsDialog() {
+  const view = state.currentUser?.sessionView || 'ALL';
   dom.settingsPage.querySelectorAll('input[name="sessionView"]').forEach(input => {
-    input.checked = input.value === (state.currentUser?.sessionView || 'ALL');
+    input.checked = input.value === view;
   });
+  document.getElementById('settingsViewValue').textContent = SESSION_VIEW_LABELS[view] || '';
 }
 
 // The gear opens a page of its own. It gets a history entry, so the back button of the phone leaves it.
@@ -2199,6 +2243,7 @@ async function loadNotificationBox() {
   dom.notificationBox.hidden = false;
   dom.notificationCategories.replaceChildren();
   dom.notificationToggleBtn.hidden = true;
+  document.getElementById('notificationValue').textContent = '';
   if (!pushIsAvailable()) {
     dom.notificationStatus.textContent = 'Auf diesem Gerät nicht möglich. Auf dem iPhone geht es nur in der über Safari installierten App, siehe Anleitung.';
     return;
@@ -2224,12 +2269,14 @@ async function loadNotificationBox() {
 
 function renderNotificationBox(settings, on) {
   const denied = state.persona === 'live' && Notification.permission === 'denied';
+  // The switch shows on or off itself, the status line only speaks when something blocks it
   dom.notificationStatus.textContent = denied
     ? 'Du hast Benachrichtigungen für diese App abgelehnt. Erlauben kannst du sie nur in den Einstellungen deines Handys.'
-    : on ? 'Auf diesem Gerät eingeschaltet.' : 'Auf diesem Gerät ausgeschaltet.';
+    : '';
   dom.notificationToggleBtn.hidden = denied;
-  dom.notificationToggleBtn.textContent = on ? 'Auf diesem Gerät ausschalten' : 'Auf diesem Gerät einschalten';
+  dom.notificationToggleBtn.setAttribute('aria-checked', String(on));
   dom.notificationToggleBtn.dataset.on = String(on);
+  document.getElementById('notificationValue').textContent = denied ? 'Abgelehnt' : on ? 'Ein' : 'Aus';
   dom.notificationCategories.replaceChildren();
   if (!on) return;
   const role = state.currentUser?.role;
@@ -2237,9 +2284,13 @@ function renderNotificationBox(settings, on) {
     .filter(key => (key !== 'TRAINER_ALERT' || role === 'ORGANIZER' || role === 'ADMIN') && (key !== 'SYSTEM_ALERT' || role === 'ADMIN') &&
       (key !== 'TEAM' || featureOn('mannschaft')))
     .forEach(key => {
+      // One switch per kind: the text first, the switch on the right, the whole row reacts
       const label = document.createElement('label');
+      label.className = 'switch-row';
       const input = document.createElement('input');
       input.type = 'checkbox';
+      input.setAttribute('role', 'switch');
+      input.className = 'switch-input';
       input.checked = settings[key] === true;
       input.addEventListener('change', async () => {
         input.disabled = true;
@@ -2252,7 +2303,13 @@ function renderNotificationBox(settings, on) {
         }
         input.disabled = false;
       });
-      label.append(input, ` ${NOTIFICATION_LABELS[key]}`);
+      const text = document.createElement('span');
+      text.className = 'switch-text';
+      text.textContent = NOTIFICATION_LABELS[key];
+      const track = document.createElement('span');
+      track.className = 'switch-track';
+      track.setAttribute('aria-hidden', 'true');
+      label.append(text, input, track);
       dom.notificationCategories.append(label);
     });
 }
@@ -2327,6 +2384,8 @@ function renderInstallHint() {
   dom.installBox.hidden = !text || installHintWasClosed();
   dom.installBtn.hidden = !installPrompt;
   dom.installGearBtn.hidden = running || !installPrompt;
+  // The button sits in the help section, which then opens by itself
+  if (!dom.installGearBtn.hidden) document.getElementById('helpSection').open = true;
 }
 
 async function startInstall() {
@@ -3394,6 +3453,7 @@ function renderBoard() {
   dom.rankingSeasonWrap.hidden = board !== 'ARCHIVE';
   dom.leaderboardValueHead.textContent = BOARD_LABELS[board];
   dom.rankingHint.textContent = '';
+  setInfoText(dom.rankingInfo, '');
   dom.rankingMe.textContent = '';
   syncRankingGroupTabs(board !== 'LEGACY' && board !== 'ARCHIVE' && Boolean(r && r.active && r.canViewAllLists));
 
@@ -3402,9 +3462,9 @@ function renderBoard() {
     return;
   }
   if (board === 'LEGACY') {
-    dom.rankingHint.textContent = r && r.startsOn
+    setInfoText(dom.rankingInfo, r && r.startsOn
       ? `Laufende Saison nach den bisherigen Regeln. Die neue Wertung startet am ${formatDate(r.startsOn)}.`
-      : 'Laufende Saison nach den bisherigen Regeln.';
+      : 'Laufende Saison nach den bisherigen Regeln.');
     renderStandings(state.leaderboard, 'points', '');
     return;
   }
@@ -3415,7 +3475,7 @@ function renderBoard() {
     CONSISTENCY: 'Zählt die Wochen mit mindestens einer Teilnahme. Ein zweiter Besuch ändert daran nichts.',
     MONTHLY: 'Jeden Monat neue Chancen: Hier zählt nur dieser Monat.'
   };
-  dom.rankingHint.textContent = hints[board];
+  setInfoText(dom.rankingInfo, hints[board]);
   const rows = { ANNUAL: r.annual, CONSISTENCY: r.consistency, MONTHLY: r.monthly }[board];
   const field = board === 'CONSISTENCY' ? 'activeWeeks' : 'points';
   renderStandings(rows, field, r.myPlayerId);
