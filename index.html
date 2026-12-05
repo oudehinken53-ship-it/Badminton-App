@@ -388,6 +388,7 @@
           <button class="orga-menu-item orga-manager-only" type="button" data-orga-view="sessions">📅 Termine<span>Liste, zusätzlicher Termin</span></button>
           <button class="orga-menu-item orga-manager-only" type="button" data-orga-view="templates">🔁 Standardtermine<span>Wiederkehrende Zeiten</span></button>
           <button id="orgaMenuTrainers" class="orga-menu-item" type="button" data-orga-view="trainers" hidden>🧑‍🏫 Trainer-Einsätze<span>Anmeldungen für die Jugend</span></button>
+          <button id="orgaMenuClaims" class="orga-menu-item" type="button" data-orga-view="claims" hidden>💶 Abrechnung<span>Meine Stunden im Quartal, Daten für den Beleg</span></button>
         </div>
         <div class="orga-group">
           <h3 class="orga-group-title">Mitglieder &amp; Wertung</h3>
@@ -509,6 +510,13 @@
         <h2 class="section-title">Trainer-Einsätze <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerSignups" aria-label="Erklärung: Trainer-Einsätze"><span aria-hidden="true">i</span></button></h2>
         <p id="infoTrainerSignups" class="info-text" hidden>Anmeldungen als Trainer für Jugendtermine im laufenden Jahr, ohne abgesagte. Sie zählen nicht für Ranglisten und Punkte.</p>
         <div id="trainerSignupList" aria-live="polite"></div>
+      </div>
+
+      <!-- Trainer-Abrechnung (web/abrechnung.js), nur mit dem Schalter "trainerAbrechnung" -->
+      <div id="orga-claims" class="orga-view" hidden>
+        <button class="orga-back" type="button">← Zurück</button>
+        <h2 class="section-title">Abrechnung</h2>
+        <div id="claimBody" aria-live="polite"></div>
       </div>
 
       <div id="orga-profiles" class="orga-view" hidden>
@@ -650,5 +658,7 @@
   <script src="avatar/avatar.js"></script>
   <script src="app.js"></script>
   <script src="mannschaft.js"></script>
+  <script src="trainerabrechnung.js"></script>
+  <script src="abrechnung.js"></script>
 </body>
 </html>

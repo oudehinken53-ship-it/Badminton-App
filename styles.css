@@ -1636,3 +1636,41 @@ header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 /* Small cards: the faces get their own row below, a bit smaller, still six per row from the right */
 .wk-compact .wk-faces { grid-column: 1 / -1; grid-template-columns: repeat(6, 28px); gap: 5px; margin: 6px 0 0; }
 .wk-compact .wk-faces .avatar { width: 28px; height: 28px; font-size: 0.7rem; }
+
+/* ========================================================
+   Trainer-Abrechnung (web/abrechnung.js)
+   ======================================================== */
+.claim-quarter { display: grid; grid-template-columns: 48px 1fr 48px; gap: 8px; align-items: center; margin-bottom: 12px; }
+.claim-nav { min-height: 44px; padding: 0; font-size: 1.3rem; }
+.claim-quarter-title { text-align: center; display: grid; gap: 2px; }
+.claim-quarter-title span { font-size: 0.8rem; color: var(--gray-600); }
+.claim-hint { margin: 8px 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warning-amber-light); color: #92400e; font-size: 0.88rem; }
+.claim-sum { display: grid; gap: 6px; }
+.claim-sum::before { background-color: var(--union-red); }
+.claim-sum-row { display: flex; justify-content: space-between; gap: 12px; font-size: 1.05rem; }
+.claim-sum-small { font-size: 0.88rem; color: var(--gray-600); }
+.claim-form-title { margin: 8px 0 0; font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--gray-600); }
+.claim-lines { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 2px; font-size: 0.88rem; }
+.claim-lines li { display: flex; justify-content: space-between; gap: 12px; }
+.claim-list { display: grid; gap: 6px; }
+.claim-row { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: center; background: var(--union-white);
+  border: 1px solid var(--gray-200); border-radius: var(--radius-sm); padding: 10px 12px; }
+.claim-row.is-off .claim-row-main { color: var(--gray-600); text-decoration: line-through; }
+.claim-row-main { min-width: 0; font-size: 0.95rem; }
+.claim-row-main .team-note { margin-top: 2px; }
+.claim-row-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.claim-row > .claim-form { grid-column: 1 / -1; }
+.claim-form { display: grid; gap: 4px; }
+.claim-row.claim-form { grid-template-columns: 1fr; }
+.claim-label { display: block; margin-top: 8px; font-size: 0.85rem; font-weight: 600; }
+.claim-form .demo-selector, .claim-profile .demo-selector { width: 100%; padding: 10px; font-size: 0.95rem; box-sizing: border-box; }
+.claim-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.claim-small { min-height: 40px; padding: 6px 12px; font-size: 0.85rem; }
+.claim-toggle { display: flex; gap: 8px; align-items: center; font-size: 0.88rem; min-height: 40px; }
+.claim-fixed { color: var(--gray-600); align-items: flex-start; }
+.claim-fixed input { margin-top: 3px; }
+.claim-changed { color: var(--gray-600); font-size: 0.85rem; }
+.claim-pair { display: grid; grid-template-columns: 7em 1fr; gap: 8px; }
+.claim-masked { margin: 2px 0 4px; }
+.claim-add { width: 100%; margin-top: 8px; }
+.claim-wide { width: 100%; margin-top: 12px; }

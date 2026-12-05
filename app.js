@@ -972,11 +972,13 @@ async function runMockApi(action, data) {
   const user = mockDb.users[state.persona] || mockDb.users.anna;
   // Mannschaft (web/mannschaft.js) hat ihre eigenen Demo-Daten
   if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) return teamMockApi(action, data, user);
+  // Trainer-Abrechnung (web/abrechnung.js) ebenso
+  if (typeof CLAIM_ACTIONS !== 'undefined' && CLAIM_ACTIONS.has(action)) return claimMockApi(action, data, user);
 
   switch (action) {
     case 'whoami':
-      // Die Demo zeigt die Mannschaft, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)) };
+      // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
+      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)) };
 
     // The demo has no switched functions
     case 'listFeatures':
@@ -1917,6 +1919,8 @@ function applyUser(me) {
   document.getElementById('teamNavTab').style.display = featureOn('mannschaft') ? 'flex' : 'none';
   if (!featureOn('mannschaft') && state.activeTab === 'team') switchTab('sessions');
   document.querySelectorAll('.orga-manager-only').forEach(el => { el.hidden = !canManage; });
+  // Abrechnung nur mit dem Schalter, für Trainer und Admins
+  document.getElementById('orgaMenuClaims').hidden = !(canManage && featureOn('trainerAbrechnung'));
   document.getElementById('orgaMenuKnowledge').hidden = !me.canKnowledge;
   // Same group as Team-Wissen: trainers, board and admins. The tournament app has its own club key for writing.
   ['orgaMenuTournament'].forEach(id => { document.getElementById(id).hidden = !me.canKnowledge; });
@@ -3667,6 +3671,7 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
     if (btn.dataset.orgaView === 'profiles') loadProfilesView();
     if (btn.dataset.orgaView === 'trainers') loadTrainerSignups();
     if (btn.dataset.orgaView === 'features') loadFeatures();
+    if (btn.dataset.orgaView === 'claims' && typeof loadClaims === 'function') loadClaims();
   });
 });
 
