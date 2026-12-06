@@ -535,8 +535,21 @@ const BMS_TRAINER_CLAIM_SHEET = Object.freeze({
   ROWS_PER_PAGE: 53,
   COLUMNS: Object.freeze({ count: 'C', perUnit: 'J', hours: 'P' }),
   HEADER: Object.freeze({ department: 'A5', name: 'O3', street: 'O5', city: 'O7', iban: 'O9', bic: 'O11', group: 'O13', from: 'E18', to: 'G18' }),
-  // Checked in the test PDF of 06.12.2026: trainer above the left line, department head right of "Sachlich richtig:"
-  SIGNATURE: Object.freeze({ width: 160, height: 44, offsetY: 0, trainerColumn: 3, trainerOffsetX: 4, headColumn: 17, headOffsetX: 16 }),
+  // Signatures stand behind "place, date" on the line and may overlap the date a little, like signed by hand.
+  // Column widths of the three templates (px): A–I 0–272 for the trainer, the head's line ends at 598/604/608.
+  // Measured in the test PDFs: "Wietmarschen, 06.12.2026" ends near 158 px (trainer) and 520 px (head).
+  // Per signer: anchor column, offset of the left edge, the right edge the image must not pass (both from the
+  // anchor column's left edge) and the base width. The bottom sits near the line under the date row (row above
+  // 35 px, date row 25 px). Size and position vary a little with the claim's hash, the same for the same claim.
+  SIGNATURE: Object.freeze({
+    ratio: 3, bottom: 58, scale: Object.freeze([0.85, 1.15]), jitterX: 8, jitterY: 4,
+    TRAINER: Object.freeze({ column: 5, offsetX: 53, limit: 175, width: 120 }),
+    DEPARTMENT_HEAD: Object.freeze({
+      UNLICENSED: Object.freeze({ column: 18, offsetX: 12, limit: 105, width: 90 }),
+      LICENSED_TRAINING: Object.freeze({ column: 18, offsetX: 50, limit: 149, width: 90 }),
+      LICENSED_OTHER: Object.freeze({ column: 18, offsetX: 12, limit: 115, width: 90 })
+    })
+  }),
   FORMS: Object.freeze({
     UNLICENSED: Object.freeze({
       rows: Object.freeze({ TRAINING: [21], HOME_MATCH: [22], AWAY_MATCH: [23], OTHER: [24] }),
@@ -552,6 +565,22 @@ const BMS_TRAINER_CLAIM_SHEET = Object.freeze({
     })
   })
 });
+
+// Where one signature goes: three bytes of the hash from position seed pick size, sideways and up-down shift.
+// Without a hash the base spot. The image never passes the end of its line.
+function trainerClaimSignatureSpot_(spot, hash, seed) {
+  const S = BMS_TRAINER_CLAIM_SHEET.SIGNATURE;
+  const byte = i => {
+    const hex = hash.substring(seed + i * 2, seed + i * 2 + 2);
+    return /^[0-9a-f]{2}$/i.test(hex) ? parseInt(hex, 16) / 255 : 0.5;
+  };
+  const width = Math.round(spot.width * (S.scale[0] + (S.scale[1] - S.scale[0]) * byte(0)));
+  const height = Math.round(width / S.ratio);
+  const wanted = spot.offsetX + Math.round((byte(1) * 2 - 1) * S.jitterX);
+  const offsetX = Math.max(0, Math.min(wanted, spot.limit - width));
+  const offsetY = Math.max(0, S.bottom - height + Math.round((byte(2) * 2 - 1) * S.jitterY));
+  return { column: spot.column, width: width, height: height, offsetX: offsetX, offsetY: offsetY };
+}
 
 // Who signed when, which state, which form. Same facts as the protocol page of the HTML, without address or IBAN.
 function trainerClaimProtocolLines_(claim, signatures, hash) {
@@ -625,18 +654,15 @@ function trainerClaimSheetPlan_(snapshot, signatures, options) {
   put(layout.fullAmount, 'x');
 
   const images = [];
-  const sign = (s, column) => {
+  const hash = String(options && options.hash || '');
+  const sign = (s, cell, spot, seed) => {
     if (!s) return;
-    put(column === S.SIGNATURE.trainerColumn ? 'A' + layout.signatureRow : 'O' + layout.signatureRow,
-      s.place + ', ' + trainerClaimGermanDate_(s.dateLocal));
+    put(cell + layout.signatureRow, s.place + ', ' + trainerClaimGermanDate_(s.dateLocal));
     const image = trainerClaimSignatureImage_(s.image);
-    if (image) {
-      images.push({ row: layout.signatureRow - 2, column: column, image: image, width: S.SIGNATURE.width, height: S.SIGNATURE.height,
-        offsetX: column === S.SIGNATURE.trainerColumn ? S.SIGNATURE.trainerOffsetX : S.SIGNATURE.headOffsetX, offsetY: S.SIGNATURE.offsetY });
-    }
+    if (image) images.push(Object.assign({ row: layout.signatureRow - 1, image: image }, trainerClaimSignatureSpot_(spot, hash, seed)));
   };
-  sign(sig.TRAINER, S.SIGNATURE.trainerColumn);
-  sign(sig.DEPARTMENT_HEAD, S.SIGNATURE.headColumn);
+  sign(sig.TRAINER, 'A', S.SIGNATURE.TRAINER, 0);
+  sign(sig.DEPARTMENT_HEAD, 'O', S.SIGNATURE.DEPARTMENT_HEAD[claim.form], 6);
 
   // The sentence before the year runs a few pixels into the year field; half a point smaller keeps it whole
   const yearRow = Number(layout.year.replace(/[A-Z]/g, ''));

@@ -149,7 +149,7 @@ function renderClaims() {
       <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="1" aria-label="Nächstes Quartal"${isNewest ? ' disabled' : ''}>${ico('chev')}</button>
     </div>
 
-    ${p.complete ? '' : '<p class="claim-hint" role="status">Für den Beleg fehlt noch deine Anschrift. Bitte unten unter „Meine Daten“ eintragen.</p>'}
+    ${p.complete ? '' : '<p class="claim-hint" role="status">Für den Beleg fehlt noch deine Anschrift. Bitte unten unter <a href="#claimProfile" class="claim-link" data-claim-goto-profile>„Meine Abrechnungsdaten“</a> eintragen.</p>'}
 
     <article class="session-card claim-sum">
       <div class="claim-sum-row"><span>Stunden</span><strong>${esc(d.totalHours)}</strong></div>
@@ -160,12 +160,13 @@ function renderClaims() {
 
     ${renderClaimStatus(d)}
 
+    ${claim.activity === 'new' ? renderClaimActivityForm(null) : (d.editable ? '<button type="button" class="btn btn-secondary claim-add" data-claim-new>+ Eintrag hinzufügen</button>' : '')}
+
     <h3 class="team-sub">Trainings</h3>
     <div class="claim-list">${sessions}</div>
 
     <h3 class="team-sub">Weitere Einsätze</h3>
     <div class="claim-list">${activities}</div>
-    ${claim.activity === 'new' ? renderClaimActivityForm(null) : (d.editable ? '<button type="button" class="btn btn-secondary claim-add" data-claim-new>+ Eintrag hinzufügen</button>' : '')}
 
     ${renderClaimProfile(p)}
     ${state.currentUser && state.currentUser.role === 'ADMIN' ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="review">Belege prüfen (Abteilungsleitung)</button>' : ''}
@@ -262,8 +263,8 @@ function renderClaimActivityForm(a) {
 function renderClaimProfile(p) {
   const name = `${p.firstName || ''} ${p.lastName || ''}`.trim();
   return `
-    <details class="orga-details claim-profile"${p.complete ? '' : ' open'}>
-      <summary>Meine Daten für den Beleg${p.complete ? ' ✓' : ''}</summary>
+    <details id="claimProfile" class="orga-details claim-profile"${p.complete ? '' : ' open'}>
+      <summary>Meine Abrechnungsdaten${p.complete ? ' ✓' : ''}</summary>
       <p class="settings-note">Nur für die Abrechnung. Name aus deinem Profil: ${esc(name)}.</p>
       <label class="claim-label" for="claimStreet">Straße und Hausnummer</label>
       <input id="claimStreet" class="demo-selector" type="text" maxlength="100" autocomplete="street-address" value="${esc(p.street)}">
@@ -283,7 +284,7 @@ function renderClaimProfile(p) {
       <label class="claim-toggle claim-fixed"><input type="checkbox" checked disabled> Ich verzichte ausdrücklich auf den Anspruch auf Vergütung bzw. des Aufwandsersatzes.</label>
       <label class="claim-toggle claim-fixed"><input type="checkbox" checked disabled> Steuerbefreiung nach § 3 Nr. 26 EStG in der gesamten Höhe von ${esc(p.taxExemption ? p.taxExemption.maxText : '3.300,00')} €</label>
       <p class="settings-note">Die IBAN zeigt die App nach dem Speichern nur noch als *** und die letzten vier Zeichen. Vollständig steht sie nur auf dem Beleg.</p>
-      <button type="button" class="btn btn-primary claim-wide" data-claim-profile-save>Meine Daten speichern</button>
+      <button type="button" class="btn btn-primary claim-wide" data-claim-profile-save>Abrechnungsdaten speichern</button>
     </details>
     ${renderSignatureBox()}`;
 }
@@ -297,6 +298,16 @@ function bindClaims(body) {
   body.querySelectorAll('[data-claim-adjust-save]').forEach(btn => btn.addEventListener('click', () => claimSaveAdjust(btn.dataset.claimAdjustSave, false)));
   body.querySelectorAll('[data-claim-adjust-reset]').forEach(btn => btn.addEventListener('click', () => claimSaveAdjust(btn.dataset.claimAdjustReset, true)));
   body.querySelectorAll('[data-claim-cancel]').forEach(btn => btn.addEventListener('click', () => { claim.adjust = null; claim.activity = null; renderClaims(); }));
+  body.querySelectorAll('[data-claim-goto-profile]').forEach(link => link.addEventListener('click', event => {
+    event.preventDefault();
+    const target = body.querySelector('#claimProfile');
+    if (!target) return;
+    target.open = true;
+    // Below the sticky header, whatever its height (demo bar, user line)
+    const header = document.querySelector('header');
+    const top = target.getBoundingClientRect().top + window.scrollY - (header ? header.getBoundingClientRect().bottom : 0) - 12;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }));
   body.querySelectorAll('[data-claim-new]').forEach(btn => btn.addEventListener('click', () => { claim.activity = 'new'; claim.adjust = null; renderClaims(); }));
   body.querySelectorAll('[data-claim-edit]').forEach(btn => btn.addEventListener('click', () => { claim.activity = btn.dataset.claimEdit; claim.adjust = null; renderClaims(); }));
   body.querySelectorAll('[data-claim-delete]').forEach(btn => btn.addEventListener('click', () => claimDeleteActivity(btn.dataset.claimDelete)));
@@ -405,7 +416,7 @@ function claimSaveProfile() {
   // Ein leeres Feld lässt die gespeicherte IBAN stehen; entfernt wird sie nur mit dem Haken
   if (remove && remove.checked) Object.assign(data, { iban: '', bic: '' });
   else if (iban) data.iban = iban;
-  claimWrite('setTrainerClaimProfile', data, 'Meine Daten gespeichert ✓');
+  claimWrite('setTrainerClaimProfile', data, 'Abrechnungsdaten gespeichert ✓');
 }
 
 // --- Schritt 4: Beleg ansehen, unterschreiben, einreichen; Prüfliste des Abteilungsleiters ---
@@ -413,7 +424,7 @@ function claimSaveProfile() {
 const CLAIM_STEP4_ERRORS = {
   CONFIRM_REQUIRED: 'Bitte bestätigen, dass die Angaben stimmen.',
   QUARTER_NOT_OVER: 'Einreichen geht erst, wenn das Quartal vorbei ist.',
-  PROFILE_INCOMPLETE: 'Für den Beleg fehlt noch deine Anschrift (Meine Daten).',
+  PROFILE_INCOMPLETE: 'Für den Beleg fehlt noch deine Anschrift (Meine Abrechnungsdaten).',
   SIGNATURE_MISSING: 'Bitte erst unter „Meine Unterschrift“ eine Unterschrift zeichnen und speichern.',
   NOTHING_TO_CLAIM: 'In diesem Quartal gibt es nichts abzurechnen.',
   CLAIM_CHANGED: 'Seit dem Öffnen hat sich am Beleg etwas geändert. Bitte noch einmal ansehen und dann unterschreiben.',
@@ -448,7 +459,7 @@ const CLAIM_STATUS_TEXT = {
 const CLAIM_FROZEN = ['SUBMITTED', 'APPROVED', 'SENT'];
 const CLAIM_PROBLEM_TEXT = {
   QUARTER_NOT_OVER: 'Das Quartal läuft noch.',
-  PROFILE_INCOMPLETE: 'Deine Anschrift fehlt (Meine Daten).',
+  PROFILE_INCOMPLETE: 'Deine Anschrift fehlt (Meine Abrechnungsdaten).',
   SIGNATURE_MISSING: 'Du hast noch keine Unterschrift gespeichert (Meine Unterschrift in der Übersicht).',
   NOTHING_TO_CLAIM: 'In diesem Quartal gibt es nichts abzurechnen.'
 };
