@@ -323,8 +323,8 @@ function bindClaims(body) {
   body.querySelectorAll('[data-claim-delete]').forEach(btn => btn.addEventListener('click', () => claimDeleteActivity(btn.dataset.claimDelete)));
   body.querySelectorAll('[data-claim-activity-save]').forEach(btn => btn.addEventListener('click', claimSaveActivity));
   body.querySelectorAll('[data-claim-profile-save]').forEach(btn => btn.addEventListener('click', claimSaveProfile));
-  body.querySelectorAll('[data-claim-page]').forEach(btn => btn.addEventListener('click', () => claimOpenPage(btn.dataset.claimPage)));
-  body.querySelectorAll('[data-claim-overview]').forEach(btn => btn.addEventListener('click', () => claimOpenPage(null)));
+  body.querySelectorAll('[data-claim-page]').forEach(btn => btn.addEventListener('click', () => claimGo(btn.dataset.claimPage)));
+  body.querySelectorAll('[data-claim-overview]').forEach(btn => btn.addEventListener('click', () => claimGo(null)));
   body.querySelectorAll('[data-claim-submit]').forEach(btn => btn.addEventListener('click', claimSubmit));
   body.querySelectorAll('[data-claim-withdraw]').forEach(btn => btn.addEventListener('click', claimWithdraw));
   body.querySelectorAll('[data-claim-pdf]').forEach(btn => btn.addEventListener('click', () => claimDownloadPdf(btn.dataset.claimPdf, btn)));
@@ -519,6 +519,12 @@ function renderClaimStatus(d) {
       ${returned ? `<p class="claim-hint" role="status">Zurückgeschickt: ${esc(returned.returnReason)}. Bitte korrigieren und neu unterschreiben.</p>` : ''}
       ${inner}
     </article>`;
+}
+
+// A tap on a sub page gets a history entry, so the back button of the phone goes back one page (Navigation 2.0, Phase 5)
+function claimGo(page) {
+  navigate(() => { claim.page = page; });
+  claimOpenPage(page);
 }
 
 async function claimOpenPage(page) {

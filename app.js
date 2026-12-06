@@ -1515,7 +1515,9 @@ function switchTab(tabName) {
 
 // Sub pages get a history entry, so that the back button of the phone stays inside the app
 function navSnapshot() {
-  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, teamPage: typeof team !== 'undefined' ? team.page : null };
+  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, teamPage: typeof team !== 'undefined' ? team.page : null,
+    // Sub pages of the claims (sign, review, a document) get their own history entry (Navigation 2.0, Phase 5)
+    claimPage: typeof claim !== 'undefined' ? claim.page : null };
 }
 
 function navigate(change) {
@@ -1556,6 +1558,11 @@ window.addEventListener('popstate', event => {
     team.draft = null;
     team.warnings = [];
     if (state.activeTab === 'team') renderTeam();
+  }
+  // Abrechnung: back from a document to the list, from signing to the quarter
+  const inClaims = state.orgaView === 'claims' || state.orgaView === 'claimReview';
+  if (inClaims && typeof claim !== 'undefined' && (target.claimPage || null) !== claim.page) {
+    claimOpenPage(target.claimPage || (state.orgaView === 'claimReview' ? 'review' : null));
   }
   // Changes made on the session page have to show up in the list
   if (leavesSessionPage && sameTab && state.currentUser) loadSessions();
@@ -3815,7 +3822,7 @@ async function loadFeatures() {
 }
 
 function showProfileRequestCount(count) {
-  dom.orgaMenuProfilesCount.textContent = count > 0 ? `${count} ${count === 1 ? 'Anfrage wartet' : 'Anfragen warten'}` : 'Stammdaten und Profilanfragen';
+  dom.orgaMenuProfilesCount.textContent = count > 0 ? `${count} ${count === 1 ? 'Anfrage wartet' : 'Anfragen warten'}` : 'Mitgliederakte: Stammdaten, Wertung, Zugang';
   state.profileRequestCount = count;
   renderOrgaTodo();
 }
@@ -3947,10 +3954,97 @@ function renderProfileMembers() {
       row.append(title);
       // Built when opened: the list can hold many people and most rows are never opened
       row.addEventListener('toggle', () => {
-        if (row.open && !row.querySelector('.profile-member-form')) row.append(profileMemberForm(member, isAdmin));
+        if (row.open && !row.querySelector('.member-file')) row.append(memberFile(member, isAdmin));
       }, { once: false });
       dom.profileMemberList.append(row);
     });
+}
+
+// Mitgliederakte (Navigation 2.0, Phase 3): one person, everything the actor may do with her in one place.
+// The lists Wertungszuordnung and App-Zugang stay as views over everybody; all three use the same functions.
+function memberFile(member, isAdmin) {
+  const file = document.createElement('div');
+  file.className = 'member-file';
+  const part = (title, ...content) => {
+    const h = document.createElement('h4');
+    h.className = 'member-file-title';
+    h.textContent = title;
+    file.append(h, ...content);
+  };
+  part('Stammdaten', profileMemberForm(member, isAdmin));
+  const ranking = document.createElement('div');
+  ranking.className = 'member-file-row';
+  const drawRanking = () => ranking.replaceChildren(...rankingMemberControls(member, drawRanking));
+  drawRanking();
+  part('Wertung', ranking);
+  if (isAdmin) part('App-Zugang', memberAccess(member));
+  if (isAdmin) {
+    const points = document.createElement('button');
+    points.type = 'button';
+    points.className = 'btn btn-secondary';
+    points.textContent = 'Punkte korrigieren';
+    points.addEventListener('click', () => {
+      navigate(() => showOrgaView('system'));
+      refreshCorrectInfo();
+      if ([...dom.correctPlayer.options].some(o => o.value === member.playerId)) {
+        dom.correctPlayer.value = member.playerId;
+        dom.correctPlayer.dispatchEvent(new Event('change'));
+      }
+    });
+    part('Punkte', points);
+  }
+  return file;
+}
+
+function memberAccess(member) {
+  const box = document.createElement('div');
+  const link = (state.playerLinks || []).find(p => p.playerId === member.playerId);
+  const status = document.createElement('p');
+  status.className = 'settings-note';
+  status.textContent = !link ? 'Stand des Zugangs wird geladen …'
+    : link.linked ? `${ROLE_LABELS[link.role] || link.role}, ${link.deviceCount === 1 ? '1 Gerät' : `${link.deviceCount} Geräte`}`
+      : (link.invitePending ? 'Code offen, noch kein Gerät' : 'Kein Zugang');
+  const role = document.createElement('select');
+  role.className = 'demo-selector';
+  role.setAttribute('aria-label', `Rolle von ${member.firstName} ${member.lastName}`);
+  fillSelect(role, Object.entries(ROLE_LABELS));
+  role.value = link && link.role ? link.role : 'PLAYER';
+  const code = document.createElement('p');
+  code.className = 'member-invite';
+  code.setAttribute('role', 'status');
+  code.hidden = true;
+  const make = document.createElement('button');
+  make.type = 'button';
+  make.className = 'btn btn-primary';
+  make.textContent = 'Code erzeugen';
+  make.addEventListener('click', async () => {
+    make.disabled = true;
+    try {
+      const invite = await createInviteFor(member.playerId, role.value);
+      code.innerHTML = `Einladungscode, wird nur jetzt angezeigt: <strong>${esc(invite.code)}</strong><br>${esc(invite.expiry)}`;
+      code.hidden = false;
+    } catch (err) {
+      showToast(`Fehler: ${err.message}`);
+    }
+    make.disabled = false;
+  });
+  const block = document.createElement('button');
+  block.type = 'button';
+  block.className = 'btn btn-decline';
+  block.textContent = 'Zugang sperren';
+  // Locking oneself out from here would be one tap too easy
+  block.hidden = !link || !link.linked || member.playerId === state.currentUser?.playerId;
+  block.addEventListener('click', async () => {
+    block.disabled = true;
+    try {
+      if (await blockAccessFor(member.playerId)) box.replaceWith(memberAccess(member));
+    } catch (err) {
+      showToast(`Fehler: ${err.message}`);
+    }
+    block.disabled = false;
+  });
+  box.append(status, role, make, block, code);
+  return box;
 }
 
 function profileMemberForm(member, isAdmin) {
@@ -4135,41 +4229,46 @@ function renderRankingMembers() {
         mark.textContent = 'von Hand';
         name.append(' ', mark);
       }
-      const year = document.createElement('input');
-      year.type = 'text';
-      year.inputMode = 'numeric';
-      year.maxLength = 4;
-      year.className = 'demo-selector';
-      year.placeholder = 'Jahrgang';
-      year.setAttribute('aria-label', `Jahrgang von ${member.firstName} ${member.lastName}`);
-      year.value = member.birthYear;
-      // A trainer asks through the member data, and a known birth date already gives the year
-      const yearEditable = state.currentUser?.role === 'ADMIN' && !member.birthDate;
-      year.disabled = !yearEditable;
-      const select = document.createElement('select');
-      select.className = 'demo-selector';
-      select.setAttribute('aria-label', `Rangliste von ${member.firstName} ${member.lastName}`);
-      fillSelect(select, [['AUTO', autoGroupLabel(member)], ['ADULT', RANKING_GROUP_LABELS.ADULT], ['YOUTH', RANKING_GROUP_LABELS.YOUTH]]);
-      select.value = member.rankingGroup;
-      const save = async () => {
-        year.disabled = true;
-        select.disabled = true;
-        try {
-          const saved = await callApi('setPlayerRanking', { playerId: member.playerId, rankingGroup: select.value, ...(yearEditable ? { birthYear: year.value.trim() } : {}) });
-          Object.assign(member, saved);
-          showToast(`${member.firstName} ${member.lastName}: Rangliste ${RANKING_GROUP_LABELS[saved.effectiveGroup]}`);
-          state.rankingGroup = null;
-        } catch (err) {
-          showToast(`Fehler: ${err.message}`, 6000);
-        }
-        // Always shows what the server has stored
-        renderRankingMembers();
-      };
-      year.addEventListener('change', save);
-      select.addEventListener('change', save);
-      row.append(name, year, select);
+      row.append(name, ...rankingMemberControls(member, renderRankingMembers));
       dom.rankingMemberList.append(row);
     });
+}
+
+// Jahrgang and ranking of one person: in the list Wertungszuordnung and in the member file (Navigation 2.0, Phase 3)
+function rankingMemberControls(member, redraw) {
+  const year = document.createElement('input');
+  year.type = 'text';
+  year.inputMode = 'numeric';
+  year.maxLength = 4;
+  year.className = 'demo-selector';
+  year.placeholder = 'Jahrgang';
+  year.setAttribute('aria-label', `Jahrgang von ${member.firstName} ${member.lastName}`);
+  year.value = member.birthYear;
+  // A trainer asks through the member data, and a known birth date already gives the year
+  const yearEditable = state.currentUser?.role === 'ADMIN' && !member.birthDate;
+  year.disabled = !yearEditable;
+  const select = document.createElement('select');
+  select.className = 'demo-selector';
+  select.setAttribute('aria-label', `Rangliste von ${member.firstName} ${member.lastName}`);
+  fillSelect(select, [['AUTO', autoGroupLabel(member)], ['ADULT', RANKING_GROUP_LABELS.ADULT], ['YOUTH', RANKING_GROUP_LABELS.YOUTH]]);
+  select.value = member.rankingGroup;
+  const save = async () => {
+    year.disabled = true;
+    select.disabled = true;
+    try {
+      const saved = await callApi('setPlayerRanking', { playerId: member.playerId, rankingGroup: select.value, ...(yearEditable ? { birthYear: year.value.trim() } : {}) });
+      Object.assign(member, saved);
+      showToast(`${member.firstName} ${member.lastName}: Rangliste ${RANKING_GROUP_LABELS[saved.effectiveGroup]}`);
+      state.rankingGroup = null;
+    } catch (err) {
+      showToast(`Fehler: ${err.message}`, 6000);
+    }
+    // Always shows what the server has stored
+    redraw();
+  };
+  year.addEventListener('change', save);
+  select.addEventListener('change', save);
+  return [year, select];
 }
 
 dom.rankingMemberSearch.addEventListener('input', renderRankingMembers);
@@ -4368,6 +4467,7 @@ function showTemplate() {
 async function loadPlayerLinks() {
   try {
     const { players } = await callApi('listPlayerLinks');
+    state.playerLinks = players;
     const selected = dom.linkPlayerSelect.value;
     dom.linkPlayerSelect.replaceChildren();
     players.forEach(p => {
@@ -4682,19 +4782,30 @@ dom.bulkInviteCopyBtn.addEventListener('click', async () => {
   }
 });
 
+// App-Zugang of one person, from Orga → App-Zugang and from the member file (Navigation 2.0, Phase 3)
+async function createInviteFor(playerId, role) {
+  const invite = await callApi('createInvite', { playerId, role });
+  if (invite.role !== role) showToast(`Rolle laut Teilnehmerverwaltung: ${ROLE_LABELS[invite.role]}.`, 6000);
+  await loadPlayerLinks();
+  return { code: invite.code, expiry: `Gültig bis ${new Date(invite.expiresAt).toLocaleDateString('de-DE')}, nur einmal verwendbar. Fügt ein Gerät hinzu, ein früherer offener Code verfällt damit.` };
+}
+
+async function blockAccessFor(playerId) {
+  if (!confirm('Zugang wirklich sperren? Alle Geräte des Spielers werden abgemeldet, er braucht danach neue Einladungscodes.')) return false;
+  await callApi('unlinkIdentity', { playerId });
+  showToast('Zugang gesperrt.');
+  await loadPlayerLinks();
+  return true;
+}
+
 dom.linkBtn.addEventListener('click', async () => {
   dom.linkBtn.disabled = true;
   dom.inviteResult.style.display = 'none';
   try {
-    const invite = await callApi('createInvite', {
-      playerId: dom.linkPlayerSelect.value,
-      role: dom.linkRole.value
-    });
+    const invite = await createInviteFor(dom.linkPlayerSelect.value, dom.linkRole.value);
     dom.inviteCodeOut.textContent = invite.code;
-    if (invite.role !== dom.linkRole.value) showToast(`Rolle laut Teilnehmerverwaltung: ${ROLE_LABELS[invite.role]}.`, 6000);
-    dom.inviteExpiry.textContent = `Gültig bis ${new Date(invite.expiresAt).toLocaleDateString('de-DE')}, nur einmal verwendbar. Fügt ein Gerät hinzu, ein früherer offener Code verfällt damit.`;
+    dom.inviteExpiry.textContent = invite.expiry;
     dom.inviteResult.style.display = 'block';
-    await loadPlayerLinks();
   } catch (err) {
     showToast(`Fehler: ${err.message}`);
   } finally {
@@ -4703,15 +4814,9 @@ dom.linkBtn.addEventListener('click', async () => {
 });
 
 dom.unlinkBtn.addEventListener('click', async () => {
-  if (!confirm('Zugang wirklich sperren? Alle Geräte des Spielers werden abgemeldet, er braucht danach neue Einladungscodes.')) {
-    return;
-  }
   dom.unlinkBtn.disabled = true;
   try {
-    await callApi('unlinkIdentity', { playerId: dom.linkPlayerSelect.value });
-    dom.inviteResult.style.display = 'none';
-    showToast('Zugang gesperrt.');
-    await loadPlayerLinks();
+    if (await blockAccessFor(dom.linkPlayerSelect.value)) dom.inviteResult.style.display = 'none';
   } catch (err) {
     showToast(`Fehler: ${err.message}`);
   } finally {

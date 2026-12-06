@@ -60,7 +60,7 @@ const TEAM_STATE_TEXT = {
 };
 
 // page: null Übersicht, 'md:<id>' Spieltag, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
-const team = { teams: null, canCreate: false, teamId: null, data: null, page: null, candidates: null, fixtureIdx: 0, draft: null, warnings: [],
+const team = { teams: null, canCreate: false, teamId: null, data: null, page: null, section: 'days', candidates: null, fixtureIdx: 0, draft: null, warnings: [],
   importPreview: null, importNames: {}, importTab: '2026/2027' };
 
 // --- Laden und Navigation ---
@@ -349,15 +349,38 @@ function downloadTeamCalendar() {
 
 // --- Übersicht ---
 
+// Navigation 2.0, Phase 4 (DECISIONS 34): Spieltage, Kader, Statistik and Verwaltung instead of one long page.
+// Switching needs no history entry, like Erfolge; the choice stays while the app is open.
+function teamSections(d) {
+  const sections = [['days', 'Spieltage']];
+  if ((d.members || []).length || d.canPlan) sections.push(['squad', 'Kader']);
+  if (d.practice || d.canPlan) sections.push(['stats', 'Statistik']);
+  if (d.canPlan) sections.push(['admin', 'Verwaltung']);
+  return sections;
+}
+
 function overviewHtml() {
   const d = team.data;
-  const next = nextMatchday();
-  const rest = d.matchdays.filter(m => m !== next);
-  const parts = [`
+  const sections = teamSections(d);
+  if (!sections.some(([key]) => key === team.section)) team.section = 'days';
+  const head = `
     <div class="team-head">
       <div><h3 class="team-title">${esc(d.team.name)}</h3>${d.team.league ? `<p class="settings-note">${esc(d.team.league)}</p>` : ''}</div>
       ${d.whatsappGroupUrl ? `<a class="btn btn-secondary team-wa" href="${esc(d.whatsappGroupUrl)}" target="_blank" rel="noopener">WhatsApp-Gruppe</a>` : ''}
-    </div>`];
+    </div>`;
+  const switcher = sections.length > 1
+    ? `<div class="ranking-tabs team-sections" role="group" aria-label="Bereich">${sections.map(([key, label]) =>
+        `<button type="button" data-team-section="${key}" aria-pressed="${team.section === key}">${label}</button>`).join('')}</div>`
+    : '';
+  const body = { days: teamDaysHtml, squad: teamSquadHtml, stats: teamStatsHtml, admin: plannerToolsHtml }[team.section]();
+  return head + switcher + body;
+}
+
+function teamDaysHtml() {
+  const d = team.data;
+  const next = nextMatchday();
+  const rest = d.matchdays.filter(m => m !== next);
+  const parts = [];
   if (!d.isMember && !d.canPlan) parts.push('<p class="settings-note">Du stehst nicht im Kader. Du siehst den Spielplan.</p>');
   parts.push(next ? matchdayCardHtml(next, true) : '<p class="settings-note">Kein Spieltag geplant.</p>');
   if (rest.length) {
@@ -370,9 +393,32 @@ function overviewHtml() {
         jeweils um ${TEAM_CALENDAR.REMIND_AT} Uhr. Ändert sich ein Termin, einfach noch einmal übernehmen.</p>
     </div>`);
   }
-  if (d.practice) parts.push(practiceHtml());
-  if (d.canPlan) parts.push(plannerToolsHtml());
   return parts.join('');
+}
+
+// Who is in the squad, for everybody in it; planners change it on the page Kader bearbeiten
+function teamSquadHtml() {
+  const d = team.data;
+  const members = d.members || [];
+  const roleText = { CAPTAIN: 'Mannschaftsführer', RESERVE: 'Ersatz' };
+  const group = (cat, title) => {
+    const list = members.filter(m => m.category === cat);
+    if (!list.length) return '';
+    return `<p class="team-group">${title}</p><ul class="team-squad">${list.map(m => `<li class="team-squad-row">
+      <span class="team-squad-name">${esc(m.name)}</span>${roleText[m.role] ? `<span class="team-chip">${roleText[m.role]}</span>` : ''}</li>`).join('')}</ul>`;
+  };
+  const list = group('M', 'Herren') + group('W', 'Damen') || '<p class="settings-note">Noch niemand im Kader.</p>';
+  return `<h3 class="team-sub">Kader (${members.length})</h3>${list}
+    ${d.canPlan ? '<button class="btn btn-secondary claim-wide" data-team-page="squad">Kader bearbeiten</button>' : ''}`;
+}
+
+function teamStatsHtml() {
+  const d = team.data;
+  const parts = [];
+  if (d.practice) parts.push(practiceHtml());
+  // Spielstärke only for planners (DECISIONS 30), the server sends it only to them
+  if (d.canPlan) parts.push(ratingsHtml());
+  return parts.join('') || '<p class="settings-note">Noch keine Statistik.</p>';
 }
 
 function matchdayRowHtml(md) {
@@ -468,17 +514,14 @@ function practiceHtml() {
 }
 
 function plannerToolsHtml() {
-  const count = (team.data.members || []).length;
   return `<section class="team-tools">
-      <h3 class="team-sub">Für Planer</h3>
+      <h3 class="team-sub">Verwaltung</h3>
       <div class="team-tool-buttons">
-        <button class="btn btn-secondary" data-team-page="squad">Kader bearbeiten (${count})</button>
         <button class="btn btn-secondary" data-team-page="settings">Mannschaft bearbeiten</button>
         <button class="btn btn-secondary" id="teamImportBtn">Spielplan aus nuLiga holen</button>
         ${team.canCreate ? '<button class="btn btn-secondary" data-team-page="new">Neue Mannschaft anlegen</button>' : ''}
       </div>
       <p class="settings-note">nuLiga holt neue und geänderte Termine. Antworten und Aufstellungen bleiben erhalten.</p>
-      ${ratingsHtml()}
     </section>`;
 }
 
@@ -870,6 +913,11 @@ document.addEventListener('click', async event => {
   if (t.dataset.teamOpen) return openTeamPage('md:' + t.dataset.teamOpen);
   if (t.dataset.teamPage) return openTeamPage(t.dataset.teamPage);
   if (t.dataset.teamSwitch) return chooseTeam(t.dataset.teamSwitch);
+  if (t.dataset.teamSection) {
+    team.section = t.dataset.teamSection;
+    renderTeam();
+    return;
+  }
   if (t.id === 'teamAddBtn') {
     const playerId = formValue('teamAddPlayer');
     const category = formValue('teamAddCat');
