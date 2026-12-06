@@ -143,10 +143,10 @@ function renderClaims() {
 
   body.innerHTML = `
     <div class="claim-quarter" role="group" aria-label="Quartal wählen">
-      <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="-1" aria-label="Voriges Quartal">‹</button>
+      <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="-1" aria-label="Voriges Quartal">${ico('back')}</button>
       <div class="claim-quarter-title"><strong>${d.quarter.quarter}. Quartal ${d.quarter.year}</strong>
         <span>${running ? 'läuft noch' : `Abgabe bis ${germanDate(d.deadlines.trainer)}`}</span></div>
-      <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="1" aria-label="Nächstes Quartal"${isNewest ? ' disabled' : ''}>›</button>
+      <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="1" aria-label="Nächstes Quartal"${isNewest ? ' disabled' : ''}>${ico('chev')}</button>
     </div>
 
     ${p.complete ? '' : '<p class="claim-hint" role="status">Für den Beleg fehlt noch deine Anschrift. Bitte unten unter „Meine Daten“ eintragen.</p>'}
@@ -553,7 +553,7 @@ function renderClaimSignPage() {
     </article>` : '';
   const frozen = pv.frozen ? (pv.forms.every(f => f.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') + claimPdfButtons(pv.forms) : '';
   return `
-    <button type="button" class="btn btn-secondary claim-small" data-claim-overview>← Übersicht</button>
+    <button type="button" class="btn btn-secondary claim-small" data-claim-overview>${ico('back')} Übersicht</button>
     <h3 class="team-sub">Beleg ${pv.quarter.quarter}. Quartal ${pv.quarter.year}</h3>
     ${problems}
     ${forms || '<p class="settings-note">Kein Beleg für dieses Quartal.</p>'}
@@ -566,17 +566,17 @@ function renderClaimReviewPage() {
     <button type="button" class="team-row claim-review-row" data-claim-page="doc:${esc(c.claimId)}">
       <span><strong>${esc(c.name)}</strong>${c.outsideApp ? ' <span class="team-chip">eigene Abrechnung</span>' : ''}<br>
         <span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)} · ${esc(CLAIM_STATUS_TEXT[c.status] || c.status)}${c.returnReason ? ' · zurückgeschickt' : ''}</span></span>
-      <span>${esc(c.amountText)} €</span><span aria-hidden="true">›</span>
+      <span>${esc(c.amountText)} €</span>${ico('chev')}
     </button>`).join('') || '<p class="settings-note">Noch kein Beleg für dieses Quartal.</p>';
   const missing = rv.missing.length
     ? `<h3 class="team-sub">Noch nicht eingereicht</h3><p class="settings-note">${rv.missing.map(m => esc(m.name) + (m.outsideApp ? ' (eigene Abrechnung)' : '')).join(', ')}</p>` : '';
   return `
-    <button type="button" class="btn btn-secondary claim-small" data-claim-overview>← Übersicht</button>
+    <button type="button" class="btn btn-secondary claim-small" data-claim-overview>${ico('back')} Übersicht</button>
     <div class="claim-quarter" role="group" aria-label="Quartal wählen">
-      <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="-1" aria-label="Voriges Quartal">‹</button>
+      <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="-1" aria-label="Voriges Quartal">${ico('back')}</button>
       <div class="claim-quarter-title"><strong>Belege ${rv.quarter.quarter}. Quartal ${rv.quarter.year}</strong>
         <span>Gegenzeichnen bis ${esc(germanDate(rv.deadlines.departmentHead))}</span></div>
-      <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="1" aria-label="Nächstes Quartal">›</button>
+      <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="1" aria-label="Nächstes Quartal">${ico('chev')}</button>
     </div>
     <div class="claim-list">${rowsHtml}</div>
     ${missing}`;
@@ -587,7 +587,7 @@ function renderClaimDocPage() {
   const canApprove = doc.status === 'SUBMITTED';
   const canReturn = doc.status === 'SUBMITTED' || doc.status === 'APPROVED';
   return `
-    <button type="button" class="btn btn-secondary claim-small" data-claim-page="review">← Prüfliste</button>
+    <button type="button" class="btn btn-secondary claim-small" data-claim-page="review">${ico('back')} Prüfliste</button>
     <h3 class="team-sub">${esc(doc.name || '')} · ${esc(CLAIM_FORM_TITLES[doc.form] || doc.form)}</h3>
     <p class="settings-note">${esc(CLAIM_STATUS_TEXT[doc.status] || doc.status)} · ${esc(doc.totalHours)} Std. · ${esc(doc.amountText)} €</p>
     ${claimFrame(doc.html)}

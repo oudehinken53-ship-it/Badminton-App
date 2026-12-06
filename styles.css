@@ -906,8 +906,10 @@ input:checked + .slider:before {
 .orga-group-title { margin: 16px 0 6px; font-size: 0.8rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gray-600); }
 .orga-group:not(:has(.orga-menu-item:not([hidden]))) { display: none; }
 #orga-menu .orga-group .orga-menu-item { position: relative; min-height: 52px; margin-bottom: 6px; padding: 8px 40px 8px 14px; box-shadow: none; border-color: var(--gray-200); }
-#orga-menu .orga-group .orga-menu-item::after { content: "›"; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 1.3rem; color: var(--gray-500, #64748b); }
-#orga-menu .orga-group a.orga-menu-item[target="_blank"]::after { content: "↗"; font-size: 1rem; }
+#orga-menu .orga-group .orga-menu-item::after { content: ""; position: absolute; right: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); background: var(--gray-500, #64748b); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
+#orga-menu .orga-group a.orga-menu-item[target="_blank"]::after { width: 16px; height: 16px; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E"); }
+#orga-menu .orga-group .orga-menu-item:has(.orga-icon) { padding-left: 50px; }
+.orga-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; color: var(--gray-700, #334155); }
 
 .orga-back {
   min-height: 44px;
@@ -1682,3 +1684,19 @@ header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 .claim-signature-img { display: block; max-width: 100%; max-height: 90px; margin: 6px 0; background: #fff; border-bottom: 1px solid var(--gray-300); }
 .claim-review-row { grid-template-columns: 1fr auto auto; }
 .claim-hint ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Line symbols (sprite in index.html). One stroke width, current text colour, the same on every phone. */
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav-tab .icon { display: flex; height: 24px; }
+.nav-tab .icon svg.i { width: 24px; height: 24px; }
+.settings-btn, .user-avatar { color: inherit; }
+.settings-section-icon { color: var(--gray-600); }
+.settings-btn svg.i { width: 22px; height: 22px; vertical-align: middle; }
+.user-avatar > svg.i { width: 20px; height: 20px; }
+.wk-refresh svg.i, .install-close svg.i { width: 20px; height: 20px; vertical-align: middle; }
+.badge-icon svg.i { width: 26px; height: 26px; }
+.badge-earned .badge-icon { color: var(--union-red); }
+.badge-open .badge-icon { color: var(--gray-300); }
+.player-rank-icon svg.i { width: 30px; height: 30px; color: var(--union-red); }
+.wk-key-icon svg.i { width: 17px; height: 17px; stroke-width: 2; }

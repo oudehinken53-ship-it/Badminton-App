@@ -141,7 +141,7 @@ function chooseTeam(teamId) {
 function renderTeam() {
   const body = document.getElementById('teamBody');
   if (team.page === 'new') {
-    body.innerHTML = `<button class="orga-back" data-team-back>‹ Zurück</button>${teamFormHtml(null)}`;
+    body.innerHTML = `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>${teamFormHtml(null)}`;
     return;
   }
   if (!team.teamId) {
@@ -155,7 +155,7 @@ function renderTeam() {
   const md = team.page && team.page.startsWith('md:') && team.data.matchdays.find(m => m.matchdayId === team.page.substring(3));
   if (md) body.innerHTML = switcher + matchdayPageHtml(md);
   else if (team.page === 'squad' && team.data.canPlan) body.innerHTML = switcher + squadPageHtml();
-  else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = switcher + `<button class="orga-back" data-team-back>‹ Zurück</button>${teamFormHtml(team.data)}${team.data.isAdmin ? importHtml() : ''}`;
+  else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = switcher + `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>${teamFormHtml(team.data)}${team.data.isAdmin ? importHtml() : ''}`;
   else body.innerHTML = switcher + overviewHtml();
 }
 
@@ -516,7 +516,7 @@ function squadPageHtml() {
         </div>`
       : '<p class="settings-note">Alle aktiven Mitglieder sind schon im Kader.</p>';
   const former = d.formerMembers || [];
-  return `<button class="orga-back" data-team-back>‹ Zurück</button>
+  return `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>
     <h3 class="team-sub">Kader ${esc(d.team.name)}</h3>
     <p class="settings-note">Herr oder Dame zählt nur für die Plätze in der Aufstellung. Wer den Kader verlässt, bleibt mit seinen Spielen in der Statistik.</p>
     <ul class="team-squad">${members.map(row).join('') || '<li class="settings-note">Noch niemand im Kader.</li>'}</ul>
@@ -649,7 +649,7 @@ function ratingsHtml() {
 
 function matchdayPageHtml(md) {
   const d = team.data;
-  const parts = [`<button class="orga-back" data-team-back>‹ Alle Spieltage</button>`, matchdayCardHtml(md, false)];
+  const parts = [`<button class="orga-back" data-team-back>${ico('back')} Alle Spieltage</button>`, matchdayCardHtml(md, false)];
   if (md.availability) parts.push(availabilityHtml(md));
   if (d.canPlan) parts.push(matchdayEditHtml(md));
   if (d.canPlan && md.status !== 'CANCELED') parts.push(lineupEditorHtml(md));

@@ -1608,24 +1608,29 @@ function groupLabel(item) {
   return item && item.groupName ? esc(item.groupName) : '';
 }
 
+// A line symbol from the sprite in index.html, decorative, the text next to it carries the meaning
+function ico(name, cls = '') {
+  return `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+}
+
 function hallChipHtml(venue) {
   const hallClasses = { PARK: 'hall-park', MZH: 'hall-mzh' };
-  if (!hallClasses[venue]) return `<span class="hall-chip hall-other">📍 ${esc(venue)}</span>`;
-  return `<a class="hall-chip ${hallClasses[venue]}" href="${HALLS_URL}" target="_blank" rel="noopener noreferrer" aria-label="Halle ${esc(venue)}: Sporthallen der Gemeinde, öffnet in neuem Tab">📍 ${esc(venue)} ↗</a>`;
+  if (!hallClasses[venue]) return `<span class="hall-chip hall-other">${ico('pin')} ${esc(venue)}</span>`;
+  return `<a class="hall-chip ${hallClasses[venue]}" href="${HALLS_URL}" target="_blank" rel="noopener noreferrer" aria-label="Halle ${esc(venue)}: Sporthallen der Gemeinde, öffnet in neuem Tab">${ico('pin')} ${esc(venue)} ${ico('ext')}</a>`;
 }
 
 // Only a forecast from the confirmations. No state from the backend means nothing to show, for instance a canceled session.
 function trainerChipHtml(session) {
-  if (session.trainerNames && session.trainerNames.length > 0) return `<span class="trainer-chip trainer-yes">🧑‍🏫 ${esc(session.trainerNames.join(', '))}</span>`;
-  if (session.needsTrainer === true) return '<span class="trainer-chip trainer-no">🧑‍🏫 Noch kein Trainer</span>';
+  if (session.trainerNames && session.trainerNames.length > 0) return `<span class="trainer-chip trainer-yes">${ico('whistle')} ${esc(session.trainerNames.join(', '))}</span>`;
+  if (session.needsTrainer === true) return `<span class="trainer-chip trainer-no">${ico('whistle')} Noch kein Trainer</span>`;
   return '';
 }
 
 function sessionHeadHtml(session) {
   const extras = [
-    session.audience === 'YOUTH' ? '🧒 Jugend' : '',
+    session.audience === 'YOUTH' ? 'Jugend' : '',
     groupLabel(session),
-    session.trainerName ? `👤 Trainer: ${esc(session.trainerName)}` : ''
+    session.trainerName ? `Trainer: ${esc(session.trainerName)}` : ''
   ].filter(Boolean).join(' &bull; ');
   return `
     <div class="session-date">${esc(formatDate(session.dateLocal))}</div>
@@ -1704,9 +1709,9 @@ function drawSessionPage(detail) {
     const trainerDuty = session.audience === 'YOUTH' && Array.isArray(session.trainerNames);
     dom.detailTrainerSection.hidden = !(trainerDuty || (canManage && session.audience === 'YOUTH' && isOpen));
     // That it does not count as taking part stands behind the info symbol of the heading
-    dom.detailTrainerText.textContent = session.trainerNames && session.trainerNames.length ? `🧑‍🏫 ${session.trainerNames.join(', ')}` : '🧑‍🏫 Noch kein Trainer';
+    dom.detailTrainerText.textContent = session.trainerNames && session.trainerNames.length ? session.trainerNames.join(', ') : 'Noch kein Trainer';
     trainerBtn.hidden = !(canManage && session.audience === 'YOUTH' && isOpen);
-    trainerBtn.textContent = session.iAmTrainer ? 'Trainer-Anmeldung zurücknehmen' : '🧑‍🏫 Als Trainer anmelden';
+    trainerBtn.textContent = session.iAmTrainer ? 'Trainer-Anmeldung zurücknehmen' : 'Als Trainer anmelden';
     trainerBtn.dataset.active = session.iAmTrainer ? 'true' : 'false';
 
     // Under the old rules trainers see the same people with actions in the attendance list
@@ -2580,7 +2585,7 @@ function renderPlayerRankSummary(standings, currentYear) {
   const myId = state.currentUser ? state.currentUser.playerId : null;
   const myEntry = standings.find(s => s.playerId === myId);
 
-  let icon = '🏆';
+  let icon = ico('trophy');
   let placeText = 'Noch keine Wertung';
   let pointsText = '0 Teilnahmen';
 
@@ -2588,7 +2593,7 @@ function renderPlayerRankSummary(standings, currentYear) {
     if (myEntry.rank === 1) icon = '🥇';
     else if (myEntry.rank === 2) icon = '🥈';
     else if (myEntry.rank === 3) icon = '🥉';
-    else icon = '🏅';
+    else icon = ico('award');
 
     placeText = `Platz <strong>#${myEntry.rank}</strong>`;
     pointsText = `<strong>${myEntry.points}</strong> ${myEntry.points === 1 ? 'Teilnahme' : 'Teilnahmen'}`;
@@ -2608,7 +2613,7 @@ function renderPlayerRankSummary(standings, currentYear) {
         </div>
       </div>
       <div class="player-rank-cta">
-        Rangliste ➔
+        Rangliste ${ico('arrow')}
       </div>
     </div>
   `;
@@ -2654,7 +2659,7 @@ function countText(session) {
 function keyIconHtml(session) {
   if (session.keyCovered !== true && session.keyCovered !== false) return '';
   const label = session.keyCovered ? 'Schlüssel dabei' : 'Kein Schlüssel dabei';
-  return `<span class="wk-key ${session.keyCovered ? 'wk-key-yes' : 'wk-key-no'}" title="${label}"><span class="wk-key-icon" role="img" aria-label="${label}">🔑</span></span>`;
+  return `<span class="wk-key ${session.keyCovered ? 'wk-key-yes' : 'wk-key-no'}" title="${label}"><span class="wk-key-icon" role="img" aria-label="${label}">${ico('key')}</span></span>`;
 }
 
 // --- Profile pictures: round, the own one in the header, the sign-ups on the card ---
@@ -2710,7 +2715,7 @@ function renderHeaderAvatar() {
     img.alt = '';
     dom.userAvatar.append(img);
   } else {
-    dom.userAvatar.textContent = '👤';
+    dom.userAvatar.innerHTML = ico('user');
   }
 }
 
@@ -2758,7 +2763,7 @@ function registrationButtonHtml(session) {
 
 function attendanceLinkHtml(session) {
   if (!session.attendance || session.attendance.windowState !== 'OPEN') return '';
-  return '<span class="wk-attend">Wer war da? ›</span>';
+  return `<span class="wk-attend">Wer war da? ${ico('chev')}</span>`;
 }
 
 function weekCard(session, size, tag) {
@@ -2811,7 +2816,7 @@ function pastRow(session) {
   const what = session.status === 'CANCELED' ? 'abgesagt' : late ? `Zusage bis ${formatDeadline(session.signupUntil)}` : 'vorbei';
   row.innerHTML = `
     <span>${esc(shortDate(session.dateLocal))} · ${esc(session.startLocal)} · ${esc(what)}${late && session.myRegistration === 'CONFIRMED' ? ' · <span class="wk-yes">✓ dabei</span>' : ''}</span>
-    ${late ? registrationButtonHtml(session) : `<span class="wk-past-link">${open ? 'Wer war da? ›' : 'Details ›'}</span>`}
+    ${late ? registrationButtonHtml(session) : `<span class="wk-past-link">${open ? 'Wer war da?' : 'Details'} ${ico('chev')}</span>`}
   `;
   if (open && session.attendance.deadline) row.title = `Eintragen bis ${formatDeadline(session.attendance.deadline)}`;
   wireWeekCard(row, session);
@@ -3412,7 +3417,7 @@ function renderProgressCard(progress) {
       </div>
       ${levelBarHtml(progress.level)}
       ${progress.probe ? '<p class="probe-hint">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
-      <div class="player-rank-cta">Wertungen ➔</div>
+      <div class="player-rank-cta">Wertungen ${ico('arrow')}</div>
     </div>
   `;
   const card = dom.playerRankSummary.querySelector('#openLeaderboardCard');
@@ -3467,7 +3472,7 @@ function badgeSectionsHtml(badges) {
 function badgesHtml(badges) {
   return badges.map(badge => `
     <div class="badge-item ${badge.earned ? 'badge-earned' : 'badge-open'}">
-      <span class="badge-icon" aria-hidden="true">${badge.earned ? '🏅' : '◯'}</span>
+      <span class="badge-icon" aria-hidden="true">${ico(badge.earned ? 'award' : 'circle')}</span>
       <div>
         <strong>${esc(badge.title)}</strong>
         <small>${esc(badge.description)}</small>
@@ -4340,7 +4345,7 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
   dom.cancelSessionBox.hidden = !canEdit && !(session.sharedAttendance && session.status === 'CLOSED');
   dom.closeBox.hidden = !isOpen && session.status !== 'CLOSING';
   dom.closeSessionBtn.disabled = false;
-  dom.closeSessionBtn.textContent = session.status === 'CLOSING' ? '🔁 Abschluss fortsetzen' : '🔒 Jetzt schon abschließen';
+  dom.closeSessionBtn.innerHTML = session.status === 'CLOSING' ? `${ico('repeat')} Abschluss fortsetzen` : `${ico('lock')} Jetzt schon abschließen`;
   dom.editStart.value = session.startLocal || '';
   dom.editEnd.value = session.endLocal || '';
   dom.editVenue.value = session.venue || '';
