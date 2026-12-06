@@ -86,7 +86,9 @@ const state = {
   avatarDraft: null,
   rankingMonth: '',
   archive: null,
-  sharedSession: false
+  sharedSession: false,
+  // Unter „Zusage zählt“: Beim Abschluss werden die Zusagen zur Anwesenheit
+  signupSession: false
 };
 
 // Mock In-Memory Backend (Deterministic Demo/Fallback)
@@ -4277,6 +4279,13 @@ async function loadRoster(sessionId) {
   }
 }
 
+// Hinweis über der Verwaltung eines Termins unter „Zusage zählt“ (DECISIONS 28)
+function signupSessionHint(status) {
+  if (status === 'CANCELED') return 'Dieser Termin ist abgesagt und zählt nicht für die Wertung.';
+  if (status === 'CLOSED') return 'Abgeschlossen: Alle Zugesagten gelten als anwesend. Korrigieren kann nur ein Admin, mit Begründung.';
+  return 'Termin verwalten. Wer bis 9 Uhr am Morgen nach dem Training zugesagt hat, gilt beim Abschluss als anwesend.';
+}
+
 function renderRoster(sessionId, roster, session, otherPlayers) {
   dom.orgaRosterContainer.replaceChildren();
 
@@ -4288,9 +4297,14 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
     CANCELED: 'Dieser Termin ist abgesagt.',
     PLANNED: 'Dieser Termin ist noch nicht geöffnet.'
   };
-  dom.orgaSessionHint.textContent = session.sharedAttendance
-    ? 'Termin verwalten. Die Anwesenheit pflegen alle Mitglieder oben in der Liste.'
-    : hints[session.status] || '';
+  // „Zusage zählt“ (DECISIONS 28): Ein älteres Backend nennt den Modus noch nicht, dann zählt der aus der Anwesenheit
+  const mode = session.attendanceMode || (state.attendance && state.attendance.mode) || 'SHARED';
+  state.signupSession = Boolean(session.sharedAttendance) && mode === 'SIGNUP';
+  dom.orgaSessionHint.textContent = state.signupSession
+    ? signupSessionHint(session.status)
+    : session.sharedAttendance
+      ? 'Termin verwalten. Die Anwesenheit pflegen alle Mitglieder oben in der Liste.'
+      : hints[session.status] || '';
   state.sharedSession = Boolean(session.sharedAttendance);
 
   // A confirmation counts as attendance unless a trainer set ABSENT
@@ -4437,9 +4451,11 @@ dom.correctBtn.addEventListener('click', async () => {
 
 dom.closeSessionBtn.addEventListener('click', async () => {
   const sessionId = state.detailSessionId;
-  const question = state.sharedSession
-    ? 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Danach sind keine Zu- und Absagen mehr möglich, die Anwesenheit bleibt bis zur Frist offen.'
-    : 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Alle als anwesend Markierten bekommen +1 Punkt, danach sind keine Änderungen mehr möglich.';
+  const question = state.signupSession
+    ? 'Termin jetzt schon abschließen? Sonst geschieht das automatisch um 9 Uhr am Morgen nach dem Training. Danach sind keine Zu- und Absagen mehr möglich, und alle Zugesagten gelten als anwesend.'
+    : state.sharedSession
+      ? 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Danach sind keine Zu- und Absagen mehr möglich, die Anwesenheit bleibt bis zur Frist offen.'
+      : 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Alle als anwesend Markierten bekommen +1 Punkt, danach sind keine Änderungen mehr möglich.';
   if (!confirm(question)) {
     return;
   }
@@ -4447,7 +4463,9 @@ dom.closeSessionBtn.addEventListener('click', async () => {
   dom.closeSessionBtn.disabled = true;
   try {
     const res = await callApi('closeSession', { sessionId });
-    showToast(state.sharedSession ? 'Termin abgeschlossen. Die Anwesenheit bleibt bis zur Frist offen.' : `Spieltag abgeschlossen! ${res.awardedCount} Punkte gutgeschrieben.`);
+    showToast(state.signupSession
+      ? `Termin abgeschlossen. ${res.awardedCount === 1 ? 'Eine Zusage gilt' : `${res.awardedCount} Zusagen gelten`} als anwesend.`
+      : state.sharedSession ? 'Termin abgeschlossen. Die Anwesenheit bleibt bis zur Frist offen.' : `Spieltag abgeschlossen! ${res.awardedCount} Punkte gutgeschrieben.`);
     await loadOrgaTab();
   } catch (err) {
     showToast(`Fehler beim Abschluss: ${err.message}`, 8000);
