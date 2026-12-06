@@ -535,7 +535,8 @@ const BMS_TRAINER_CLAIM_SHEET = Object.freeze({
   ROWS_PER_PAGE: 53,
   COLUMNS: Object.freeze({ count: 'C', perUnit: 'J', hours: 'P' }),
   HEADER: Object.freeze({ department: 'A5', name: 'O3', street: 'O5', city: 'O7', iban: 'O9', bic: 'O11', group: 'O13', from: 'E18', to: 'G18' }),
-  SIGNATURE: Object.freeze({ width: 170, height: 52, offsetX: 4, offsetY: 6, trainerColumn: 3, headColumn: 16 }),
+  // Checked in the test PDF of 06.12.2026: trainer above the left line, department head right of "Sachlich richtig:"
+  SIGNATURE: Object.freeze({ width: 160, height: 44, offsetY: 0, trainerColumn: 3, trainerOffsetX: 4, headColumn: 17, headOffsetX: 16 }),
   FORMS: Object.freeze({
     UNLICENSED: Object.freeze({
       rows: Object.freeze({ TRAINING: [21], HOME_MATCH: [22], AWAY_MATCH: [23], OTHER: [24] }),
@@ -631,13 +632,15 @@ function trainerClaimSheetPlan_(snapshot, signatures, options) {
     const image = trainerClaimSignatureImage_(s.image);
     if (image) {
       images.push({ row: layout.signatureRow - 2, column: column, image: image, width: S.SIGNATURE.width, height: S.SIGNATURE.height,
-        offsetX: S.SIGNATURE.offsetX, offsetY: S.SIGNATURE.offsetY });
+        offsetX: column === S.SIGNATURE.trainerColumn ? S.SIGNATURE.trainerOffsetX : S.SIGNATURE.headOffsetX, offsetY: S.SIGNATURE.offsetY });
     }
   };
   sign(sig.TRAINER, S.SIGNATURE.trainerColumn);
   sign(sig.DEPARTMENT_HEAD, S.SIGNATURE.headColumn);
 
-  const pages = [{ name: S.PAGE1, copyOf: '', cells: cells, images: images }];
+  // The sentence before the year runs a few pixels into the year field; half a point smaller keeps it whole
+  const yearRow = Number(layout.year.replace(/[A-Z]/g, ''));
+  const pages = [{ name: S.PAGE1, copyOf: '', cells: cells, images: images, smaller: [{ row: yearRow, points: 0.5 }] }];
   const items = claim.items;
   for (let start = 0, page = 0; start === 0 || start < items.length; start += S.ROWS_PER_PAGE, page++) {
     const detail = [];
@@ -648,7 +651,7 @@ function trainerClaimSheetPlan_(snapshot, signatures, options) {
       detail.push({ a1: 'B' + row, value: trainerClaimHoursText_(item.minutes) });
       detail.push({ a1: 'C' + row, value: String(item.label || '') });
     });
-    pages.push({ name: page === 0 ? S.PAGE2 : S.PAGE2 + ' (' + (page + 1) + ')', copyOf: page === 0 ? '' : S.PAGE2, cells: detail, images: [] });
+    pages.push({ name: page === 0 ? S.PAGE2 : S.PAGE2 + ' (' + (page + 1) + ')', copyOf: page === 0 ? '' : S.PAGE2, cells: detail, images: [], smaller: [] });
   }
   return { pages: pages, protocol: trainerClaimProtocolLines_(claim, sig, options && options.hash) };
 }
