@@ -32,6 +32,8 @@ function loadDeviceToken() {
 }
 
 function saveDeviceToken(token) {
+  // Another person or nobody on this device: reads still on their way belong to the one before (outside review B10)
+  if (token !== state.deviceToken) markWritten();
   state.deviceToken = token;
   try {
     if (token) localStorage.setItem(DEVICE_TOKEN_KEY, token);
@@ -630,6 +632,10 @@ async function cachedRead(action, data, apply, options = {}) {
     const fresh = await callApi(action, data, { quiet: Boolean(hit) });
     // A save in between: this answer may be from before it, so it is not kept (outside review, M1)
     const current = generation === writeGeneration;
+    // Started before a save: the answer may hide that save, so it is asked again instead of drawn (outside review B01)
+    if (!current && latestRead.get(slot) === ticket && (options.retries || 0) < 2) {
+      return cachedRead(action, data, apply, Object.assign({}, options, { retries: (options.retries || 0) + 1 }));
+    }
     if (current) {
       const entry = { data: options.keep ? options.keep(fresh) : fresh, at: Date.now(), stored: STORED_READS.has(action) };
       readCache.set(key, entry);
@@ -1441,6 +1447,30 @@ async function runMockApi(action, data) {
       return { sessionId: session.sessionId };
     }
 
+    // Like handleGetTrainerSignups_: Jugendtermine des Jahres mit Trainer, ohne abgesagte (externe Prüfung B12)
+    case 'getTrainerSignups': {
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      const year = String(data.year || '');
+      if (!/^\d{4}$/.test(year)) throw apiError('INVALID_YEAR');
+      const today = berlinToday();
+      const names = new Map(Object.values(mockDb.users).map(u => [u.playerId, u.firstName + ' ' + u.lastName]));
+      const entries = mockDb.sessions
+        .filter(s => s.audience === 'YOUTH' && s.status !== 'CANCELED' && s.dateLocal.startsWith(year))
+        .flatMap(s => {
+          const template = mockDb.templates.find(t => t.templateId === s.templateId);
+          const trainerId = template && template.trainerPlayerId;
+          return trainerId ? [{ dateLocal: s.dateLocal, startLocal: s.startLocal, endLocal: s.endLocal, venue: s.venue, name: names.get(trainerId) || '', done: s.dateLocal < today }] : [];
+        })
+        .sort((a, b) => a.dateLocal.localeCompare(b.dateLocal) || a.startLocal.localeCompare(b.startLocal));
+      const totals = new Map();
+      entries.forEach(entry => {
+        const total = totals.get(entry.name) || { name: entry.name, done: 0, planned: 0 };
+        total[entry.done ? 'done' : 'planned']++;
+        totals.set(entry.name, total);
+      });
+      return { year, entries, totals: [...totals.values()].sort((a, b) => a.name.localeCompare(b.name, 'de')) };
+    }
+
     case 'getSystemHealth': {
       return { status: 'HEALTHY', allTablesPresent: true, unresolvedCloseBatches: 0 };
     }
@@ -1795,30 +1825,34 @@ dom.detailRegBtn.addEventListener('click', async () => {
   if (button.disabled) return;
   button.disabled = true;
   button.setAttribute('aria-busy', 'true');
+  // The answer belongs to this session, even if another page is open by then (outside review B02)
+  const sessionId = state.detailSessionId;
+  const stillHere = () => state.detailSessionId === sessionId;
   try {
-    const res = await callApi('setRegistration', { sessionId: state.detailSessionId, state: button.dataset.target });
+    const res = await callApi('setRegistration', { sessionId, state: button.dataset.target });
     showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgemeldet');
     // The server confirmed it: show that at once, the reload of the list comes after
-    if (state.detailSession) drawMyRegistration(state.detailSession, res.state);
+    if (stillHere() && state.detailSession && state.detailSession.sessionId === sessionId) drawMyRegistration(state.detailSession, res.state);
     // The week is reloaded alongside: its counts changed, and only a current list may stand in for a page
     loadSessions();
-    await loadSessionPage(state.detailSessionId);
+    if (stillHere()) await loadSessionPage(sessionId);
   } catch (err) {
     showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : `Fehler: ${err.message}`, err.unclear ? 8000 : 3000);
     button.disabled = false;
     button.removeAttribute('aria-busy');
-    if (err.unclear) loadSessionPage(state.detailSessionId);
+    if (err.unclear && stillHere()) loadSessionPage(sessionId);
   }
 });
 document.getElementById('detailTrainerBtn').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = true;
+  const sessionId = state.detailSessionId;
   try {
-    await callApi('setTrainerSignup', { sessionId: state.detailSessionId, active: button.dataset.active !== 'true' });
+    await callApi('setTrainerSignup', { sessionId, active: button.dataset.active !== 'true' });
     showToast(button.dataset.active === 'true' ? 'Trainer-Anmeldung zurückgenommen.' : 'Als Trainer angemeldet.');
     // The week shows who trains: reloaded alongside, so it may stand in for a page again
     loadSessions();
-    await loadSessionPage(state.detailSessionId);
+    if (state.detailSessionId === sessionId) await loadSessionPage(sessionId);
   } catch (err) {
     showToast(err.message);
   } finally {
@@ -1885,7 +1919,8 @@ dom.personaSelect.addEventListener('change', async e => {
 // Nobody signed in: no data on screen, a clear message instead
 function showSignedOut(message) {
   state.currentUser = null;
-  clearReadCache();
+  // Also answers still on their way may neither be kept nor drawn (outside review B10)
+  markWritten();
   dom.userName.textContent = 'Nicht angemeldet';
   state.photos = {};
   state.avatars = {};
