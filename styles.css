@@ -1701,3 +1701,24 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .badge-open .badge-icon { color: var(--gray-300); }
 .player-rank-icon svg.i { width: 30px; height: 30px; color: var(--union-red); }
 .wk-key-icon svg.i { width: 17px; height: 17px; stroke-width: 2; }
+
+/* Navigation 2.0 (DECISIONS 34, docs/NAVIGATION-2-PLAN.md) */
+.me-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px 0 0; background: none; border: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; border-radius: var(--radius-sm); }
+.me-btn:focus-visible { outline: 2px solid var(--union-white); outline-offset: 2px; }
+.wk-filter { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
+.wk-filter-label { display: flex; align-items: center; gap: 2px; padding: 0; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gray-600); }
+.wk-filter .segmented { margin-bottom: 4px; }
+.link-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 12px 0; padding: 10px 14px; background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-md); font: inherit; color: var(--gray-900); text-align: left; cursor: pointer; }
+.link-card:focus-visible { outline: 2px solid var(--union-red); outline-offset: 2px; }
+.link-card-icon { flex: none; width: 22px; height: 22px; color: var(--union-red); }
+.link-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.link-card-text strong { font-size: 1rem; font-weight: 800; }
+.link-card-text span { font-size: 0.85rem; color: var(--gray-600); }
+.link-card-chev { flex: none; width: 18px; height: 18px; color: var(--gray-500, #64748b); }
+#meMain .link-card { margin: 0 0 12px; }
+.erfolge-switch button[aria-pressed="true"] { color: var(--union-white); background: var(--union-red); border-color: var(--union-red); }
+.erfolge-switch button { flex: 1 1 0; }
+.orga-todo { margin-bottom: 4px; }
+.orga-todo-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin-bottom: 6px; padding: 8px 14px; background: var(--union-white); border: 1px solid var(--gray-200); border-left: 4px solid var(--union-red); border-radius: var(--radius-md); font: inherit; color: var(--gray-900); text-align: left; cursor: pointer; }
+.orga-todo-item strong { min-width: 1.6em; font-size: 1.25rem; font-weight: 900; color: var(--union-red); }
+.orga-todo-item span { font-size: 0.9rem; font-weight: 700; }

@@ -259,7 +259,6 @@ const dom = {
   profileMemberSearch: document.getElementById('profileMemberSearch'),
   profileMemberList: document.getElementById('profileMemberList'),
   settingsViewGroup: document.getElementById('settingsViewGroup'),
-  settingsCloseBtn: document.getElementById('settingsCloseBtn'),
   sessionViewHint: document.getElementById('sessionViewHint'),
   notificationBox: document.getElementById('notificationBox'),
   notificationStatus: document.getElementById('notificationStatus'),
@@ -986,7 +985,9 @@ async function runMockApi(action, data) {
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)) };
+      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+        // Like actorInTeam_: admins and whoever stands in an active squad
+        inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
     // The demo has no switched functions
     case 'listFeatures':
@@ -1481,13 +1482,18 @@ async function runMockApi(action, data) {
 }
 
 // Navigation & Tab Switching
+// Navigation 2.0 (DECISIONS 34): pages without a tab of their own mark the tab they belong to
+const NAV_HOME = { preferences: 'sessions', leaderboard: 'profile', knowledge: 'admin' };
+
 function switchTab(tabName) {
   state.activeTab = tabName;
+  const home = NAV_HOME[tabName] || tabName;
   dom.navTabs.forEach(tab => {
-    tab.classList.toggle('active', tab.dataset.tab === tabName);
-    if (tab.dataset.tab === tabName) tab.setAttribute('aria-current', 'page');
+    tab.classList.toggle('active', tab.dataset.tab === home);
+    if (tab.dataset.tab === home) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   });
+  document.querySelectorAll('[data-erfolge]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.erfolge === tabName)));
   dom.tabContents.forEach(content => {
     content.classList.toggle('active', content.id === `tab-${tabName}`);
   });
@@ -1535,7 +1541,7 @@ function focusPage() {
 window.addEventListener('popstate', event => {
   const target = event.state || { tab: 'sessions', orgaView: 'menu', sessionId: null };
   // Back button of the phone on the settings page with unsent data: stay when the member says so
-  if (target.tab !== 'settings' && !mayLeaveSettings()) {
+  if (target.tab !== state.activeTab && !mayLeaveSettings()) {
     history.pushState(navSnapshot(), '');
     return;
   }
@@ -1571,6 +1577,27 @@ dom.navTabs.forEach(tab => {
 function openLeaderboard() {
   navigate(() => switchTab('leaderboard'));
 }
+
+// Cards that lead to the home of a function, e.g. Automatische Zusagen from Training and from Ich
+document.querySelectorAll('[data-open-tab]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!mayLeaveSettings()) return;
+    navigate(() => {
+      showOrgaView('menu');
+      switchTab(btn.dataset.openTab);
+    });
+  });
+});
+
+// Erfolge: progress and rankings are two views of one page, switching needs no history entry
+document.querySelectorAll('[data-erfolge]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (state.activeTab === btn.dataset.erfolge) return;
+    switchTab(btn.dataset.erfolge);
+    history.replaceState(navSnapshot(), '');
+    focusPage();
+  });
+});
 
 function openSession(sessionId) {
   navigate(() => {
@@ -1927,6 +1954,11 @@ function showSignedOut(message) {
   renderHeaderAvatar();
   dom.roleBadge.textContent = 'Gast';
   dom.adminNavTab.style.display = 'none';
+  // Without a person there is no Ich and nothing to sign up automatically (Navigation 2.0)
+  document.getElementById('meNavTab').style.display = 'none';
+  document.getElementById('autoSignupCard').hidden = true;
+  dom.settingsBtn.disabled = true;
+  if (state.activeTab === 'settings' || state.activeTab === 'preferences') switchTab('sessions');
   dom.playerRankSummary.replaceChildren();
   dom.loginBox.style.display = state.persona === 'live' && isConfigured && !state.deviceToken ? 'block' : 'none';
   if (state.activeTab === 'admin') switchTab('sessions');
@@ -1947,8 +1979,12 @@ function applyUser(me) {
   // Members need no label, it would only push the name and the gear into a second row
   dom.roleBadge.hidden = me.role === 'PLAYER';
   dom.loginBox.style.display = 'none';
-  // An older backend does not know the setting, then there is nothing to offer
-  dom.settingsBtn.hidden = !me.sessionView;
+  // An older backend does not know the setting, then there is no filter to offer
+  dom.settingsViewGroup.hidden = !me.sessionView;
+  syncSettingsDialog();
+  document.getElementById('meNavTab').style.display = 'flex';
+  document.getElementById('autoSignupCard').hidden = false;
+  dom.settingsBtn.disabled = false;
   dom.settingsRankingNote.hidden = !me.rankingGroup;
   if (me.rankingGroup) dom.settingsRankingNote.textContent = `Du wirst in der Rangliste „${RANKING_GROUP_LABELS[me.rankingGroup]}" gewertet. Das legt dein Trainer oder Admin fest.`;
   state.rankingGroup = null;
@@ -1958,11 +1994,14 @@ function applyUser(me) {
   const canManage = me.role === 'ORGANIZER' || me.role === 'ADMIN';
   dom.adminNavTab.style.display = canManage || me.canKnowledge ? 'flex' : 'none';
   // Mannschaft nur mit dem Schalter, der Server prüft ihn bei jeder Aktion selbst
-  document.getElementById('teamNavTab').style.display = featureOn('mannschaft') ? 'flex' : 'none';
-  if (!featureOn('mannschaft') && state.activeTab === 'team') switchTab('sessions');
+  // Mannschaft nur für Kader und Planer (DECISIONS 34). An older backend sends no inTeam, then as before.
+  const teamTab = featureOn('mannschaft') && me.inTeam !== false;
+  document.getElementById('teamNavTab').style.display = teamTab ? 'flex' : 'none';
+  if (!teamTab && state.activeTab === 'team') switchTab('sessions');
   document.querySelectorAll('.orga-manager-only').forEach(el => { el.hidden = !canManage; });
   // Abrechnung nur mit dem Schalter, für Trainer und Admins
-  document.getElementById('orgaMenuClaims').hidden = !(canManage && featureOn('trainerAbrechnung'));
+  document.getElementById('meClaimsCard').hidden = !(canManage && featureOn('trainerAbrechnung'));
+  document.getElementById('orgaMenuClaimReview').hidden = !(me.role === 'ADMIN' && featureOn('trainerAbrechnung'));
   document.getElementById('orgaMenuKnowledge').hidden = !me.canKnowledge;
   // Same group as Team-Wissen: trainers, board and admins. The tournament app has its own club key for writing.
   ['orgaMenuTournament'].forEach(id => { document.getElementById(id).hidden = !me.canKnowledge; });
@@ -2062,22 +2101,22 @@ document.addEventListener('keydown', event => {
   btn.focus();
 });
 
+// The filter stands on the training page itself now (Navigation 2.0), no extra hint needed
 function renderSessionViewHint() {
-  const view = state.currentUser?.sessionView;
-  dom.sessionViewHint.hidden = !view || view === 'ALL';
-  if (!dom.sessionViewHint.hidden) dom.sessionViewHint.textContent = `Anzeige: ${SESSION_VIEW_LABELS[view]}. Ändern über das Zahnrad oben.`;
+  dom.sessionViewHint.hidden = true;
+  syncSettingsDialog();
 }
 
 function syncSettingsDialog() {
   const view = state.currentUser?.sessionView || 'ALL';
-  dom.settingsPage.querySelectorAll('input[name="sessionView"]').forEach(input => {
+  dom.settingsViewGroup.querySelectorAll('input[name="sessionView"]').forEach(input => {
     input.checked = input.value === view;
   });
-  document.getElementById('settingsViewValue').textContent = SESSION_VIEW_LABELS[view] || '';
 }
 
-// The gear opens a page of its own. It gets a history entry, so the back button of the phone leaves it.
+// Name and picture in the header open "Ich", with a history entry for the back button of the phone
 dom.settingsBtn.addEventListener('click', () => {
+  if (!mayLeaveSettings()) return;
   if (state.activeTab === 'settings') return;
   navigate(() => {
     showOrgaView('menu');
@@ -2100,8 +2139,17 @@ function profileIsDirty() {
   return dom.profileBox.dataset.shown !== JSON.stringify([dom.profileFirstName.value, dom.profileLastName.value, dom.profileBirthDate.value]);
 }
 
+// One check for every way of leaving a page: tabs, back button, links (Navigation 2.0, UX-Analyse 17.1)
+function unsavedWork() {
+  if (state.activeTab === 'settings' && profileIsDirty()) return 'Deine Änderung an den Profildaten ist noch nicht gesendet.';
+  if (state.activeTab === 'preferences' && dom.prefDirty && !dom.prefDirty.hidden) return 'Deine automatischen Zusagen sind noch nicht gespeichert.';
+  if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
+  return '';
+}
+
 function mayLeaveSettings() {
-  return state.activeTab !== 'settings' || !profileIsDirty() || confirm('Deine Änderung an „Meine Daten“ ist noch nicht gesendet. Verwerfen?');
+  const unsaved = unsavedWork();
+  return !unsaved || confirm(`${unsaved} Verwerfen?`);
 }
 
 function germanDate(iso) {
@@ -2575,16 +2623,13 @@ dom.installCloseBtn.addEventListener('click', () => {
 });
 renderInstallHint();
 
-dom.settingsCloseBtn.addEventListener('click', () => {
-  if (mayLeaveSettings()) history.back();
-});
 dom.settingsViewGroup.addEventListener('change', async event => {
   const view = event.target.value;
   dom.settingsViewGroup.disabled = true;
   try {
     const saved = await callApi('setSessionView', { view });
     state.currentUser.sessionView = saved.sessionView;
-    showToast('Einstellung gespeichert.');
+    showToast(`Angezeigte Trainings: ${SESSION_VIEW_LABELS[saved.sessionView] || saved.sessionView}`);
     await loadSessions();
     if (document.getElementById('tab-preferences').classList.contains('active')) await loadPreferences();
   } catch (err) {
@@ -2994,7 +3039,7 @@ dom.savePreferencesBtn.addEventListener('click', async () => {
     await callApi('setPreferences', payload);
     state.preferences = { ...(state.preferences || {}), ...payload };
     renderPrefDirty();
-    showToast('Feste Tage gespeichert ✓');
+    showToast('Automatische Zusagen gespeichert ✓');
   } catch (err) {
     showToast(`Fehler: ${err.message}`);
   } finally {
@@ -3698,10 +3743,12 @@ function showOrgaView(view) {
   document.querySelectorAll('.orga-view').forEach(el => {
     el.hidden = el.id !== `orga-${view}`;
   });
+  // Meine Abrechnung is a sub page of Ich (Navigation 2.0)
+  document.getElementById('meMain').hidden = view === 'claims';
 }
 
 // The settings page has its own back button, it asks first when data is not sent yet
-document.querySelectorAll('.orga-back:not(#settingsCloseBtn)').forEach(btn => {
+document.querySelectorAll('.orga-back').forEach(btn => {
   btn.addEventListener('click', () => history.back());
 });
 
@@ -3714,6 +3761,7 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
     if (btn.dataset.orgaView === 'trainers') loadTrainerSignups();
     if (btn.dataset.orgaView === 'features') loadFeatures();
     if (btn.dataset.orgaView === 'claims' && typeof openClaims === 'function') openClaims();
+    if (btn.dataset.orgaView === 'claimReview' && typeof openClaimReview === 'function') openClaimReview();
   });
 });
 
@@ -3767,7 +3815,9 @@ async function loadFeatures() {
 }
 
 function showProfileRequestCount(count) {
-  dom.orgaMenuProfilesCount.textContent = count > 0 ? `${count} ${count === 1 ? 'Anfrage wartet' : 'Anfragen warten'}` : 'Name und Geburtsdatum';
+  dom.orgaMenuProfilesCount.textContent = count > 0 ? `${count} ${count === 1 ? 'Anfrage wartet' : 'Anfragen warten'}` : 'Stammdaten und Profilanfragen';
+  state.profileRequestCount = count;
+  renderOrgaTodo();
 }
 
 async function refreshProfileRequestCount() {
@@ -4134,6 +4184,7 @@ async function loadOrgaTab() {
   dom.orgaMenuAccess.hidden = !isAdmin;
   document.getElementById('orgaMenuTrainers').hidden = !isAdmin;
   dom.orgaMenuSystem.hidden = !isAdmin;
+  document.getElementById('orgaMenuHealth').hidden = !isAdmin;
   document.getElementById('orgaMenuFeatures').hidden = !isAdmin;
   dom.orgaMenuProfiles.hidden = !canManage;
   // The board only gets the group "Verein", nothing to load for that
@@ -4148,6 +4199,7 @@ async function loadOrgaTab() {
     cachedRead('listSessions', { allAudiences: true }, sessions => {
       state.orgaSessions = sessions;
       renderOrgaMenu();
+      renderOrgaTodo();
     }, { slot: 'orgaSessions' }).catch(err => {
       dom.orgaSessionList.textContent = `Fehler: ${err.message}`;
     }),
@@ -4156,6 +4208,35 @@ async function loadOrgaTab() {
     isAdmin ? loadPlayerLinks() : null
   ]);
   if (state.detailSessionId) await loadSessionPage(state.detailSessionId);
+}
+
+// "Das steht an" (DECISIONS 34): only from data that is loaded anyway, no request of its own
+function orgaTodoItems(sessions, today, profileRequests, isAdmin) {
+  const inAWeek = new Date(`${today}T12:00:00Z`);
+  inAWeek.setUTCDate(inAWeek.getUTCDate() + 7);
+  const until = inAWeek.toISOString().substring(0, 10);
+  const items = [];
+  if (isAdmin && profileRequests > 0) items.push({ view: 'profiles', count: profileRequests, text: profileRequests === 1 ? 'Profilanfrage wartet auf Freigabe' : 'Profilanfragen warten auf Freigabe' });
+  const withoutTrainer = (sessions || []).filter(s => s.audience === 'YOUTH' && s.status === 'OPEN' && s.dateLocal >= today && s.dateLocal <= until &&
+    Array.isArray(s.trainerNames) && s.trainerNames.length === 0).length;
+  if (withoutTrainer > 0) items.push({ view: isAdmin ? 'trainers' : 'sessions', count: withoutTrainer, text: withoutTrainer === 1 ? 'Jugendtraining in den nächsten 7 Tagen ohne Trainer' : 'Jugendtrainings in den nächsten 7 Tagen ohne Trainer' });
+  return items;
+}
+
+function renderOrgaTodo() {
+  const isAdmin = state.currentUser?.role === 'ADMIN';
+  const items = orgaTodoItems(state.orgaSessions, berlinToday(), state.profileRequestCount || 0, isAdmin);
+  const box = document.getElementById('orgaTodo');
+  const list = document.getElementById('orgaTodoList');
+  box.hidden = items.length === 0;
+  list.replaceChildren(...items.map(item => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'orga-todo-item';
+    btn.innerHTML = `<strong>${esc(item.count)}</strong><span>${esc(item.text)}</span>`;
+    btn.addEventListener('click', () => document.querySelector(`#orga-menu [data-orga-view="${item.view}"]`)?.click());
+    return btn;
+  }));
 }
 
 function renderOrgaMenu() {
@@ -4781,7 +4862,7 @@ function renderKnowledge() {
   }
   body.innerHTML = `
     <div class="knowledge-tools">
-      <input id="knowledgeSearch" type="search" placeholder="Suchen" aria-label="Team-Wissen durchsuchen" value="${esc(knowledge.query)}">
+      <input id="knowledgeSearch" type="search" placeholder="Suchen" aria-label="Trainer- und Vereinswissen durchsuchen" value="${esc(knowledge.query)}">
     </div>
     <div id="knowledgeList"></div>
     <div class="knowledge-tools knowledge-write">

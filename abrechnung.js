@@ -83,13 +83,24 @@ function claimFail(err) {
 // --- Laden ---
 
 // Aus dem Orga-Menü: immer die Übersicht, ohne halb offene Formulare von vorher
+// Meine Abrechnung lies under Ich, the review of all claims under Orga → Trainer (Navigation 2.0, DECISIONS 34)
+function claimBodyEl() {
+  return document.getElementById(state.orgaView === 'claimReview' ? 'claimReviewBody' : 'claimBody');
+}
+
+function openClaimReview() {
+  Object.assign(claim, { page: null, adjust: null, activity: null, drawing: false, preview: null, review: null, doc: null });
+  if (!claim.year) Object.assign(claim, claimQuarterNow());
+  claimOpenPage('review');
+}
+
 function openClaims() {
   Object.assign(claim, { page: null, adjust: null, activity: null, drawing: false, preview: null, review: null, doc: null });
   loadClaims();
 }
 
 async function loadClaims() {
-  const body = document.getElementById('claimBody');
+  const body = claimBodyEl();
   if (!claim.year) Object.assign(claim, claimQuarterNow());
   if (!claim.data) body.innerHTML = '<p class="settings-note">Lädt …</p>';
   try {
@@ -124,7 +135,7 @@ function claimShiftQuarter(step) {
 // --- Anzeige ---
 
 function renderClaims() {
-  const body = document.getElementById('claimBody');
+  const body = claimBodyEl();
   if (claim.page) {
     body.innerHTML = renderClaimPage();
     bindClaims(body);
@@ -169,7 +180,6 @@ function renderClaims() {
     <div class="claim-list">${activities}</div>
 
     ${renderClaimProfile(p)}
-    ${state.currentUser && state.currentUser.role === 'ADMIN' ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="review">Belege prüfen (Abteilungsleitung)</button>' : ''}
   `;
   bindClaims(body);
   bindSignaturePad(body);
@@ -520,7 +530,7 @@ async function claimOpenPage(page) {
     loadClaims();
     return;
   }
-  document.getElementById('claimBody').innerHTML = '<p class="settings-note">Lädt …</p>';
+  claimBodyEl().innerHTML = '<p class="settings-note">Lädt …</p>';
   try {
     await loadClaimPage();
     renderClaims();
@@ -581,8 +591,10 @@ function renderClaimReviewPage() {
     </button>`).join('') || '<p class="settings-note">Noch kein Beleg für dieses Quartal.</p>';
   const missing = rv.missing.length
     ? `<h3 class="team-sub">Noch nicht eingereicht</h3><p class="settings-note">${rv.missing.map(m => esc(m.name) + (m.outsideApp ? ' (eigene Abrechnung)' : '')).join(', ')}</p>` : '';
+  // Under Orga → Abrechnungen prüfen the list is the page itself, the own claim is under Ich
+  const back = state.orgaView === 'claimReview' ? '' : `<button type="button" class="btn btn-secondary claim-small" data-claim-overview>${ico('back')} Übersicht</button>`;
   return `
-    <button type="button" class="btn btn-secondary claim-small" data-claim-overview>${ico('back')} Übersicht</button>
+    ${back}
     <div class="claim-quarter" role="group" aria-label="Quartal wählen">
       <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="-1" aria-label="Voriges Quartal">${ico('back')}</button>
       <div class="claim-quarter-title"><strong>Belege ${rv.quarter.quarter}. Quartal ${rv.quarter.year}</strong>
