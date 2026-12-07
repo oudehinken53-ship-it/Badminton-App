@@ -356,9 +356,13 @@ nav.app-nav {
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  padding: 6px 12px;
+  padding: 6px 4px;
   cursor: pointer;
-  min-width: 68px;
+  /* Five tabs share the width (Navigation 2.0), also on a 320 px phone */
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 96px;
+  white-space: nowrap;
   min-height: 44px;
   border-radius: var(--radius-sm);
   transition: color 0.15s ease;
@@ -1486,6 +1490,7 @@ header.app-header #personaWrap { margin-top: 4px; }
 /* Demo only: the person picker gets its own row instead of pushing logo and name together */
 header.app-header .user-bar:has(#personaWrap[style*="block"]) { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
 @media (max-width: 359px) { header.app-header #userName { max-width: 5em; } }
+@media (max-width: 359px) { .nav-tab { font-size: 0.7rem; } }
 
 /* The hall link keeps its small pill, a transparent border makes it a 44 px target */
 .wk-where .hall-chip { border: 8px solid transparent; background-clip: padding-box; margin: -4px -4px -4px -8px; }
