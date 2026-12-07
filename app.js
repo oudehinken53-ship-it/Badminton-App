@@ -62,9 +62,8 @@ const matchesSessionView = (audience, view) => !view || view === 'ALL' || (audie
 const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 
 // Global App State
-// Switched off on 05.12.2026 (wish of the operator): the circles show the photo or the initials again.
-// The code and the saved choices stay, switching back on is this one value.
-const MASCOT_PILOT = false;
+// The mascot is for young people only (DECISIONS 35): the server hands out no other, so the app shows
+// whatever it gets. Adults show their photo or initials.
 
 const state = {
   activeTab: 'sessions',
@@ -83,7 +82,7 @@ const state = {
   rankings: null,
   rankingBoard: 'LEGACY',
   photos: {},
-  // Mascot avatars by player ID: { colorId, faceId } (pilot: colour and glasses)
+  // Mascots of young people by player ID: { colorId, faceId, headId, hairId }
   avatars: {},
   avatarDraft: null,
   rankingMonth: '',
@@ -112,7 +111,7 @@ const mockDb = {
   // Profile pictures by player ID; the demo draws a few itself (demoPhotos)
   photos: null,
   // Mascot avatars by player ID, a few preset in the demo
-  avatars: { 'p-ben': { colorId: 'blue', faceId: 'none' }, 'p-david': { colorId: 'teal', faceId: 'round_glasses' }, 'p-gustav': { colorId: 'orange', faceId: 'sunglasses' }, 'p-ida': { colorId: 'mint', faceId: 'sport_glasses' } },
+  avatars: { 'p-david': { colorId: 'teal', faceId: 'round_glasses', headId: 'curls', hairId: 'brown' } },
   profileRequests: [],
   sessions: [],
   templates: [
@@ -233,6 +232,9 @@ const dom = {
   profilePhotoInput: document.getElementById('profilePhotoInput'),
   avatarBox: document.getElementById('avatarBox'),
   avatarPreview: document.getElementById('avatarPreview'),
+  avatarFigures: document.getElementById('avatarFigures'),
+  avatarHeads: document.getElementById('avatarHeads'),
+  avatarHairs: document.getElementById('avatarHairs'),
   avatarColors: document.getElementById('avatarColors'),
   avatarFaces: document.getElementById('avatarFaces'),
   avatarSaveBtn: document.getElementById('avatarSaveBtn'),
@@ -374,6 +376,9 @@ const ERROR_MESSAGES = {
   BUSY: 'Gerade speichern sehr viele gleichzeitig. Bitte versuch es gleich noch einmal, nichts wurde gespeichert.',
   INVALID_PROFILE_DATA: 'Bitte prüfe Name und Geburtsdatum. Namen beginnen mit einem Buchstaben.',
   INVALID_PHOTO: 'Das Bild passt nicht. Bitte nimm ein JPEG, PNG oder WebP.',
+  PHOTO_NOT_FOR_YOUTH: 'In der Jugend gibt es kein Foto. Wähle stattdessen dein Maskottchen.',
+  AVATAR_YOUTH_ONLY: 'Das Maskottchen gibt es nur in der Jugend.',
+  INVALID_AVATAR: 'Dieses Maskottchen gibt es nicht. Bitte neu wählen.',
   INVALID_EMAIL: 'Bitte gib eine gültige E-Mail-Adresse ein, zum Beispiel name@beispiel.de.',
   PROFILE_NO_CHANGE: 'Du hast nichts geändert.',
   PROFILE_REQUEST_CLOSED: 'Diese Anfrage ist schon erledigt.',
@@ -902,6 +907,10 @@ function demoSetAttendance(user, data) {
 }
 
 // Invented pictures for the demo: a colored circle with a figure, drawn once
+function demoIsYouth(user) {
+  return scoringRankingGroup_(user, berlinToday().substring(0, 4)) === 'YOUTH';
+}
+
 function demoPhotos() {
   if (mockDb.photos) return mockDb.photos;
   mockDb.photos = {};
@@ -1081,16 +1090,24 @@ async function runMockApi(action, data) {
       return demoProfile(user);
     }
 
-    case 'getPhotos':
-      return { photos: { ...demoPhotos() }, avatars: { ...mockDb.avatars } };
+    case 'getPhotos': {
+      // Like the server: no photos of young people, mascots only of young people
+      const youth = id => { const u = Object.values(mockDb.users).find(x => x.playerId === id); return Boolean(u) && demoIsYouth(u); };
+      const pick = (all, keep) => Object.fromEntries(Object.entries(all).filter(([id]) => keep(id)));
+      return { photos: pick(demoPhotos(), id => !youth(id)), avatars: pick(mockDb.avatars, youth) };
+    }
 
     case 'setAvatar': {
-      // Like the server: only the own avatar, only the colours and glasses of the pilot
-      const pilot = window.BmsAvatar.CATALOG.pilot;
+      // Like the server: only the own mascot, only for young people, only catalog values
+      const A = window.BmsAvatar;
       const colorId = String(data.colorId || '');
       const faceId = String(data.faceId || 'none');
-      if ((colorId && !window.BmsAvatar.colorHex(colorId)) || !pilot.face.includes(faceId)) throw apiError('INVALID_AVATAR');
-      const avatar = colorId ? { colorId, faceId } : null;
+      const headId = String(data.headId || '');
+      const hairId = String(data.hairId || '');
+      if (colorId && !demoIsYouth(user)) throw apiError('AVATAR_YOUTH_ONLY');
+      if (colorId && (!A.colorHex(colorId) || !A.CATALOG.pilot.face.includes(faceId) || !(A.CATALOG.head[headId] && A.CATALOG.head[headId].figure)
+        || !A.CATALOG.hair.some(h => h.id === hairId))) throw apiError('INVALID_AVATAR');
+      const avatar = colorId ? { colorId, faceId, headId, hairId } : null;
       if (avatar) mockDb.avatars[user.playerId] = avatar;
       else delete mockDb.avatars[user.playerId];
       return { playerId: user.playerId, avatar };
@@ -1102,6 +1119,7 @@ async function runMockApi(action, data) {
       const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(photo);
       const magic = { jpeg: '/9j/', png: 'iVBORw0KGgo', webp: 'UklGR' };
       if (photo && (!match || photo.length > 16000 || !match[2].startsWith(magic[match[1]]))) throw apiError('INVALID_PHOTO');
+      if (photo && demoIsYouth(user)) throw apiError('PHOTO_NOT_FOR_YOUTH');
       if (photo) demoPhotos()[user.playerId] = photo;
       else delete demoPhotos()[user.playerId];
       return { playerId: user.playerId, photo };
@@ -2234,9 +2252,15 @@ function setProfileBusy(busy) {
 
 // --- The own profile picture ---
 
+// Ranking group youth: no photo, the mascot instead (DECISIONS 35). The server checks the same.
+function isYouthMember() {
+  return Boolean(state.currentUser) && state.currentUser.rankingGroup === 'YOUTH';
+}
+
 function renderProfilePhoto() {
   const me = state.currentUser;
   if (!me) return;
+  if (isYouthMember()) dom.photoBox.hidden = true;
   const has = Boolean(state.photos[me.playerId]);
   dom.profilePhotoPreview.innerHTML = avatarHtml({ playerId: me.playerId, name: `${me.firstName} ${me.lastName}`, initials: `${(me.firstName || '').charAt(0)}${(me.lastName || '').charAt(0)}`.toUpperCase() }, 'avatar-big');
   dom.profilePhotoRemoveBtn.hidden = !has;
@@ -2328,7 +2352,9 @@ dom.profilePhotoRemoveBtn.addEventListener('click', () => {
   if (confirm('Dein Bild entfernen?')) savePhoto('', () => 'Bild entfernt.');
 });
 
-// --- The own mascot (pilot): feather colour and glasses ---
+// --- The own mascot of young people: figure by hairstyle, hair colour, feather colour, glasses ---
+
+const AVATAR_FIGURES = [['girl', 'Mädchen'], ['boy', 'Junge']];
 
 function avatarChoice() {
   const me = state.currentUser;
@@ -2336,44 +2362,62 @@ function avatarChoice() {
   return state.avatarDraft || saved || null;
 }
 
+function figureHeads(figure) {
+  const head = window.BmsAvatar.CATALOG.head;
+  return Object.keys(head).filter(id => head[id].figure === figure);
+}
+
+// A first tap on a figure starts a whole mascot, so the preview shows something at once
+function avatarStart(figure) {
+  return { colorId: 'red', faceId: 'none', headId: figureHeads(figure)[0], hairId: 'brown' };
+}
+
+function radioHtml(attr, id, label, on, extra = '') {
+  return `<button type="button" class="avatar-face${on ? ' is-on' : ''}" role="radio" aria-checked="${on ? 'true' : 'false'}" ${attr}="${esc(id)}"${extra}>${esc(label)}</button>`;
+}
+
+function swatchHtml(attr, id, label, hex, on, disabled) {
+  return `<button type="button" class="avatar-color${on ? ' is-on' : ''}" role="radio" aria-checked="${on ? 'true' : 'false'}" ${attr}="${esc(id)}" title="${esc(label)}" aria-label="${esc(label)}" style="background:${esc(hex)}"${disabled ? ' disabled' : ''}></button>`;
+}
+
 function renderAvatarBox() {
   const A = window.BmsAvatar;
   const me = state.currentUser;
   if (!dom.avatarBox) return;
-  dom.avatarBox.hidden = !MASCOT_PILOT || !A || !me || (state.persona === 'live' && !state.avatarsKnown);
+  dom.avatarBox.hidden = !A || !me || !isYouthMember() || (state.persona === 'live' && !state.avatarsKnown);
   if (dom.avatarBox.hidden) return;
   const saved = state.avatars[me.playerId] || null;
   const choice = avatarChoice();
-  dom.avatarPreview.innerHTML = choice
-    ? mascotHtml(choice, 'avatar-big')
-    : '<span class="avatar avatar-big avatar-initials" aria-hidden="true">?</span>';
-  dom.avatarColors.innerHTML = A.CATALOG.colors.map(c => {
-    const on = choice && choice.colorId === c.id;
-    return `<button type="button" class="avatar-color${on ? ' is-on' : ''}" role="radio" aria-checked="${on ? 'true' : 'false'}" data-color="${esc(c.id)}" title="${esc(c.label)}" aria-label="${esc(c.label)}" style="background:${esc(c.hex)}"></button>`;
-  }).join('');
-  dom.avatarFaces.innerHTML = A.CATALOG.pilot.face.map(id => {
-    const on = (choice ? choice.faceId : 'none') === id;
-    const label = id === 'none' ? 'Keine' : A.CATALOG.face[id].label;
-    return `<button type="button" class="avatar-face${on ? ' is-on' : ''}" role="radio" aria-checked="${on ? 'true' : 'false'}" data-face="${esc(id)}"${choice ? '' : ' disabled'}>${esc(label)}</button>`;
-  }).join('');
+  const figure = choice && A.CATALOG.head[choice.headId] ? A.CATALOG.head[choice.headId].figure : '';
+  dom.avatarPreview.innerHTML = (choice && mascotHtml(choice, 'avatar-big'))
+    || '<span class="avatar avatar-big avatar-initials" aria-hidden="true">?</span>';
+  dom.avatarFigures.innerHTML = AVATAR_FIGURES.map(([id, label]) => radioHtml('data-figure', id, label, figure === id)).join('');
+  dom.avatarHeads.innerHTML = figure
+    ? figureHeads(figure).map(id => radioHtml('data-head', id, A.CATALOG.head[id].label, choice.headId === id)).join('')
+    : '<span class="settings-note">Erst Mädchen oder Junge wählen.</span>';
+  dom.avatarHairs.innerHTML = A.CATALOG.hair.map(h => swatchHtml('data-hair', h.id, h.label, h.hex, choice && choice.hairId === h.id, !choice)).join('');
+  dom.avatarColors.innerHTML = A.CATALOG.colors.map(c => swatchHtml('data-color', c.id, c.label, c.hex, choice && choice.colorId === c.id, !choice)).join('');
+  dom.avatarFaces.innerHTML = A.CATALOG.pilot.face.map(id =>
+    radioHtml('data-face', id, id === 'none' ? 'Keine' : A.CATALOG.face[id].label, (choice ? choice.faceId : 'none') === id, choice ? '' : ' disabled')).join('');
   const changed = Boolean(state.avatarDraft) && JSON.stringify(state.avatarDraft) !== JSON.stringify(saved);
   dom.avatarSaveBtn.disabled = !changed;
   dom.avatarRemoveBtn.hidden = !saved;
 }
 
-dom.avatarColors.addEventListener('click', event => {
-  const button = event.target.closest('[data-color]');
-  if (!button) return;
+// One handler for all choices: each button names the one part it changes
+dom.avatarBox.addEventListener('click', event => {
+  const button = event.target.closest('[data-figure], [data-head], [data-hair], [data-color], [data-face]');
+  if (!button || button.disabled) return;
   const current = avatarChoice();
-  state.avatarDraft = { colorId: button.dataset.color, faceId: current ? current.faceId : 'none' };
-  renderAvatarBox();
-});
-
-dom.avatarFaces.addEventListener('click', event => {
-  const button = event.target.closest('[data-face]');
-  const current = avatarChoice();
-  if (!button || !current) return;
-  state.avatarDraft = { colorId: current.colorId, faceId: button.dataset.face };
+  if (button.dataset.figure) {
+    const head = current && window.BmsAvatar.CATALOG.head[current.headId];
+    if (head && head.figure === button.dataset.figure) return;
+    state.avatarDraft = current ? { ...current, headId: figureHeads(button.dataset.figure)[0] } : avatarStart(button.dataset.figure);
+  } else if (current) {
+    const part = button.dataset.head ? { headId: button.dataset.head } : button.dataset.hair ? { hairId: button.dataset.hair }
+      : button.dataset.color ? { colorId: button.dataset.color } : { faceId: button.dataset.face };
+    state.avatarDraft = { ...current, ...part };
+  }
   renderAvatarBox();
 });
 
@@ -2397,16 +2441,16 @@ async function saveAvatar(avatar, message) {
 }
 
 dom.avatarSaveBtn.addEventListener('click', () => {
-  if (state.avatarDraft) saveAvatar(state.avatarDraft, 'Federball gespeichert.');
+  if (state.avatarDraft) saveAvatar(state.avatarDraft, 'Maskottchen gespeichert.');
 });
 dom.avatarRemoveBtn.addEventListener('click', () => {
-  if (confirm('Deinen Federball entfernen?')) saveAvatar(null, 'Federball entfernt.');
+  if (confirm('Dein Maskottchen entfernen?')) saveAvatar(null, 'Maskottchen entfernt.');
 });
 
 async function loadProfileBox() {
   dom.profileBox.hidden = false;
   // The pictures need a backend that knows them
-  dom.photoBox.hidden = state.persona === 'live' && !state.photosKnown;
+  dom.photoBox.hidden = (state.persona === 'live' && !state.photosKnown) || isYouthMember();
   renderProfilePhoto();
   state.avatarDraft = null;
   renderAvatarBox();
@@ -2808,12 +2852,13 @@ function facesHtml(session) {
 // Only catalog values get here (BmsAvatar.normalize), so the markup never carries anything from outside.
 // Small circles (cards, header) show the head view, the whole figure would be too small to see there.
 function mascotHtml(avatar, cls = '', name = '') {
-  if (!MASCOT_PILOT) return '';
-  const view = /avatar-big/.test(cls) ? 'full' : 'head';
+  const view = /\bavatar-big\b/.test(cls) ? 'full' : 'head';
   const A = window.BmsAvatar;
-  if (!A || !avatar) return '';
+  if (!A || !avatar || !avatar.headId) return '';
   const pilot = A.CATALOG.pilot;
-  const config = A.normalize({ colorId: avatar.colorId, faceId: pilot.face.includes(avatar.faceId) ? avatar.faceId : 'none' });
+  const head = A.CATALOG.head[avatar.headId];
+  const config = A.normalize({ colorId: avatar.colorId, faceId: pilot.face.includes(avatar.faceId) ? avatar.faceId : 'none',
+    headId: head && head.figure ? avatar.headId : 'none', hairId: avatar.hairId });
   if (!config) return '';
   const layers = A.layers(config, view).map(l => l.kind === 'base'
     ? `<img src="${esc(A.baseSrc(config, view === 'head' ? 'avatar/v1/head/' : 'avatar/v1/'))}" alt="" loading="lazy" decoding="async" draggable="false">`

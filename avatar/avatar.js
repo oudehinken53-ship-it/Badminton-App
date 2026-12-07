@@ -50,8 +50,64 @@
     return `M${pt(r1, a0)} A${r1},${r1} 0 0 1 ${pt(r1, a1)} L${pt(r2, a1)} A${r2},${r2} 0 0 0 ${pt(r2, a0)} Z`;
   }
 
+  // Haare für die Mädchen- und Jungen-Figur der Jugend (Nutzerentscheidungen 07.12.2026, DECISIONS 35).
+  // Die Haarfarbe ist eine eigene Wahl, die Haargummis und Schleifen tragen die Federfarbe.
+  const HAIR = Object.freeze([
+    { id: 'blond', label: 'Blond', hex: '#D9A441', light: '#F0CC7A' },
+    { id: 'brown', label: 'Braun', hex: '#6B4226', light: '#8A5A36' },
+    { id: 'black', label: 'Schwarz', hex: '#2B2420', light: '#4D433C' },
+    { id: 'red', label: 'Rot', hex: '#B5471B', light: '#D86F3E' }
+  ]);
+  const hairOf = id => HAIR.find(h => h.id === id) || HAIR[1];
+  // Haaransatz um den Kopf, für alle Frisuren gleich
+  const hairCap = h => `<path d="${arcBand(33.5, 24.5, -172, -8)}" fill="${h.hex}" ${STROKE}/>` +
+    `<path d="M108,63 Q126.5,55 146,63" stroke="${h.light}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+  const bow = c => `<path d="M126.5,57 L110,48 L111,66 Z M126.5,57 L143,48 L142,66 Z" fill="${c}" ${STROKE}/>` +
+    `<circle cx="126.5" cy="57" r="4.2" fill="${c}" ${STROKE}/>`;
   const HEAD = {
     none: { label: 'Ohne', layers: [] },
+    // Mädchen: zwei Zöpfe mit Haargummis und eine Schleife. Die Zöpfe liegen hinter dem Kopf (z 10).
+    pigtails: { label: 'Zwei Zöpfe', figure: 'girl', layers: [
+      { z: 10, draw: (c, h) =>
+        `<path d="M93,82 Q78,88 76,104 Q75,118 84,124 Q86,110 92,100 Z" fill="${h.hex}" ${STROKE}/>` +
+        `<path d="M160,82 Q175,88 177,104 Q178,118 169,124 Q167,110 161,100 Z" fill="${h.hex}" ${STROKE}/>` +
+        `<path d="M83,100 Q81,108 84,116 M170,100 Q172,108 169,116" stroke="${h.light}" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+        `<ellipse cx="90" cy="88" rx="5" ry="6.5" transform="rotate(-30 90 88)" fill="${c}" ${STROKE}/>` +
+        `<ellipse cx="163" cy="88" rx="5" ry="6.5" transform="rotate(30 163 88)" fill="${c}" ${STROKE}/>` },
+      { z: 40, draw: (c, h) => hairCap(h) + bow(c) }] },
+    // Mädchen: ein Zopf hinten rechts, mit Haargummi
+    ponytail: { label: 'Ein Zopf', figure: 'girl', layers: [
+      { z: 10, draw: (c, h) =>
+        `<path d="M150,64 Q172,62 180,80 Q186,98 176,118 Q172,100 166,90 Q160,80 152,78 Z" fill="${h.hex}" ${STROKE}/>` +
+        `<path d="M171,80 Q177,92 175,106" stroke="${h.light}" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+        `<ellipse cx="158" cy="69" rx="5" ry="6.5" transform="rotate(50 158 69)" fill="${c}" ${STROKE}/>` },
+      { z: 40, draw: (c, h) => hairCap(h) }] },
+    // Mädchen: offene lange Haare bis auf die Schultern, mit Haarreif in der Federfarbe
+    long_hair: { label: 'Offene Haare', figure: 'girl', layers: [
+      { z: 10, draw: (c, h) =>
+        `<path d="M96,74 Q80,96 82,128 Q92,134 102,128 Q97,108 99,92 Z" fill="${h.hex}" ${STROKE}/>` +
+        `<path d="M157,74 Q173,96 171,128 Q161,134 151,128 Q156,108 154,92 Z" fill="${h.hex}" ${STROKE}/>` +
+        `<path d="M88,100 Q86,112 89,124 M165,100 Q167,112 164,124" stroke="${h.light}" stroke-width="2" fill="none" stroke-linecap="round"/>` },
+      { z: 40, draw: (c, h) => hairCap(h) + `<path d="${arcBand(31, 27.5, -160, -20)}" fill="${c}" ${STROKE}/>` }] },
+    // Junge: kurze, stachelige Haare
+    spiky: { label: 'Stachelhaare', figure: 'boy', layers: [{ z: 40, draw: (c, h) =>
+      `<path d="M95,82 Q93,70 99,63 L101,55 L107,60 L111,48 L118,55 L124,43 L130,53 L137,44 L142,55 L149,50 L151,61 L157,60 Q160,70 158,82 Q154,72 147,69 Q126.5,62 106,69 Q99,72 95,82 Z" fill="${h.hex}" ${STROKE}/>` +
+      `<path d="M112,58 L117,62 M125,52 L128,58 M139,55 L140,61" stroke="${h.light}" stroke-width="2.2" fill="none" stroke-linecap="round"/>` }] },
+    // Junge: Seitenscheitel, glatt zur Seite gekämmt
+    side_part: { label: 'Seitenscheitel', figure: 'boy', layers: [{ z: 40, draw: (c, h) =>
+      `<path d="M95,84 Q90,62 110,54 Q130,47 150,56 Q161,64 158,84 Q154,72 146,68 Q132,63 118,68 Q112,62 108,66 Q99,72 95,84 Z" fill="${h.hex}" ${STROKE}/>` +
+      `<path d="M112,56 Q110,61 109,66 M120,55 Q132,54 146,60 M118,61 Q132,58 150,66" stroke="${h.light}" stroke-width="2.2" fill="none" stroke-linecap="round"/>` }] },
+    // Junge: Locken
+    curls: { label: 'Locken', figure: 'boy', layers: [{ z: 40, draw: (c, h) => {
+      const [cx, cy] = ANCHORS.headCircle;
+      let out = `<path d="${arcBand(32, 23, -172, -8)}" fill="${h.hex}"/>`;
+      for (let a = -172; a <= -8; a += 20.5) {
+        const x = (cx + 29 * Math.cos(a * Math.PI / 180)).toFixed(1);
+        const y = (cy + 29 * Math.sin(a * Math.PI / 180)).toFixed(1);
+        out += `<circle cx="${x}" cy="${y}" r="8.5" fill="${h.hex}" ${STROKE}/>`;
+      }
+      return out + `<path d="M112,60 Q116,56 120,60 M131,56 Q135,52 139,56" stroke="${h.light}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    } }] },
     cap: { label: 'Baseballkappe', layers: [{ z: 40, draw: c =>
       `<path d="M98,75 A31.5,31.5 0 0 1 155,75 Z" fill="${c}" ${STROKE}/>` +
       `<path d="M126.5,58 L126.5,74 M111,64 Q106,69 105,75 M142,64 Q147,69 148,75" stroke="${INK}" stroke-opacity="0.3" stroke-width="2" fill="none"/>` +
@@ -131,7 +187,7 @@
     extra: Object.freeze(['none'])
   });
 
-  const CATALOG = Object.freeze({ styleVersion: STYLE_VERSION, colors: COLORS, head: HEAD, face: FACE, extra: EXTRA, anchors: ANCHORS, pilot: PILOT });
+  const CATALOG = Object.freeze({ styleVersion: STYLE_VERSION, colors: COLORS, hair: HAIR, head: HEAD, face: FACE, extra: EXTRA, anchors: ANCHORS, pilot: PILOT });
 
   function colorHex(colorId) {
     const color = COLORS.find(c => c.id === colorId);
@@ -145,9 +201,10 @@
       colorId: String(config.colorId || ''),
       headId: String(config.headId || 'none'),
       faceId: String(config.faceId || 'none'),
-      extraId: String(config.extraId || 'none')
+      extraId: String(config.extraId || 'none'),
+      hairId: String(config.hairId || 'brown')
     };
-    if (!colorHex(out.colorId) || !HEAD[out.headId] || !FACE[out.faceId] || !EXTRA[out.extraId]) return null;
+    if (!colorHex(out.colorId) || !HAIR.some(h => h.id === out.hairId) || !HEAD[out.headId] || !FACE[out.faceId] || !EXTRA[out.extraId]) return null;
     return out;
   }
 
@@ -182,8 +239,9 @@
     const c = normalize(config);
     const hex = c ? colorHex(c.colorId) : '#A8A29E';
     const out = [{ z: 20, kind: 'base' }];
+    const hair = c ? hairOf(c.hairId) : HAIR[1];
     if (c) [HEAD[c.headId], FACE[c.faceId], EXTRA[c.extraId]].forEach(part => part.layers.forEach(l =>
-      out.push({ z: l.z, kind: 'svg', markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" aria-hidden="true">${l.draw(hex)}</svg>` })));
+      out.push({ z: l.z, kind: 'svg', markup: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" aria-hidden="true">${l.draw(hex, hair)}</svg>` })));
     return out.sort((a, b) => a.z - b.z);
   }
 

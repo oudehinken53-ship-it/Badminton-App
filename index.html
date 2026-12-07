@@ -64,6 +64,7 @@
           <option value="ben">Ben Schmidt (Spieler)</option>
           <option value="orga">Olaf Orga (Trainer)</option>
           <option value="admin">Ada Admin (Administrator)</option>
+          <option value="david">David Dorn (Jugend)</option>
         </select>
       </div>
     </div>
@@ -351,21 +352,27 @@
           <div class="profile-avatar-head">
             <span id="avatarPreview" class="profile-avatar-preview"></span>
             <div>
-              <p class="profile-avatar-title">Dein Federball <span class="profile-avatar-pilot">Pilot</span></p>
-              <p class="settings-note">Erscheint überall dort, wo du kein Bild hast. Farben dürfen mehrfach vorkommen.</p>
+              <p class="profile-avatar-title">Dein Maskottchen</p>
+              <p class="settings-note">Statt eines Fotos zeigt die App bei der Jugend dein Maskottchen. Alle Mitglieder sehen es neben deinem Namen.</p>
             </div>
           </div>
+          <p class="profile-avatar-label" id="avatarFiguresLabel">Figur</p>
+          <div id="avatarFigures" class="avatar-faces" role="radiogroup" aria-labelledby="avatarFiguresLabel"></div>
+          <p class="profile-avatar-label" id="avatarHeadsLabel">Frisur</p>
+          <div id="avatarHeads" class="avatar-faces" role="radiogroup" aria-labelledby="avatarHeadsLabel"></div>
+          <p class="profile-avatar-label" id="avatarHairsLabel">Haarfarbe</p>
+          <div id="avatarHairs" class="avatar-colors" role="radiogroup" aria-labelledby="avatarHairsLabel"></div>
           <p class="profile-avatar-label" id="avatarColorsLabel">Federfarbe</p>
           <div id="avatarColors" class="avatar-colors" role="radiogroup" aria-labelledby="avatarColorsLabel"></div>
           <p class="profile-avatar-label" id="avatarFacesLabel">Brille</p>
           <div id="avatarFaces" class="avatar-faces" role="radiogroup" aria-labelledby="avatarFacesLabel"></div>
           <div class="profile-photo-actions">
-            <button id="avatarSaveBtn" class="btn btn-secondary" type="button" disabled>Federball speichern</button>
-            <button id="avatarRemoveBtn" class="btn btn-decline" type="button" hidden>Federball entfernen</button>
+            <button id="avatarSaveBtn" class="btn btn-secondary" type="button" disabled>Maskottchen speichern</button>
+            <button id="avatarRemoveBtn" class="btn btn-decline" type="button" hidden>Maskottchen entfernen</button>
           </div>
         </div>
         <p class="settings-label">Name und Kontakt <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoProfile" aria-label="Erklärung: Meine Daten"><span aria-hidden="true">i</span></button></p>
-        <p id="infoProfile" class="info-text" hidden>Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat. Die E-Mail-Adresse gilt sofort. Nur du und die Admins sehen sie.</p>
+        <p id="infoProfile" class="info-text" hidden>Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat. Die E-Mail-Adresse gilt sofort. Nur du und die Admins sehen sie. Das Geburtsdatum sehen nur du, die Trainer und die Admins.</p>
         <div class="profile-field"><label for="profileFirstName">Vorname</label><input id="profileFirstName" class="demo-selector" type="text" maxlength="50" autocomplete="given-name"></div>
         <div class="profile-field"><label for="profileLastName">Nachname</label><input id="profileLastName" class="demo-selector" type="text" maxlength="50" autocomplete="family-name"></div>
         <div class="profile-field"><label for="profileBirthDate">Geburtsdatum</label><input id="profileBirthDate" class="demo-selector" type="date" min="1900-01-01"></div>
