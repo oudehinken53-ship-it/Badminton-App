@@ -287,6 +287,7 @@ const dom = {
   saveTemplateBtn: document.getElementById('saveTemplateBtn'),
   attendanceDue: document.getElementById('attendanceDue'),
   attendanceBox: document.getElementById('attendanceBox'),
+  attendanceSub: document.getElementById('attendanceSub'),
   attendanceStatus: document.getElementById('attendanceStatus'),
   attendanceSelf: document.getElementById('attendanceSelf'),
   attendanceSelfPresent: document.getElementById('attendanceSelfPresent'),
@@ -675,6 +676,25 @@ loadStoredReads();
 // Sample data for the demo: everything relative to today, so that the new functions can always be shown
 const DEMO_RULES = { ...BMS_SCORING_DEFAULT_RULES, attendanceFrom: '2000-01-01', validFrom: '2000-01-01' };
 const demoRules = [DEMO_RULES];
+// Like live: sign-ups count, until 09:00 on the morning after the training (DECISIONS 28)
+const DEMO_ATTENDANCE_MODE = 'SIGNUP';
+
+function demoSignupCutoff(session) {
+  return new Date(`${scoringAddDays_(session.dateLocal, 1)}T09:00:00`);
+}
+
+// Closing in the demo: every confirmed sign-up without an entry becomes attendance, as attendanceFromSignups_
+function demoAttendanceFromSignups(session, actorId, at) {
+  let added = 0;
+  Object.entries(session.registrations).forEach(([playerId, value]) => {
+    if (value !== 'CONFIRMED' || session.attendance[playerId]) return;
+    session.attendance[playerId] = 'PRESENT';
+    session.attendanceMeta[playerId] = { version: 1, by: actorId, at };
+    session.audit.push({ playerId, actorId, oldState: 'UNKNOWN', newState: 'PRESENT', reason: 'Zusage bis 9 Uhr', createdAt: at });
+    added++;
+  });
+  return added;
+}
 
 function berlinToday() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
@@ -715,7 +735,7 @@ function buildDemoSessions() {
         venue: t.venue,
         startLocal: t.startLocal,
         endLocal: t.endLocal,
-        status: offset < 0 ? 'CLOSED' : 'OPEN',
+        status: 'OPEN',
         confirmedCount: 0,
         registrations: {},
         attendance: {},
@@ -725,16 +745,18 @@ function buildDemoSessions() {
       };
       Object.entries(habits).forEach(([playerId, pattern]) => {
         const every = pattern[t.templateId];
-        if (!every) return;
+        if (!every || Math.abs(offset) % every !== 0) return;
         session.registrations[playerId] = 'CONFIRMED';
         session.signupOrder = (session.signupOrder || []).concat(playerId);
         session.confirmedCount++;
-        // The last days stay open, so that attendance can be tried out
-        if (offset < -3 && Math.abs(offset) % every === 0) {
-          session.attendance[playerId] = 'PRESENT';
-          session.attendanceMeta[playerId] = { version: 1, by: 'p-orga', at: `${dateLocal}T21:00:00Z` };
-        }
       });
+      // Past the cutoff the night run has closed the session and the sign-ups became attendance.
+      // Yesterday's session stays open until 09:00, so that a late sign-up can be tried out.
+      if (Date.now() >= demoSignupCutoff(session).getTime()) {
+        session.status = 'CLOSED';
+        demoAttendanceFromSignups(session, 'SYSTEM', demoSignupCutoff(session).toISOString());
+        session.audit = [];
+      }
       sessions.push(session);
     });
   }
@@ -743,6 +765,10 @@ function buildDemoSessions() {
 
 function demoWindow(session) {
   if (session.status === 'CANCELED') return { state: 'CANCELED', deadline: '' };
+  if (DEMO_ATTENDANCE_MODE === 'SIGNUP') {
+    const cutoff = demoSignupCutoff(session);
+    return { state: Date.now() < cutoff.getTime() ? 'NOT_YET' : 'LOCKED', deadline: cutoff.toISOString(), opensAt: cutoff.toISOString() };
+  }
   const start = new Date(`${session.dateLocal}T${session.startLocal}:00`);
   const end = new Date(`${session.dateLocal}T${session.endLocal}:00`);
   const deadline = new Date(end.getTime() + DEMO_RULES.editWindowHours * 3600000);
@@ -798,6 +824,10 @@ function demoProgress(user, seasonYear) {
   };
 }
 
+function demoSignupUntil(session) {
+  return DEMO_ATTENDANCE_MODE === 'SIGNUP' && session.status !== 'CANCELED' ? demoSignupCutoff(session).toISOString() : '';
+}
+
 function demoAttendanceInfo(session, playerId) {
   const window = demoWindow(session);
   return { windowState: window.state, deadline: window.deadline, myState: session.attendance[playerId] || 'UNKNOWN' };
@@ -834,6 +864,7 @@ function demoGetAttendance(user, data) {
   const byName = (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
   return {
     sharedAttendance: true,
+    mode: DEMO_ATTENDANCE_MODE,
     sessionId: session.sessionId,
     windowState: window.state,
     opensAt: window.opensAt,
@@ -1150,7 +1181,7 @@ async function runMockApi(action, data) {
       const today = berlinToday();
       const view = data.allAudiences === true && user.role !== 'PLAYER' ? 'ALL' : (user.sessionView || 'ALL');
       const visible = mockDb.sessions
-        .filter(s => s.dateLocal >= today || demoWindow(s).state === 'OPEN')
+        .filter(s => s.dateLocal >= today || s.status === 'OPEN' || demoWindow(s).state === 'OPEN')
         .filter(s => matchesSessionView(s.audience, view) || s.registrations[user.playerId] === 'CONFIRMED' || s.attendance[user.playerId] === 'PRESENT');
       return visible.map(s => {
         const myReg = s.registrations[user.playerId] || 'UNDECIDED';
@@ -1171,7 +1202,8 @@ async function runMockApi(action, data) {
           trainerName: s.trainerName || '',
           groupName: s.groupName || '',
           myRegistration: myReg,
-          attendance: demoAttendanceInfo(s, user.playerId)
+          attendance: demoAttendanceInfo(s, user.playerId),
+          signupUntil: demoSignupUntil(s)
         };
       });
     }
@@ -1180,6 +1212,7 @@ async function runMockApi(action, data) {
       const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
       if (!session) throw apiError('SESSION_NOT_FOUND');
       if (session.status !== 'OPEN') throw apiError('SESSION_NOT_OPEN');
+      if (DEMO_ATTENDANCE_MODE === 'SIGNUP' && Date.now() >= demoSignupCutoff(session).getTime()) throw apiError('SESSION_NOT_OPEN');
 
       const current = session.registrations[user.playerId];
       const newState = data.state;
@@ -1296,15 +1329,16 @@ async function runMockApi(action, data) {
         firstName: u.firstName,
         lastName: u.lastName
       }));
-      return { session: { ...session, sharedAttendance: true }, roster, otherPlayers };
+      return { session: { ...session, sharedAttendance: true, attendanceMode: DEMO_ATTENDANCE_MODE }, roster, otherPlayers };
     }
 
     case 'closeSession': {
       const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
       if (!session) throw apiError('SESSION_NOT_FOUND');
-      // Closing only ends the registration, attendance and points never come from a confirmation
+      // „Zusage zählt“: closing turns the confirmed sign-ups into attendance (DECISIONS 28)
+      const awardedCount = DEMO_ATTENDANCE_MODE === 'SIGNUP' ? demoAttendanceFromSignups(session, user.playerId, new Date().toISOString()) : 0;
       session.status = 'CLOSED';
-      return { sessionId: session.sessionId, status: 'CLOSED', awardedCount: 0 };
+      return { sessionId: session.sessionId, status: 'CLOSED', awardedCount };
     }
 
     case 'cancelSession': {
@@ -1361,7 +1395,7 @@ async function runMockApi(action, data) {
       const names = Object.values(mockDb.users).filter(u => session.registrations[u.playerId] === 'CONFIRMED').map(u => u.firstName + ' ' + u.lastName);
       const canManage = user.role !== 'PLAYER';
       return {
-        session: { ...session, attendance: demoAttendanceInfo(session, user.playerId) },
+        session: { ...session, attendance: demoAttendanceInfo(session, user.playerId), signupUntil: demoSignupUntil(session) },
         myRegistration: session.registrations[user.playerId] || 'UNDECIDED',
         participants: names,
         guests: (session.guests || []).map(g => ({ ...g, canRemove: canManage || g.invitedBy === user.playerId }))
@@ -3171,8 +3205,10 @@ async function loadAttendance(sessionId) {
   }
 }
 
-function attendanceStatusText(data) {
+function attendanceStatusText(data, sessionStatus) {
   if (data.mode === 'SIGNUP') {
+    // Closed before 09:00 (a trainer closed early): the sign-ups have already become attendance
+    if (data.windowState === 'NOT_YET' && sessionStatus === 'CLOSED') return 'Abgeschlossen: Alle Zugesagten waren dabei.';
     if (data.windowState === 'NOT_YET') return `Wer bis ${formatDeadline(data.deadline)} zugesagt hat, bekommt die Punkte. Zu- und Absagen geht bis dahin oben bei „Meine Anmeldung“.`;
     if (data.windowState === 'LOCKED') return data.canCorrect ? 'Abgeschlossen: Alle Zugesagten waren dabei. Als Admin kannst du mit Begründung korrigieren.' : 'Abgeschlossen: Alle Zugesagten waren dabei.';
   }
@@ -3196,7 +3232,9 @@ function renderAttendance() {
   const myState = mine ? mine.attendanceState : 'UNKNOWN';
 
   dom.attendanceBox.hidden = false;
-  dom.attendanceStatus.textContent = attendanceStatusText(data);
+  // „Zusage zählt“: nobody enters who was there, the sign-ups decide (DECISIONS 28)
+  dom.attendanceSub.textContent = data.mode === 'SIGNUP' ? 'Wer zugesagt hat, zählt als dabei.' : 'Wer war tatsächlich da?';
+  dom.attendanceStatus.textContent = attendanceStatusText(data, state.detailSession && state.detailSession.sessionId === data.sessionId ? state.detailSession.status : '');
   const waiting = data.windowState === 'NOT_YET';
   dom.attendanceBox.classList.toggle('attendance-waiting', waiting);
   dom.attendanceBox.classList.toggle('attendance-live', data.windowState === 'OPEN');
