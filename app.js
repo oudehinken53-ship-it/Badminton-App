@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.89';
+const APP_VERSION = '2.90';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -269,6 +269,8 @@ const dom = {
   profileMemberSearch: document.getElementById('profileMemberSearch'),
   profileMemberList: document.getElementById('profileMemberList'),
   settingsViewGroup: document.getElementById('settingsViewGroup'),
+  notificationDirty: document.getElementById('notificationDirty'),
+  saveNotificationsBtn: document.getElementById('saveNotificationsBtn'),
   sessionViewHint: document.getElementById('sessionViewHint'),
   sessionViewToggle: document.getElementById('sessionViewToggle'),
   sessionViewPanel: document.getElementById('sessionViewPanel'),
@@ -2250,6 +2252,7 @@ function profileIsDirty() {
 // One check for every way of leaving a page: tabs, back button, links (Navigation 2.0, UX-Analyse 17.1)
 function unsavedWork() {
   if (state.activeTab === 'settings' && profileIsDirty()) return 'Deine Änderung an den Profildaten ist noch nicht gesendet.';
+  if (state.activeTab === 'settings' && notificationsDirty()) return 'Deine Benachrichtigungen sind noch nicht gespeichert.';
   if (state.activeTab === 'preferences' && dom.prefDirty && !dom.prefDirty.hidden) return 'Deine automatischen Zusagen sind noch nicht gespeichert.';
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
   if (state.orgaView === 'feedback' && typeof feedbackHasDraft === 'function' && feedbackHasDraft()) return 'Deine Meldung ist noch nicht gesendet.';
@@ -2587,24 +2590,114 @@ async function loadNotificationBox() {
     dom.notificationStatus.textContent = 'Auf diesem Gerät nicht möglich. Auf dem iPhone geht es nur in der über Safari installierten App, siehe Anleitung.';
     return;
   }
-  dom.notificationStatus.textContent = 'Lade …';
+  // The last known state at once, the fresh one replaces it (AT-002: it took 15-20 seconds every time)
+  const known = readNotificationCache();
+  if (known) {
+    state.notificationSettings = known.settings;
+    renderNotificationBox(known.settings, known.on);
+  }
+  else dom.notificationStatus.textContent = 'Lade …';
   try {
     const { settings, activeDevices } = await callApi('getNotificationSettings');
-    if (state.persona !== 'live') {
-      renderNotificationBox(settings, activeDevices > 0);
-      return;
-    }
-    const subscription = await currentPushSubscription();
-    // A phone can change hands: what this browser receives always belongs to whoever is signed in here
+    const subscription = state.persona === 'live' ? await currentPushSubscription() : null;
+    const on = state.persona === 'live' ? Boolean(subscription) : activeDevices > 0;
+    writeNotificationCache(settings, on);
+    // Drawn against the old state first, so choices made meanwhile stay; then the server's state is the base
+    renderNotificationBox(settings, on);
+    state.notificationSettings = settings;
+    renderNotificationDirty();
+    // A phone can change hands: what this browser receives always belongs to whoever is signed in here. Sent in
+    // the background and only when it is new for this person or the server knows no device of theirs, no longer
+    // a write under the lock before the switches show.
     if (subscription) {
       const json = subscription.toJSON();
-      await callApi('savePushSubscription', { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth });
+      const mark = `${state.currentUser?.playerId || ''}|${json.endpoint}`;
+      if (storedPushMark() !== mark || !(activeDevices > 0)) {
+        callApi('savePushSubscription', { endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth }, { quiet: true })
+          .then(() => storePushMark(mark), () => {});
+      }
     }
-    renderNotificationBox(settings, Boolean(subscription));
   } catch (err) {
-    dom.notificationStatus.textContent = `Fehler: ${err.message}`;
+    dom.notificationStatus.textContent = known ? `Nicht aktualisiert: ${err.message}` : `Fehler: ${err.message}`;
   }
 }
+
+// Only on/off per kind, nothing personal; per person, a shared phone shows nobody else's choice
+const NOTIFICATION_CACHE_KEY = 'bms_notification_settings';
+const PUSH_MARK_KEY = 'bms_push_saved';
+
+function readNotificationCache() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(NOTIFICATION_CACHE_KEY) || 'null');
+    return stored && stored.playerId === state.currentUser?.playerId ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeNotificationCache(settings, on) {
+  try {
+    localStorage.setItem(NOTIFICATION_CACHE_KEY, JSON.stringify({ playerId: state.currentUser?.playerId, settings, on }));
+  } catch {
+    // Then the next opening waits for the server again
+  }
+}
+
+function storedPushMark() {
+  try {
+    return localStorage.getItem(PUSH_MARK_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function storePushMark(mark) {
+  try {
+    localStorage.setItem(PUSH_MARK_KEY, mark);
+  } catch {
+    // Then it is sent again next time, which does no harm
+  }
+}
+
+// The switches only change what is shown; one button saves them together, like the automatic sign-ups
+function notificationChoices() {
+  const choices = {};
+  dom.notificationCategories.querySelectorAll('input[data-kind]').forEach(input => {
+    choices[input.dataset.kind] = input.checked;
+  });
+  return choices;
+}
+
+function notificationsDirty() {
+  const saved = state.notificationSettings || {};
+  return Object.entries(notificationChoices()).some(([key, value]) => value !== (saved[key] === true));
+}
+
+function renderNotificationDirty() {
+  const dirty = notificationsDirty();
+  dom.notificationDirty.hidden = !dirty;
+  dom.saveNotificationsBtn.disabled = !dirty;
+}
+
+dom.saveNotificationsBtn.addEventListener('click', async () => {
+  const choices = notificationChoices();
+  dom.saveNotificationsBtn.disabled = true;
+  dom.saveNotificationsBtn.setAttribute('aria-busy', 'true');
+  try {
+    const saved = await callApi('setNotificationSettings', { settings: choices });
+    state.notificationSettings = saved.settings;
+    writeNotificationCache(saved.settings, true);
+    dom.notificationCategories.querySelectorAll('input[data-kind]').forEach(input => {
+      input.checked = saved.settings[input.dataset.kind] === true;
+    });
+    showToast('Benachrichtigungen gespeichert ✓');
+  } catch (err) {
+    // The choices stay on screen and stay marked as not saved
+    showToast(`Fehler: ${err.message}`, 6000);
+  }
+  dom.saveNotificationsBtn.removeAttribute('aria-busy');
+  renderNotificationDirty();
+});
 
 function renderNotificationBox(settings, on) {
   const denied = state.persona === 'live' && Notification.permission === 'denied';
@@ -2616,8 +2709,14 @@ function renderNotificationBox(settings, on) {
   dom.notificationToggleBtn.setAttribute('aria-checked', String(on));
   dom.notificationToggleBtn.dataset.on = String(on);
   document.getElementById('notificationValue').textContent = denied ? 'Abgelehnt' : on ? 'Ein' : 'Aus';
+  // Choices not saved yet survive a fresh answer of the server
+  const pending = notificationsDirty() ? notificationChoices() : {};
   dom.notificationCategories.replaceChildren();
-  if (!on) return;
+  dom.saveNotificationsBtn.hidden = !on;
+  if (!on) {
+    dom.notificationDirty.hidden = true;
+    return;
+  }
   const role = state.currentUser?.role;
   Object.keys(NOTIFICATION_LABELS)
     .filter(key => (key !== 'TRAINER_ALERT' || role === 'ORGANIZER' || role === 'ADMIN') && (key !== 'SYSTEM_ALERT' || role === 'ADMIN') &&
@@ -2630,18 +2729,9 @@ function renderNotificationBox(settings, on) {
       input.type = 'checkbox';
       input.setAttribute('role', 'switch');
       input.className = 'switch-input';
-      input.checked = settings[key] === true;
-      input.addEventListener('change', async () => {
-        input.disabled = true;
-        try {
-          const saved = await callApi('setNotificationSettings', { settings: { [key]: input.checked } });
-          input.checked = saved.settings[key] === true;
-        } catch (err) {
-          input.checked = !input.checked;
-          showToast(`Fehler: ${err.message}`, 6000);
-        }
-        input.disabled = false;
-      });
+      input.dataset.kind = key;
+      input.checked = key in pending ? pending[key] : settings[key] === true;
+      input.addEventListener('change', renderNotificationDirty);
       const text = document.createElement('span');
       text.className = 'switch-text';
       text.textContent = NOTIFICATION_LABELS[key];
@@ -2651,6 +2741,7 @@ function renderNotificationBox(settings, on) {
       label.append(text, input, track);
       dom.notificationCategories.append(label);
     });
+  renderNotificationDirty();
 }
 
 async function switchPushOn() {
