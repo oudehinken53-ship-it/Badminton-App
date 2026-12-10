@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.88';
+const APP_VERSION = '2.89';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -76,6 +76,9 @@ const state = {
   currentUser: null,
   deviceToken: loadDeviceToken(),
   sessions: [],
+  // Sign-ups on their way, sessionId -> target, sent one after the other through regChain (AT-001)
+  regPending: new Map(),
+  regChain: Promise.resolve(),
   preferences: {},
   leaderboard: [],
   orgaRoster: [],
@@ -1835,6 +1838,12 @@ function drawMyRegistration(session, myRegistration) {
   dom.detailRegBtn.dataset.target = target;
   dom.detailRegBtn.className = `btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}`;
   dom.detailRegBtn.textContent = target === 'CONFIRMED' ? 'Zusagen' : 'Abmelden';
+  // Still being saved from the week: the page waits for it too
+  if (state.regPending.has(session.sessionId)) {
+    dom.detailRegBtn.disabled = true;
+    dom.detailRegBtn.setAttribute('aria-busy', 'true');
+    dom.detailRegBtn.textContent = 'Speichert …';
+  }
 }
 
 function drawSessionPage(detail) {
@@ -1946,15 +1955,14 @@ dom.detailRegBtn.addEventListener('click', async () => {
   const sessionId = state.detailSessionId;
   const stillHere = () => state.detailSessionId === sessionId;
   try {
-    const res = await callApi('setRegistration', { sessionId, state: button.dataset.target });
-    showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgemeldet');
+    // Through the same queue as the week, so card and page never write the same session at once (AT-001)
+    const res = await queueRegistration(sessionId, button.dataset.target);
     // The server confirmed it: show that at once, the reload of the list comes after
     if (stillHere() && state.detailSession && state.detailSession.sessionId === sessionId) drawMyRegistration(state.detailSession, res.state);
-    // The week is reloaded alongside: its counts changed, and only a current list may stand in for a page
-    loadSessions();
+    // The week reloads itself once the queue is empty; the page is reloaded for its list of names
     if (stillHere()) await loadSessionPage(sessionId);
   } catch (err) {
-    showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : `Fehler: ${err.message}`, err.unclear ? 8000 : 3000);
+    // The queue has already shown the message
     button.disabled = false;
     button.removeAttribute('aria-busy');
     if (err.unclear && stillHere()) loadSessionPage(sessionId);
@@ -2970,7 +2978,11 @@ function registrationButtonHtml(session) {
   // Until 29.12. the Teilnehmerliste in the sheet decides, a session without its column waits for it
   if (session.signupWaits === 'NOT_IN_SHEET') return '<span class="wk-wait">Zusage ab Wochenbeginn</span>';
   const target = registrationTarget_(session.myRegistration);
-  return `<button class="btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}">${target === 'CONFIRMED' ? 'Zusagen' : 'Abmelden'}</button>`;
+  // A sign-up still on its way keeps showing so after a reload of the list, and cannot be sent twice
+  if (state.regPending.has(session.sessionId)) {
+    return `<button class="btn wk-btn wk-pending ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}" disabled aria-busy="true">Speichert …</button>`;
+  }
+  return `<button class="btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}">${target === 'CONFIRMED' ? 'Zusagen' : 'Abmelden'}</button>`;
 }
 
 function attendanceLinkHtml(session) {
@@ -3051,26 +3063,79 @@ function wireWeekCard(card, session) {
   if (button) button.addEventListener('click', () => saveRegistration(button, session));
 }
 
+// Sign-ups one after the other without waiting (AT-001, Till ticks three trainings in a row). Each click goes into
+// a queue and is sent in turn: the server writes under its lock anyway, and one at a time no request waits there
+// for long. Only the tapped button waits and says "Speichert …", the others stay free. The card only
+// shows "angemeldet" once the server has confirmed it (AGENTS.md, rule 10). One reload of the week when the queue
+// is empty, not one per click.
 async function saveRegistration(button, session) {
-  if (button.disabled) return;
-  button.disabled = true;
-  button.setAttribute('aria-busy', 'true');
+  if (button.disabled || state.regPending.has(session.sessionId)) return;
   try {
-    const res = await callApi('setRegistration', { sessionId: session.sessionId, state: button.dataset.target });
-    showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgemeldet');
-    // The server confirmed it: the card shows it at once, the counts come with the reload
-    if (Array.isArray(state.sessions)) {
-      state.sessions = state.sessions.map(s => (s.sessionId === session.sessionId ? { ...s, myRegistration: res.state } : s));
-      renderSessions(state.sessions);
-    }
-    await loadSessions();
-  } catch (err) {
-    showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : `Fehler: ${err.message}`, err.unclear ? 8000 : 3000);
-    button.disabled = false;
-    button.removeAttribute('aria-busy');
-    if (err.code === 'SESSION_NOT_OPEN' || err.unclear || err.code === 'SHEET_WRITE_FAILED') loadSessions();
+    await queueRegistration(session.sessionId, button.dataset.target);
+  } catch {
+    // The queue has shown the message and drawn the button again
   }
 }
+
+function queueRegistration(sessionId, target) {
+  if (state.regPending.has(sessionId)) return Promise.reject(Object.assign(new Error('Wird schon gespeichert.'), { code: 'PENDING' }));
+  state.regPending.set(sessionId, target);
+  paintRegistration(sessionId);
+  const run = state.regChain.then(() => callApi('setRegistration', { sessionId, state: target }));
+  state.regChain = run.catch(() => {});
+  return run.then(res => {
+    state.regPending.delete(sessionId);
+    showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgemeldet');
+    // The server confirmed it: the card shows it at once, the counts come with the reload at the end
+    if (Array.isArray(state.sessions)) {
+      state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state } : s));
+    }
+    paintRegistration(sessionId);
+    afterRegistrations();
+    return res;
+  }, err => {
+    state.regPending.delete(sessionId);
+    // Only this session goes back to what the server last said, the other clicks stay in the queue
+    showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : `Fehler: ${err.message}`, err.unclear ? 8000 : 3000);
+    paintRegistration(sessionId);
+    afterRegistrations();
+    throw err;
+  });
+}
+
+// Redraws only the buttons of this session in place, so a button the user is about to tap is not replaced
+function paintRegistration(sessionId) {
+  const session = (state.sessions || []).find(s => s.sessionId === sessionId);
+  document.querySelectorAll('[data-reg-session]').forEach(button => {
+    if (button.dataset.regSession !== sessionId) return;
+    const pending = state.regPending.has(sessionId);
+    const target = session ? registrationTarget_(session.myRegistration) : button.dataset.target;
+    button.dataset.target = target;
+    button.className = `btn wk-btn${pending ? ' wk-pending' : ''} ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}`;
+    button.disabled = pending;
+    if (pending) button.setAttribute('aria-busy', 'true');
+    else button.removeAttribute('aria-busy');
+    button.textContent = pending ? 'Speichert …' : (target === 'CONFIRMED' ? 'Zusagen' : 'Abmelden');
+    const card = button.closest('.wk-card');
+    if (card && session) {
+      const signedUp = session.status === 'OPEN' && session.myRegistration === 'CONFIRMED';
+      card.classList.toggle('wk-in', signedUp);
+      const hidden = card.querySelector('.sr-only');
+      if (hidden) hidden.textContent = signedUpText(session);
+    }
+  });
+}
+
+function afterRegistrations() {
+  if (state.regPending.size === 0) loadSessions();
+}
+
+// Leaving the app while a sign-up is still on its way: the browser asks first, where it can
+window.addEventListener('beforeunload', event => {
+  if (state.regPending.size === 0) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 function renderSessions(allSessions) {
   const plan = planTrainingWeek_(allSessions, berlinToday());
