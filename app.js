@@ -14,6 +14,10 @@ if ('serviceWorker' in navigator) {
 
 const cfg = window.BADMINTON_CONFIG || {};
 
+// The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
+// (tests/app-version.test.mjs), so testers can say which version they have.
+const APP_VERSION = '2.86';
+
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
 const demoMode = cfg.demoMode === true || (isLocalHost && new URLSearchParams(location.search).has('demo'));
@@ -5253,9 +5257,15 @@ dom.inviteCode.addEventListener('keydown', e => {
   if (e.key === 'Enter') redeemCode();
 });
 
+function showAppVersion() {
+  document.getElementById('appVersionValue').textContent = `Version ${APP_VERSION}`;
+  document.getElementById('appVersionNote').textContent = `App-Version ${APP_VERSION}. Nenn sie bitte mit, wenn du einen Fehler meldest. Ist sie älter als erwartet: App ganz schließen und neu öffnen.`;
+}
+
 // Start Application
 function startApp() {
   dom.currentYear.textContent = String(new Date().getFullYear());
+  showAppVersion();
 
   if (demoMode) {
     mockDb.sessions = buildDemoSessions();
