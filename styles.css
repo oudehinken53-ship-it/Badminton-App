@@ -967,6 +967,81 @@ input:checked + .slider:before {
   font-size: 0.8rem;
 }
 
+/* Guest list (docs/GAESTELISTE.md): a known guest is one tap */
+.guest-list-box {
+  margin-top: 8px;
+}
+
+.guest-list-label {
+  margin: 12px 0 4px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--gray-600);
+}
+
+.guest-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.guest-list-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--gray-100);
+}
+
+.guest-pick {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 6px 4px;
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.guest-pick:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.guest-pick-name {
+  font-weight: 700;
+}
+
+.guest-pick small {
+  color: var(--gray-600);
+}
+
+.guest-join-hint {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--union-red);
+}
+
+.guest-list-row .guest-close {
+  flex: none;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 0.75rem;
+}
+
+.guest-join-note {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--gray-600);
+}
+
 /* Time and hall stand out on session cards. The hall is coded by color AND text, the colors stay
    clear of the signal colors for confirm, decline, warning and info. */
 .session-when {

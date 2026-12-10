@@ -195,10 +195,16 @@
         <details id="guestBox" class="orga-details" hidden>
           <summary>+ Gast anmelden</summary>
           <p style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;">Zum Beispiel fürs Schnuppertraining. Gäste bekommen keine Punkte.</p>
+          <div id="guestListBox" class="guest-list-box" hidden>
+            <p class="guest-list-label">Schon mal da gewesen</p>
+            <div id="guestList" class="guest-list" aria-live="polite"></div>
+            <p class="guest-list-label">Neuer Gast</p>
+          </div>
           <div style="display: flex; gap: 8px; margin-top: 8px;">
             <input id="guestName" type="text" maxlength="40" autocomplete="off" aria-label="Name des Gastes" placeholder="Name" class="demo-selector" style="flex: 1; min-width: 0; padding: 10px; font-size: 0.9rem;">
             <button id="guestAddBtn" class="btn btn-confirm" style="flex: none;">Anmelden</button>
           </div>
+          <p id="guestJoinNote" class="guest-join-note" hidden>Nur Vorname und Anfangsbuchstabe, keine Telefonnummer. Wer bleiben möchte: Beitrittserklärung im <a href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener">Download-Center des Vereins</a>.</p>
         </details>
         </section>
 

@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.90';
+const APP_VERSION = '2.91';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -184,6 +184,9 @@ const dom = {
   guestBox: document.getElementById('guestBox'),
   guestName: document.getElementById('guestName'),
   guestAddBtn: document.getElementById('guestAddBtn'),
+  guestListBox: document.getElementById('guestListBox'),
+  guestList: document.getElementById('guestList'),
+  guestJoinNote: document.getElementById('guestJoinNote'),
   orgaSessionTools: document.getElementById('orgaSessionTools'),
   orgaSessionHint: document.getElementById('orgaSessionHint'),
   orgaSessionList: document.getElementById('orgaSessionList'),
@@ -1061,7 +1064,7 @@ async function runMockApi(action, data) {
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen', 'gaesteliste'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
@@ -1459,13 +1462,40 @@ async function runMockApi(action, data) {
     case 'addGuest': {
       const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
       if (!session) throw apiError('SESSION_NOT_FOUND');
-      const label = String(data.label || '').trim();
+      mockDb.guestList = mockDb.guestList || [];
+      let known = data.guestId ? mockDb.guestList.find(g => g.guestId === data.guestId && g.status === 'ACTIVE') : null;
+      if (data.guestId && !known) throw apiError('GUEST_NOT_FOUND');
+      const label = known ? known.name : String(data.label || '').trim().replace(/\s+/g, ' ');
       if (!label) throw apiError('INVALID_GUEST_DATA');
+      if (!known) known = mockDb.guestList.find(g => g.status === 'ACTIVE' && g.name.toLowerCase() === label.toLowerCase());
       session.guests = session.guests || [];
       if (session.guests.some(g => g.label.toLowerCase() === label.toLowerCase())) throw apiError('GUEST_ALREADY_ADDED');
-      const guest = { guestId: 'gst-demo-' + Date.now(), label, invitedBy: user.playerId, invitedByName: user.firstName + ' ' + user.lastName };
+      if (!known) {
+        known = { guestId: 'gl-demo-' + Date.now(), name: label, status: 'ACTIVE' };
+        mockDb.guestList.push(known);
+      }
+      const guest = { guestId: 'gst-demo-' + Date.now(), listGuestId: known.guestId, label, invitedBy: user.playerId, invitedByName: user.firstName + ' ' + user.lastName };
       session.guests.push(guest);
       return { guestId: guest.guestId };
+    }
+
+    case 'listGuests': {
+      const canClose = user.role !== 'PLAYER';
+      const today = berlinToday();
+      const guests = (mockDb.guestList || []).filter(g => g.status === 'ACTIVE').map(g => {
+        const dates = mockDb.sessions.filter(s => s.dateLocal <= today && (s.guests || []).some(v => v.listGuestId === g.guestId)).map(s => s.dateLocal).sort();
+        return { guestId: g.guestId, name: g.name, visits: dates.length, lastVisit: dates[dates.length - 1] || '', joinHint: canClose && dates.length >= 3 };
+      });
+      guests.sort((a, b) => b.lastVisit.localeCompare(a.lastVisit));
+      return { guests, canClose, joinHintVisits: 3 };
+    }
+
+    case 'closeGuest': {
+      if (user.role === 'PLAYER') throw apiError('FORBIDDEN');
+      const guest = (mockDb.guestList || []).find(g => g.guestId === data.guestId && g.status === 'ACTIVE');
+      if (!guest) throw apiError('GUEST_NOT_FOUND');
+      guest.status = data.reason;
+      return { guestId: guest.guestId, status: data.reason };
     }
 
     case 'removeGuest': {
@@ -1910,6 +1940,7 @@ function renderGuestsLoading(count) {
 }
 
 function renderGuests(guests, isOpen) {
+  state.detailGuestListIds = new Set(guests.map(g => g.listGuestId).filter(Boolean));
   dom.detailGuestsTitle.textContent = `Gäste (${guests.length})`;
   dom.detailGuests.replaceChildren();
   guests.forEach(guest => {
@@ -1946,7 +1977,107 @@ function renderGuests(guests, isOpen) {
     dom.detailGuests.append(row);
   });
   dom.guestBox.hidden = !isOpen;
+  if (isOpen && dom.guestBox.open) loadGuestList();
 }
+
+// --- Guest list (docs/GAESTELISTE.md): pick a known guest, the server counts the visits ---
+const guestListOn = () => featureOn('gaesteliste');
+
+async function loadGuestList() {
+  const on = guestListOn();
+  dom.guestListBox.hidden = !on;
+  dom.guestJoinNote.hidden = !on;
+  dom.guestName.placeholder = on ? 'z. B. Lea K.' : 'Name';
+  if (!on) return;
+  if (!state.guestList) {
+    dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'settings-note', textContent: 'Gästeliste wird geladen …' }));
+  }
+  try {
+    state.guestList = await callApi('listGuests', {}, { quiet: true });
+  } catch (err) {
+    dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'settings-note', textContent: `Gästeliste nicht geladen: ${err.message}` }));
+    return;
+  }
+  renderGuestList();
+}
+
+function renderGuestList() {
+  const data = state.guestList;
+  if (!data) return;
+  const typed = dom.guestName.value.trim().toLowerCase();
+  const here = state.detailGuestListIds || new Set();
+  const shown = data.guests.filter(g => !typed || g.name.toLowerCase().includes(typed));
+  dom.guestList.replaceChildren();
+  if (shown.length === 0) {
+    const note = document.createElement('p');
+    note.className = 'settings-note';
+    note.textContent = data.guests.length === 0 ? 'Noch keine Gäste. Ein neuer Gast landet automatisch hier.' : 'Kein bekannter Gast mit diesem Namen.';
+    dom.guestList.append(note);
+    return;
+  }
+  shown.forEach(guest => {
+    const row = document.createElement('div');
+    row.className = 'guest-list-row';
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'guest-pick';
+    const already = here.has(guest.guestId);
+    pick.disabled = already;
+    const name = document.createElement('span');
+    name.className = 'guest-pick-name';
+    name.textContent = guest.name;
+    const meta = document.createElement('small');
+    meta.textContent = already ? 'schon angemeldet'
+      : guest.visits === 0 ? 'noch kein Besuch' : `${guest.visits}× da, zuletzt ${formatDate(guest.lastVisit)}`;
+    pick.append(name, meta);
+    if (guest.joinHint) {
+      const hint = document.createElement('span');
+      hint.className = 'guest-join-hint';
+      hint.textContent = 'Beitritt anbieten?';
+      pick.append(hint);
+    }
+    pick.setAttribute('aria-label', already ? `${guest.name}, schon angemeldet` : `${guest.name} anmelden`);
+    pick.addEventListener('click', () => addGuest({ guestId: guest.guestId }, pick));
+    row.append(pick);
+    if (data.canClose) {
+      const joined = document.createElement('button');
+      joined.type = 'button';
+      joined.className = 'btn btn-secondary guest-close';
+      joined.textContent = 'Eingetreten';
+      joined.setAttribute('aria-label', `${guest.name} ist eingetreten, aus der Gästeliste nehmen`);
+      joined.addEventListener('click', () => closeListGuest(guest, 'JOINED', joined));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-decline guest-close';
+      remove.textContent = 'Entfernen';
+      remove.setAttribute('aria-label', `${guest.name} aus der Gästeliste entfernen`);
+      remove.addEventListener('click', () => closeListGuest(guest, 'REMOVED', remove));
+      row.append(joined, remove);
+    }
+    dom.guestList.append(row);
+  });
+}
+
+async function closeListGuest(guest, reason, button) {
+  const question = reason === 'JOINED'
+    ? `${guest.name} ist eingetreten? Der Eintrag verschwindet aus der Gästeliste, die Besuche bleiben.`
+    : `${guest.name} aus der Gästeliste entfernen? Die Besuche bleiben.`;
+  if (!confirm(question)) return;
+  button.disabled = true;
+  try {
+    await callApi('closeGuest', { guestId: guest.guestId, reason });
+    showToast(reason === 'JOINED' ? `${guest.name} ist jetzt Mitglied. Code unter Orga → Mitglieder.` : `${guest.name} entfernt.`);
+    await loadGuestList();
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`);
+    button.disabled = false;
+  }
+}
+
+dom.guestBox.addEventListener('toggle', () => {
+  if (dom.guestBox.open) loadGuestList();
+});
+dom.guestName.addEventListener('input', renderGuestList);
 
 dom.detailRegBtn.addEventListener('click', async () => {
   const button = dom.detailRegBtn;
@@ -2011,15 +2142,16 @@ async function loadTrainerSignups() {
 }
 
 
-async function addGuest() {
+async function addGuest(picked, pickButton) {
   const label = dom.guestName.value.trim();
-  if (!label) {
+  if (!picked && !label) {
     showToast(ERROR_MESSAGES.INVALID_GUEST_DATA);
     return;
   }
-  dom.guestAddBtn.disabled = true;
+  const button = pickButton || dom.guestAddBtn;
+  button.disabled = true;
   try {
-    await callApi('addGuest', { sessionId: state.detailSessionId, label });
+    await callApi('addGuest', Object.assign({ sessionId: state.detailSessionId }, picked || { label }));
     dom.guestName.value = '';
     showToast('Gast angemeldet.');
     // The week shows the guests too: reloaded alongside, so it may stand in for a page again
@@ -2028,11 +2160,11 @@ async function addGuest() {
   } catch (err) {
     showToast(`Fehler: ${err.message}`, 6000);
   } finally {
-    dom.guestAddBtn.disabled = false;
+    button.disabled = false;
   }
 }
 
-dom.guestAddBtn.addEventListener('click', addGuest);
+dom.guestAddBtn.addEventListener('click', () => addGuest());
 dom.guestName.addEventListener('keydown', e => {
   if (e.key === 'Enter') addGuest();
 });
