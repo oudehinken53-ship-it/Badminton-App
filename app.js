@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.86';
+const APP_VERSION = '2.87';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -336,11 +336,28 @@ const dom = {
   archiveApplyBtn: document.getElementById('archiveApplyBtn')
 };
 
-// Toast Notification
+// Toast Notification. An error message of the server just now gets a button "Melden" (web/meldung.js).
+let toastTimer = null;
 function showToast(message, duration = 3000) {
-  dom.toast.textContent = message;
+  const report = Boolean(lastProblem) && Date.now() - lastProblem.atMs < 2000 && String(message).includes(lastProblem.message) &&
+    Boolean(state.currentUser) && featureOn('meldungen') && typeof openFeedbackFromError === 'function';
+  dom.toast.replaceChildren(document.createTextNode(message));
+  dom.toast.classList.toggle('with-action', report);
+  if (report) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = 'Melden';
+    btn.addEventListener('click', () => {
+      dom.toast.classList.remove('show');
+      openFeedbackFromError();
+    });
+    dom.toast.append(btn);
+    duration = Math.max(duration, 7000);
+  }
   dom.toast.classList.add('show');
-  setTimeout(() => dom.toast.classList.remove('show'), duration);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => dom.toast.classList.remove('show'), duration);
 }
 
 // Everything that ends up in innerHTML goes through here
@@ -348,6 +365,9 @@ function esc(value) {
   const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   return String(value).replace(/[&<>"']/g, c => map[c]);
 }
+
+// The last error message of the server, for "Melden" (web/meldung.js). Code, text and time only.
+let lastProblem = null;
 
 const ERROR_MESSAGES = {
   UNAUTHENTICATED: 'Bitte melde dich mit deinem Einladungscode an.',
@@ -427,6 +447,7 @@ function apiError(code, writing = false) {
   const err = new Error(unclear ? UNCLEAR_WRITE_MESSAGE : (ERROR_MESSAGES[code] || `Unerwarteter Fehler (${code}). Nichts wurde gespeichert.`));
   err.code = code;
   err.unclear = unclear;
+  lastProblem = { code, message: err.message, at: new Date().toISOString(), atMs: Date.now() };
   return err;
 }
 
@@ -1025,11 +1046,13 @@ async function runMockApi(action, data) {
   if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) return teamMockApi(action, data, user);
   // Trainer-Abrechnung (web/abrechnung.js) ebenso
   if (typeof CLAIM_ACTIONS !== 'undefined' && CLAIM_ACTIONS.has(action)) return claimMockApi(action, data, user);
+  // Problem melden (web/meldung.js) ebenso
+  if (typeof FEEDBACK_ACTIONS !== 'undefined' && FEEDBACK_ACTIONS.has(action)) return feedbackMockApi(action, data, user);
 
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
@@ -2064,6 +2087,7 @@ function applyUser(me) {
   document.querySelectorAll('.orga-manager-only').forEach(el => { el.hidden = !canManage; });
   // Abrechnung nur mit dem Schalter, für Trainer und Admins
   document.getElementById('meClaimsCard').hidden = !(canManage && featureOn('trainerAbrechnung'));
+  document.getElementById('feedbackCard').hidden = !featureOn('meldungen');
   document.getElementById('orgaMenuClaimReview').hidden = !(me.role === 'ADMIN' && featureOn('trainerAbrechnung'));
   document.getElementById('orgaMenuKnowledge').hidden = !me.canKnowledge;
   // Same group as Team-Wissen: trainers, board and admins. The tournament app has its own club key for writing.
@@ -2207,6 +2231,7 @@ function unsavedWork() {
   if (state.activeTab === 'settings' && profileIsDirty()) return 'Deine Änderung an den Profildaten ist noch nicht gesendet.';
   if (state.activeTab === 'preferences' && dom.prefDirty && !dom.prefDirty.hidden) return 'Deine automatischen Zusagen sind noch nicht gespeichert.';
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
+  if (state.orgaView === 'feedback' && typeof feedbackHasDraft === 'function' && feedbackHasDraft()) return 'Deine Meldung ist noch nicht gesendet.';
   return '';
 }
 
@@ -3838,7 +3863,7 @@ function showOrgaView(view) {
     el.hidden = el.id !== `orga-${view}`;
   });
   // Meine Abrechnung is a sub page of Ich (Navigation 2.0)
-  document.getElementById('meMain').hidden = view === 'claims';
+  document.getElementById('meMain').hidden = view === 'claims' || view === 'feedback';
 }
 
 // The settings page has its own back button, it asks first when data is not sent yet
@@ -3856,6 +3881,8 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
     if (btn.dataset.orgaView === 'features') loadFeatures();
     if (btn.dataset.orgaView === 'claims' && typeof openClaims === 'function') openClaims();
     if (btn.dataset.orgaView === 'claimReview' && typeof openClaimReview === 'function') openClaimReview();
+    if (btn.dataset.orgaView === 'feedback' && typeof openFeedback === 'function') openFeedback();
+    if (btn.dataset.orgaView === 'feedbackInbox' && typeof openFeedbackInbox === 'function') openFeedbackInbox();
   });
 });
 
@@ -4372,6 +4399,9 @@ async function loadOrgaTab() {
   dom.orgaMenuSystem.hidden = !isAdmin;
   document.getElementById('orgaMenuHealth').hidden = !isAdmin;
   document.getElementById('orgaMenuFeatures').hidden = !isAdmin;
+  // Admins keep their inbox also with the switch off: what was sent before stays readable
+  document.getElementById('orgaMenuFeedback').hidden = !isAdmin;
+  if (isAdmin && typeof refreshFeedbackCount === 'function') refreshFeedbackCount();
   dom.orgaMenuProfiles.hidden = !canManage;
   // The board only gets the group "Verein", nothing to load for that
   if (!canManage) return;
@@ -4412,6 +4442,8 @@ function orgaTodoItems(sessions, today, profileRequests, isAdmin) {
 function renderOrgaTodo() {
   const isAdmin = state.currentUser?.role === 'ADMIN';
   const items = orgaTodoItems(state.orgaSessions, berlinToday(), state.profileRequestCount || 0, isAdmin);
+  const reports = state.feedbackOpenCount || 0;
+  if (isAdmin && reports > 0) items.push({ view: 'feedbackInbox', count: reports, text: reports === 1 ? 'neue Meldung von Mitgliedern' : 'neue Meldungen von Mitgliedern' });
   const box = document.getElementById('orgaTodo');
   const list = document.getElementById('orgaTodoList');
   box.hidden = items.length === 0;

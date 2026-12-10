@@ -1738,3 +1738,27 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .member-invite strong { display: block; margin: 4px 0; font-size: 1.3rem; letter-spacing: 0.08em; user-select: all; }
 .team-sections button { flex: 1 1 0; }
 .team-sections button[aria-pressed="true"] { color: var(--union-white); background: var(--union-red); border-color: var(--union-red); }
+
+/* Problem melden (web/meldung.js) */
+.toast.with-action { pointer-events: none; display: flex; align-items: center; gap: 12px; text-align: left; }
+.toast.show.with-action { pointer-events: auto; }
+.toast-action { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 10px; background: transparent; color: var(--union-white); font: inherit; font-weight: 800; cursor: pointer; }
+.feedback-label { display: block; margin: 10px 0 4px; font-size: 0.85rem; font-weight: 700; color: var(--gray-900); }
+.feedback-text { width: 100%; padding: 10px; font: inherit; font-size: 0.95rem; border: 1px solid var(--gray-300); border-radius: 10px; resize: vertical; }
+.feedback-hint { margin: 6px 0 12px; }
+.feedback-recording { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 700; color: var(--union-red); }
+.feedback-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--union-red); animation: feedback-blink 1s infinite; }
+@keyframes feedback-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .feedback-dot { animation: none; } }
+.feedback-error { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; font-size: 0.85rem; }
+.feedback-error input { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+.feedback-context { margin-top: 10px; font-size: 0.85rem; color: var(--gray-700); }
+.feedback-context summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.feedback-context ul { margin: 4px 0 8px 18px; overflow-wrap: anywhere; }
+.feedback-thanks { margin-bottom: 12px; }
+.feedback-entry { margin-bottom: 12px; }
+.feedback-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.feedback-date { margin-left: auto; font-size: 0.8rem; color: var(--gray-600); }
+.feedback-kind { padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 800; background: var(--gray-100); color: var(--gray-900); }
+.feedback-kind-BUG { background: var(--union-red); color: var(--union-white); }
+.feedback-message { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }

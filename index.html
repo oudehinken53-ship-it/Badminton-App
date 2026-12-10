@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.workers.dev; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.workers.dev; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>BadApp | SV Union Lohne 1920 e.V.</title>
   <meta name="description" content="Offizielle Trainings- und Anwesenheitsverwaltung der Badminton-Abteilung des SV Union Lohne 1920 e.V.">
   <link rel="stylesheet" href="styles.css">
@@ -15,7 +15,7 @@
 </head>
 <body>
   <!-- One set of line symbols for the whole app, used through the class "i" and a use element pointing at #i-NAME -->
-  <svg class="icon-sprite" aria-hidden="true" focusable="false"><defs><symbol id="i-shuttle" viewBox="0 0 24 24"><path d="M9 15 5.5 3.5h13L15 15"/><path d="M12 15V3.5M7.2 9h9.6"/><path d="M9 15h6v.5a3 3 0 0 1-6 0z"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></symbol><symbol id="i-calcheck" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4m-7 11.5 2 2 4-4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 4.8a3 3 0 0 1 0 6M18 14.3a5.6 5.6 0 0 1 3 5.7"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M9 11h6M9 15h6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M18.88 9.87L21.43 10.19L21.43 13.81L18.88 14.13A7.2 7.2 0 0 1 18.37 15.36L19.95 17.38L17.38 19.95L15.36 18.37A7.2 7.2 0 0 1 14.13 18.88L13.81 21.43L10.19 21.43L9.87 18.88A7.2 7.2 0 0 1 8.64 18.37L6.62 19.95L4.05 17.38L5.63 15.36A7.2 7.2 0 0 1 5.12 14.13L2.57 13.81L2.57 10.19L5.12 9.87A7.2 7.2 0 0 1 5.63 8.64L4.05 6.62L6.62 4.05L8.64 5.63A7.2 7.2 0 0 1 9.87 5.12L10.19 2.57L13.81 2.57L14.13 5.12A7.2 7.2 0 0 1 15.36 5.63L17.38 4.05L19.95 6.62L18.37 8.64A7.2 7.2 0 0 1 18.88 9.87Z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></symbol><symbol id="i-whistle" viewBox="0 0 24 24"><circle cx="8" cy="14" r="5"/><path d="M8 9h13v4.5h-8.4M8 14h.01"/></symbol><symbol id="i-euro" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M14.5 8.6a3.3 3.3 0 1 0 0 5.3M8.3 10.4h4.7M8.3 12.2h4.7"/></symbol><symbol id="i-idcard" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10.5" r="2"/><path d="M5.8 15.5a3.3 3.3 0 0 1 6.4 0M14.5 10h3.5M14.5 13.5h3.5"/></symbol><symbol id="i-podium" viewBox="0 0 24 24"><path d="M3 21v-7h6V8h6v9h6v4zM12 11v3"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.2"/><path d="m11 12 9-9M17 6l3 3M14.5 8.5l2 2"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5A2.5 2.5 0 0 0 8 10.5M16 6h2.5A2.5 2.5 0 0 1 16 10.5M12 13v4M9.5 17h5v4h-5z"/></symbol><symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 10v4h3l9 5V5l-9 5zM18.5 9.2a3.2 3.2 0 0 1 0 5.6M7 14l1.4 6h2.4l-1-5"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.4 15h9.2"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7M12 17h.01"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol><symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/><path d="m8.6 13.3-1.6 7.7 5-2.7 5 2.7-1.6-7.7"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3.5h3.5M4 13a8 8 0 0 0 14.6 4.5M20 20v-3.5h-3.5"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2h.01"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol><symbol id="i-ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol></defs></svg>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false"><defs><symbol id="i-shuttle" viewBox="0 0 24 24"><path d="M9 15 5.5 3.5h13L15 15"/><path d="M12 15V3.5M7.2 9h9.6"/><path d="M9 15h6v.5a3 3 0 0 1-6 0z"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></symbol><symbol id="i-calcheck" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4m-7 11.5 2 2 4-4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 4.8a3 3 0 0 1 0 6M18 14.3a5.6 5.6 0 0 1 3 5.7"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M9 11h6M9 15h6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M18.88 9.87L21.43 10.19L21.43 13.81L18.88 14.13A7.2 7.2 0 0 1 18.37 15.36L19.95 17.38L17.38 19.95L15.36 18.37A7.2 7.2 0 0 1 14.13 18.88L13.81 21.43L10.19 21.43L9.87 18.88A7.2 7.2 0 0 1 8.64 18.37L6.62 19.95L4.05 17.38L5.63 15.36A7.2 7.2 0 0 1 5.12 14.13L2.57 13.81L2.57 10.19L5.12 9.87A7.2 7.2 0 0 1 5.63 8.64L4.05 6.62L6.62 4.05L8.64 5.63A7.2 7.2 0 0 1 9.87 5.12L10.19 2.57L13.81 2.57L14.13 5.12A7.2 7.2 0 0 1 15.36 5.63L17.38 4.05L19.95 6.62L18.37 8.64A7.2 7.2 0 0 1 18.88 9.87Z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></symbol><symbol id="i-whistle" viewBox="0 0 24 24"><circle cx="8" cy="14" r="5"/><path d="M8 9h13v4.5h-8.4M8 14h.01"/></symbol><symbol id="i-euro" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M14.5 8.6a3.3 3.3 0 1 0 0 5.3M8.3 10.4h4.7M8.3 12.2h4.7"/></symbol><symbol id="i-idcard" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10.5" r="2"/><path d="M5.8 15.5a3.3 3.3 0 0 1 6.4 0M14.5 10h3.5M14.5 13.5h3.5"/></symbol><symbol id="i-podium" viewBox="0 0 24 24"><path d="M3 21v-7h6V8h6v9h6v4zM12 11v3"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.2"/><path d="m11 12 9-9M17 6l3 3M14.5 8.5l2 2"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5A2.5 2.5 0 0 0 8 10.5M16 6h2.5A2.5 2.5 0 0 1 16 10.5M12 13v4M9.5 17h5v4h-5z"/></symbol><symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 10v4h3l9 5V5l-9 5zM18.5 9.2a3.2 3.2 0 0 1 0 5.6M7 14l1.4 6h2.4l-1-5"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.4 15h9.2"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7M12 17h.01"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol><symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/><path d="m8.6 13.3-1.6 7.7 5-2.7 5 2.7-1.6-7.7"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3.5h3.5M4 13a8 8 0 0 0 14.6 4.5M20 20v-3.5h-3.5"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2h.01"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol><symbol id="i-ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol></defs></svg>
 
   <!-- Shows while the app waits for the server: a shuttlecock flying over the net -->
   <div id="loadingIndicator" class="loading-indicator" role="status" aria-live="polite" hidden>
@@ -405,6 +405,11 @@
         <div class="settings-section-body">
         <button id="installGearBtn" class="btn btn-primary" type="button" style="width: 100%; margin-bottom: 8px;" hidden>App installieren</button>
         <p class="settings-note"><a href="hilfe.html">Häufige Fragen, App installieren, Benachrichtigungen</a></p>
+        <button id="feedbackCard" class="link-card" type="button" data-orga-view="feedback" hidden>
+          <svg class="i link-card-icon" aria-hidden="true"><use href="#i-mega"/></svg>
+          <span class="link-card-text"><strong>Problem melden</strong><span>Fehler, Frage oder Idee, als Text oder Sprachnachricht</span></span>
+          <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+        </button>
         <p id="appVersionNote" class="settings-note"></p>
         </div>
       </details>
@@ -415,6 +420,13 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Meine Abrechnung</h2>
         <div id="claimBody" aria-live="polite"></div>
+      </div>
+
+      <!-- Problem melden (web/meldung.js), nur mit dem Schalter "meldungen" -->
+      <div id="orga-feedback" class="orga-view" hidden>
+        <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
+        <h2 class="section-title">Problem melden</h2>
+        <div id="feedbackBody" aria-live="polite"></div>
       </div>
     </section>
 
@@ -453,6 +465,7 @@
           <h3 class="orga-group-title">Administration</h3>
           <button id="orgaMenuSystem" class="orga-menu-item" type="button" data-orga-view="system" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-sliders"/></svg> Wertung &amp; Punkte<span>Punktkorrektur, Saison archivieren</span></button>
           <button id="orgaMenuHealth" class="orga-menu-item" type="button" data-orga-view="health" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-warn"/></svg> Systemprüfung<span>Tabellen, Abschlüsse, Automatik</span></button>
+          <button id="orgaMenuFeedback" class="orga-menu-item" type="button" data-orga-view="feedbackInbox" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-mega"/></svg> Meldungen<span id="orgaMenuFeedbackCount">Fehler, Fragen und Ideen der Mitglieder</span></button>
           <button id="orgaMenuFeatures" class="orga-menu-item" type="button" data-orga-view="features" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-flask"/></svg> Funktionsfreigaben<span>Neue Funktionen erst für Admins, dann für alle</span></button>
         </div>
       </div>
@@ -638,6 +651,13 @@
         <div id="featureList" aria-live="polite"></div>
       </div>
 
+      <!-- Eingang der Meldungen (web/meldung.js), nur für Admins -->
+      <div id="orga-feedbackInbox" class="orga-view" hidden>
+        <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
+        <h2 class="section-title">Meldungen</h2>
+        <div id="feedbackInbox" aria-live="polite"></div>
+      </div>
+
       <div id="orga-system" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Wertung &amp; Punkte</h2>
@@ -712,5 +732,6 @@
   <script src="mannschaft.js"></script>
   <script src="trainerabrechnung.js"></script>
   <script src="abrechnung.js"></script>
+  <script src="meldung.js"></script>
 </body>
 </html>
