@@ -1712,7 +1712,15 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .me-btn:focus-visible { outline: 2px solid var(--union-white); outline-offset: 2px; }
 .wk-filter { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
 .wk-filter-label { display: flex; align-items: center; gap: 2px; padding: 0; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gray-600); }
-.wk-filter .segmented { margin-bottom: 4px; }
+.wk-filter .segmented { flex: 1 1 auto; min-width: 0; margin-bottom: 4px; }
+.wk-filter-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px; margin-left: -10px; background: none; border: 1px solid transparent; border-radius: 999px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+.wk-filter-toggle:focus-visible { outline: 2px solid var(--union-red); outline-offset: 2px; }
+.wk-filter-chev { transform: rotate(90deg); transition: transform 0.15s; }
+.wk-filter-toggle[aria-expanded="true"] .wk-filter-chev { transform: rotate(-90deg); }
+/* A narrowed view stands out, so missing sessions are no riddle */
+.wk-filter-toggle.is-filtered { margin-left: 0; background: var(--union-red-light); border-color: var(--union-red); color: var(--union-red-dark); }
+.wk-filter-row { display: flex; align-items: center; gap: 4px; }
+.wk-filter-row .info-btn { margin: -12px -10px -8px 0; }
 .link-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 12px 0; padding: 10px 14px; background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-md); font: inherit; color: var(--gray-900); text-align: left; cursor: pointer; }
 .link-card:focus-visible { outline: 2px solid var(--union-red); outline-offset: 2px; }
 .link-card-icon { flex: none; width: 22px; height: 22px; color: var(--union-red); }

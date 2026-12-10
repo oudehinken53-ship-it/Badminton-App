@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.87';
+const APP_VERSION = '2.88';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -62,6 +62,7 @@ const NOTIFICATION_LABELS = {
   TEAM: 'Mannschaft: Erinnerung an die Vorabfrage, Aufstellung, Änderungen am Spieltag'
 };
 const SESSION_VIEW_LABELS = { ALL: 'Alle Termine', ADULT: 'Nur Erwachsene', YOUTH: 'Nur Jugend' };
+const SESSION_VIEW_SHORT = { ALL: 'Alle', ADULT: 'Erwachsene', YOUTH: 'Jugend' };
 const matchesSessionView = (audience, view) => !view || view === 'ALL' || (audience || 'ADULT') === view;
 const WEEKDAYS = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 
@@ -266,6 +267,9 @@ const dom = {
   profileMemberList: document.getElementById('profileMemberList'),
   settingsViewGroup: document.getElementById('settingsViewGroup'),
   sessionViewHint: document.getElementById('sessionViewHint'),
+  sessionViewToggle: document.getElementById('sessionViewToggle'),
+  sessionViewPanel: document.getElementById('sessionViewPanel'),
+  sessionViewCurrent: document.getElementById('sessionViewCurrent'),
   notificationBox: document.getElementById('notificationBox'),
   notificationStatus: document.getElementById('notificationStatus'),
   notificationToggleBtn: document.getElementById('notificationToggleBtn'),
@@ -2199,7 +2203,16 @@ function syncSettingsDialog() {
   dom.settingsViewGroup.querySelectorAll('input[name="sessionView"]').forEach(input => {
     input.checked = input.value === view;
   });
+  // The folded line names the choice, a narrowed view is marked so nobody wonders about missing sessions
+  dom.sessionViewCurrent.textContent = SESSION_VIEW_SHORT[view] || view;
+  dom.sessionViewToggle.classList.toggle('is-filtered', view !== 'ALL');
 }
+
+function setSessionViewOpen(open) {
+  dom.sessionViewPanel.hidden = !open;
+  dom.sessionViewToggle.setAttribute('aria-expanded', String(open));
+}
+dom.sessionViewToggle.addEventListener('click', () => setSessionViewOpen(dom.sessionViewPanel.hidden));
 
 // Name and picture in the header open "Ich", with a history entry for the back button of the phone
 dom.settingsBtn.addEventListener('click', () => {
@@ -2744,6 +2757,8 @@ dom.settingsViewGroup.addEventListener('change', async event => {
     const saved = await callApi('setSessionView', { view });
     state.currentUser.sessionView = saved.sessionView;
     showToast(`Angezeigte Trainings: ${SESSION_VIEW_LABELS[saved.sessionView] || saved.sessionView}`);
+    // Saved: fold the choice away again, the line above names it
+    setSessionViewOpen(false);
     await loadSessions();
     if (document.getElementById('tab-preferences').classList.contains('active')) await loadPreferences();
   } catch (err) {

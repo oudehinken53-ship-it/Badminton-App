@@ -96,13 +96,19 @@
       <p id="sessionViewHint" class="session-view-hint" hidden></p>
       <!-- Trainingsfilter, was under the gear (Navigation 2.0) -->
       <fieldset id="settingsViewGroup" class="settings-group wk-filter" hidden>
-        <legend class="wk-filter-label">Angezeigte Trainings <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoSessionView" aria-label="Erklärung: Angezeigte Trainings"><span aria-hidden="true">i</span></button></legend>
-        <div class="segmented">
-          <label><input type="radio" name="sessionView" value="ALL"><span>Alle</span></label>
-          <label><input type="radio" name="sessionView" value="ADULT"><span>Erwachsene</span></label>
-          <label><input type="radio" name="sessionView" value="YOUTH"><span>Jugend</span></label>
+        <!-- Folded by default on every start, one line shows the choice (AT-005). Only the choice is stored. -->
+        <legend class="wk-filter-label"><button id="sessionViewToggle" class="wk-filter-toggle" type="button" aria-expanded="false" aria-controls="sessionViewPanel">Angezeigt: <span id="sessionViewCurrent">Alle</span> <svg class="i wk-filter-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></legend>
+        <div id="sessionViewPanel" class="wk-filter-panel" hidden>
+          <div class="wk-filter-row">
+            <div class="segmented">
+              <label><input type="radio" name="sessionView" value="ALL"><span>Alle</span></label>
+              <label><input type="radio" name="sessionView" value="ADULT"><span>Erwachsene</span></label>
+              <label><input type="radio" name="sessionView" value="YOUTH"><span>Jugend</span></label>
+            </div>
+            <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoSessionView" aria-label="Erklärung: Angezeigte Trainings"><span aria-hidden="true">i</span></button>
+          </div>
+          <p id="infoSessionView" class="info-text" hidden>Nur die Anzeige. In welcher Rangliste du gewertet wirst, ändert sich dadurch nicht. Termine, für die du zugesagt hast, bleiben immer sichtbar.</p>
         </div>
-        <p id="infoSessionView" class="info-text" hidden>Nur die Anzeige. In welcher Rangliste du gewertet wirst, ändert sich dadurch nicht. Termine, für die du zugesagt hast, bleiben immer sichtbar.</p>
       </fieldset>
       <!-- The training week first: today or the next session big, the rest of the week compact (DECISIONS 22) -->
       <div class="wk-head">
