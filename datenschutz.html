@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Datenschutz | BadApp</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/png" href="logo.png">
+  <meta name="theme-color" content="#E1031F">
+  <style>
+    .help { max-width: 640px; margin: 0 auto; padding: 16px; line-height: 1.5; }
+    .help h1 { font-size: 1.4rem; margin: 8px 0; }
+    .help h2 { font-size: 1.1rem; margin: 0 0 8px; }
+    .help section { background: #fff; border-radius: 12px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+    .help ul { padding-left: 22px; margin: 8px 0; }
+    .help li { margin-bottom: 6px; }
+    .help p { margin: 0 0 10px; }
+    .help .back { display: inline-block; min-height: 44px; line-height: 44px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="help">
+    <a class="back" href="./index.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.25em"><path d="m15 6-6 6 6 6"/></svg> Zur App</a>
+    <h1>Datenschutz in der BadApp</h1>
+    <p>Die BadApp ist die Trainings-App der Badmintonabteilung des SV Union Lohne. Hier steht, welche Daten sie verarbeitet, wo sie liegen und wer sie sieht.</p>
+
+    <section id="verantwortlich">
+      <h2>Verantwortlich</h2>
+      <p>SV Union Lohne 1920 e.V., Badmintonabteilung, Jahnstraße 2, 49835 Wietmarschen-Lohne.</p>
+      <p>Ansprechperson für Fragen, Auskunft und Löschung ist die Abteilungsleitung Badminton, erreichbar über <a href="mailto:info@union-lohne.de">info@union-lohne.de</a> mit dem Betreff „BadApp“.</p>
+    </section>
+
+    <section id="zweck">
+      <h2>Wofür die App Daten verarbeitet</h2>
+      <p>Für die Organisation des Vereinstrainings: Anmeldung zu Terminen, Anwesenheit, eine vereinsinterne Rangliste, die Planung der Mannschaftsspieltage und die Abrechnung der Trainerstunden. Die Nutzung ist freiwillig. Das Training geht auch ohne App.</p>
+    </section>
+
+    <section id="daten">
+      <h2>Welche Daten gespeichert werden</h2>
+      <ul>
+        <li><strong>Alle Mitglieder:</strong> Vor- und Nachname, Geburtsdatum, Zu- und Absagen, Anwesenheit, Punkte der Rangliste, feste Trainingstage, Einstellungen für Benachrichtigungen. Freiwillig: E-Mail-Adresse, Profilbild (nur ab 18) oder Maskottchen.</li>
+        <li><strong>Mannschaftsspieler:</strong> Verfügbarkeit für Spieltage, Kaderzuordnung und eine Spielstärke, die nur die Planer der Mannschaft sehen.</li>
+        <li><strong>Trainer:</strong> geleistete Stunden, freiwillig Anschrift und Bankverbindung, Unterschrift und Beleg für die Abrechnung. Diese Daten sehen nur der Trainer selbst und die Abteilungsleitung.</li>
+        <li><strong>Gäste:</strong> nur Vorname und Anfangsbuchstabe des Nachnamens sowie die Zahl der Besuche. Nach 90 Tagen ohne Besuch wird der Name entfernt.</li>
+        <li><strong>Meldungen an die Admins:</strong> Text oder Sprachnachricht, wenn jemand über „Problem melden“ etwas schickt.</li>
+        <li><strong>Technisch:</strong> ein zufälliger Geräteschlüssel für die Anmeldung (gespeichert wird nur sein Hashwert) und, wenn eingeschaltet, die Adresse für Benachrichtigungen des Geräts.</li>
+      </ul>
+    </section>
+
+    <section id="sichtbarkeit">
+      <h2>Wer was sieht</h2>
+      <p>Name, Profilbild oder Maskottchen, Zusagen und Rangliste sehen alle angemeldeten Mitglieder der Abteilung. Das Geburtsdatum sehen nur die Person selbst, die Trainer und die Admins. Die E-Mail-Adresse sehen nur die Person selbst und die Admins. Außerhalb des Vereins ist nichts sichtbar. Ohne Einladungscode oder freigeschaltetes Google-Konto zeigt die App keine Daten.</p>
+    </section>
+
+    <section id="dienste">
+      <h2>Wo die Daten liegen</h2>
+      <ul>
+        <li><strong>Google:</strong> Die Daten liegen in Google Tabellen und Google Drive eines Kontos der Abteilung und werden von einem Google-Apps-Script verarbeitet. Wer sich mit einem Google-Konto anmeldet, nutzt dafür die Anmeldung von Google.</li>
+        <li><strong>Cloudflare:</strong> Ein Cloudflare Worker leitet die Anfragen der App an das Script weiter, prüft die Anmeldung und verschickt Benachrichtigungen. Er speichert keine Mitgliederdaten.</li>
+        <li><strong>GitHub:</strong> Die App selbst wird über GitHub Pages ausgeliefert. Dabei verarbeitet GitHub technische Verbindungsdaten wie die IP-Adresse.</li>
+        <li><strong>Benachrichtigungen:</strong> Laufen über den Dienst des Browsers oder Handys (zum Beispiel Google, Mozilla oder Apple).</li>
+      </ul>
+      <p>Die App nutzt keine Werbung, keine Analysewerkzeuge und keine KI-Dienste. Daten werden nicht weitergegeben oder verkauft.</p>
+    </section>
+
+    <section id="speicherdauer">
+      <h2>Wie lange die Daten bleiben</h2>
+      <p>Bei Austritt werden Maskottchen, Gerätezugänge und Vorlieben gelöscht. Anwesenheit und Punkte bleiben bis zum Ende der übernächsten Saison für die Rangliste, danach wird der Name entfernt. Daten der Trainerabrechnung bleiben so lange, wie es für die Abrechnung des Vereins nötig ist.</p>
+    </section>
+
+    <section id="rechte">
+      <h2>Deine Rechte</h2>
+      <p>Du kannst jederzeit Auskunft über deine Daten verlangen, falsche Angaben berichtigen lassen und die Löschung beantragen. Name und Geburtsdatum änderst du in der App unter „Ich“ → „Profildaten“. Für alles andere wende dich an die Abteilungsleitung. Bei Kindern und Jugendlichen können die Eltern diese Rechte wahrnehmen. Außerdem kannst du dich bei der Datenschutz-Aufsichtsbehörde beschweren, in Niedersachsen bei der Landesbeauftragten für den Datenschutz.</p>
+      <p>Wer sich mit einem Google-Konto angemeldet hat, kann den Zugriff der App in den <a href="https://myaccount.google.com/connections">Google-Kontoeinstellungen</a> widerrufen.</p>
+    </section>
+
+    <p>Stand: 11. Dezember 2026 · <a href="hilfe.html">Hilfe</a></p>
+  </main>
+</body>
+</html>
