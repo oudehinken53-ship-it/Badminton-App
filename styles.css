@@ -1131,6 +1131,13 @@ a.hall-chip { text-decoration: none; }
 .knowledge-article.archived summary { color: var(--gray-600); font-weight: 600; }
 .knowledge-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; }
 .knowledge-links { padding-left: 20px; margin: 0 0 10px; overflow-wrap: anywhere; }
+/* Verein im Ich-Tab: Links auf die Seiten des Vereins */
+.club-links { list-style: none; padding: 0; margin: 0 0 10px; }
+.club-links li + li { border-top: 1px solid var(--gray-100); }
+.club-links a { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 6px 0; font-weight: 700; color: var(--union-red); text-decoration: none; overflow-wrap: anywhere; }
+.club-links a:hover, .club-links a:focus-visible { text-decoration: underline; }
+.club-links a span { font-size: 0.85rem; font-weight: 400; color: var(--gray-600); }
+.team-bus-note { margin-top: 16px; }
 .knowledge-meta { font-size: 0.8rem; color: var(--gray-600); margin: 0 0 10px; }
 .knowledge-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .knowledge-actions .btn { flex: 1 1 40%; min-height: 44px; }

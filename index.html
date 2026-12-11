@@ -338,6 +338,7 @@
     <section id="tab-team" class="tab-content">
       <h2 class="section-title">Mannschaft</h2>
       <div id="teamBody" aria-live="polite"></div>
+      <p class="settings-note team-bus-note">Fahrt zum Auswärtsspiel? Den <a href="https://www.union-lohne.de/de/verein/vereinsbulli/" target="_blank" rel="noopener noreferrer">Vereinsbulli</a> bucht ihr über <a href="https://union-lohne.ebusy.de/" target="_blank" rel="noopener noreferrer">eBusy</a>. Fest ist er erst nach der Bestätigung, das kann bis zu einer Woche dauern.</p>
     </section>
 
     <!-- Settings: a page of its own, opened by the gear in the header -->
@@ -392,6 +393,7 @@
         <p id="profileStatus" class="settings-note" role="status"></p>
         <button id="profileSaveBtn" class="btn btn-primary" type="button">Speichern</button>
         <button id="profileWithdrawBtn" class="btn btn-decline" type="button" hidden>Anfrage zurückziehen</button>
+        <p class="settings-note">Neue Adresse, Bankverbindung oder ein anderer Beitrag? Das ändert nicht die App, sondern die Geschäftsstelle des Vereins. Die Formulare stehen im <a href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener noreferrer">Download-Center</a>, mehr unter „Verein“.</p>
         </div>
       </details>
       <button class="link-card" type="button" data-open-tab="preferences">
@@ -414,6 +416,49 @@
         <span class="link-card-text"><strong>Meine Abrechnung</strong><span>Trainerstunden im Quartal, Beleg unterschreiben</span></span>
         <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
       </button>
+      <!-- Verein: only links to the club's own pages, no names or phone numbers (they change and web/ is public) -->
+      <details id="clubSection" class="settings-section">
+        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg></span>Verein<span class="settings-section-value">SV Union Lohne</span></summary>
+        <div class="settings-section-body">
+        <p class="settings-label">Geschäftsstelle</p>
+        <p class="settings-note">Jahnstraße 2, Wietmarschen-Lohne. Dienstags 17:30–19:00 Uhr, in den Sommerferien geschlossen. Hier geht es um An- und Abmeldung, neue Adresse, Bankverbindung, Beitrag und den Stempel für die Krankenkasse.</p>
+        <ul class="club-links">
+          <li><a href="mailto:geschaeftsstelle@union-lohne.de">geschaeftsstelle@union-lohne.de<span>Formulare und Mitgliedsdaten</span></a></li>
+          <li><a href="mailto:info@union-lohne.de">info@union-lohne.de<span>Allgemeine Fragen an den Verein</span></a></li>
+          <li><a href="https://www.union-lohne.de/de/kontakt/" target="_blank" rel="noopener noreferrer">Kontakt und Öffnungszeiten<span>Seite des Vereins</span></a></li>
+        </ul>
+        <p class="settings-label">Wir sind für dich da</p>
+        <p class="settings-note">Ist dir etwas passiert, das sich nicht gut anfühlt, oder macht dir jemand Angst? Die Vertrauenspersonen des Vereins hören dir zu. Ohne deine Zustimmung erzählen sie niemandem davon, und es kostet nichts.</p>
+        <ul class="club-links">
+          <li><a href="https://www.union-lohne.de/de/vertrauenspersonen-/" target="_blank" rel="noopener noreferrer">Vertrauenspersonen<span>Gemeinsam gegen (sexualisierte) Gewalt, so erreichst du sie</span></a></li>
+        </ul>
+        <p class="settings-label">Mitgliedschaft</p>
+        <ul class="club-links">
+          <li><a href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener noreferrer">Formulare<span>Beitritt, Änderung von Mitglieds- oder Bankdaten</span></a></li>
+          <li><a href="https://www.union-lohne.de/de/verein/beitraege/" target="_blank" rel="noopener noreferrer">Mitgliedsbeiträge</a></li>
+          <li><a href="https://www.union-lohne.de/de/verein/satzung/" target="_blank" rel="noopener noreferrer">Satzung</a></li>
+        </ul>
+        <p class="settings-label">Badminton im Verein</p>
+        <ul class="club-links">
+          <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/" target="_blank" rel="noopener noreferrer">Badmintonabteilung<span>Trainingszeiten und Ansprechpersonen</span></a></li>
+          <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/jugend/" target="_blank" rel="noopener noreferrer">Kinder und Jugend</a></li>
+          <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/mannschaften/" target="_blank" rel="noopener noreferrer">Mannschaften</a></li>
+          <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/hobbys/" target="_blank" rel="noopener noreferrer">Hobbys</a></li>
+          <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/sportabzeichen/" target="_blank" rel="noopener noreferrer">Sportabzeichen<span>Bronze, Silber, Gold</span></a></li>
+        </ul>
+        <p class="settings-label">Unterwegs und Vereinskleidung</p>
+        <ul class="club-links">
+          <li><a href="https://www.union-lohne.de/de/verein/vereinsbulli/" target="_blank" rel="noopener noreferrer">Vereinsbulli<span>Wer ihn nutzen darf und was zu beachten ist</span></a></li>
+          <li><a href="https://union-lohne.ebusy.de/" target="_blank" rel="noopener noreferrer">Bulli, Clubraum oder Spiegelsaal buchen<span>Über eBusy, mit eigenem Konto</span></a></li>
+          <li><a href="https://www.jako.de/de/team/sv_union_lohne/" target="_blank" rel="noopener noreferrer">Fanshop<span>Vereinskleidung bei JAKO</span></a></li>
+        </ul>
+        <p class="settings-label">Folgen</p>
+        <ul class="club-links">
+          <li><a href="https://www.instagram.com/svunionlohne/" target="_blank" rel="noopener noreferrer">Instagram</a></li>
+          <li><a href="https://www.facebook.com/svunionlohne/" target="_blank" rel="noopener noreferrer">Facebook</a></li>
+        </ul>
+        </div>
+      </details>
       <details id="helpSection" class="settings-section">
         <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></span>Hilfe<span id="appVersionValue" class="settings-section-value"></span></summary>
         <div class="settings-section-body">
