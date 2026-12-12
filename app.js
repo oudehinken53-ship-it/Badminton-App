@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.93';
+const APP_VERSION = '2.94';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -3917,7 +3917,7 @@ function renderProgressCard(progress) {
       <div class="progress-stats">
         <div><span>Monatscup</span><strong>${rankText(progress.monthly.rank)}</strong><small>${esc(progress.monthly.points)} Punkte</small></div>
         <div><span>Jahrescup</span><strong>${rankText(progress.annual.rank)}</strong><small>${esc(progress.annual.points)} Punkte</small></div>
-        <div><span>Konstanz</span><strong>${rankText(progress.consistency.rank)}</strong><small>${esc(progress.consistency.activeWeeks)} ${progress.consistency.activeWeeks === 1 ? 'Woche' : 'Wochen'}</small></div>
+        <div><span>Dauerbrenner-Cup</span><strong>${rankText(progress.consistency.rank)}</strong><small>${esc(progress.consistency.activeWeeks)} ${progress.consistency.activeWeeks === 1 ? 'Woche' : 'Wochen'}</small></div>
       </div>
       ${levelBarHtml(progress.level)}
       ${progress.probe ? '<p class="probe-hint">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
@@ -3958,6 +3958,11 @@ function recordsHtml(progress) {
   if (r.firstRecordPending) lines.push('Dein erster Bestwert entsteht.');
   if (r.provisionalBest) lines.push(`Vorläufig neuer Bestwert in diesem Monat: ${esc(progress.monthly.points)} Punkte`);
   if (r.bestSeasonActiveWeeks !== null) lines.push(`Meiste aktive Wochen in einer Saison: ${esc(r.bestSeasonActiveWeeks)}`);
+  // Rules with stars (DECISIONS 38): the running streak with its jokers
+  if (r.streak) {
+    const jokers = r.streak.jokersLeft === 1 ? '1 Joker' : `${esc(r.streak.jokersLeft)} Joker`;
+    lines.push(`Aktuelle Serie: ${esc(r.streak.current)} ${r.streak.current === 1 ? 'Woche' : 'Wochen'} in Folge, ${jokers} übrig${r.streak.jokerJustUsed ? ' (letzte Woche hat ein Joker gerettet)' : ''}`);
+  }
   lines.push(`Längste Serie: ${esc(r.longestStreakWeeks)} ${r.longestStreakWeeks === 1 ? 'Woche' : 'Wochen'}`);
   lines.push(`Meiste Wochen mit zwei Trainings: ${esc(r.mostDoubleWeeks)}`);
   return lines.map(line => `<p>${line}</p>`).join('');

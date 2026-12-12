@@ -8,13 +8,39 @@
  * apps-script/Scoring.gs, src/BMS2_Scoring.js, web/scoring.js (demo mode only).
  */
 
+// Rules of 2027 as decided on 12.12.2026 (DECISIONS 38, docs/ERFOLGE-AM-AVATAR.md): seven levels, four
+// stars in bronze, silver and gold, a streak with two jokers. A rule row with badges.activeWeeks keeps the
+// badges of version 2027-v1, so old rows count as before.
 const BMS_SCORING_DEFAULT_RULES = Object.freeze({
-  ruleVersion: '2027-v1',
+  ruleVersion: '2027-v2',
   attendanceFrom: '2027-01-01',
   validFrom: '2027-01-01',
   enabled: true,
   weekPoints: Object.freeze([10, 5]),
   editWindowHours: 72,
+  levels: Object.freeze([
+    Object.freeze({ level: 1, name: 'Erster Aufschlag', minPoints: 0 }),
+    Object.freeze({ level: 2, name: 'Federball-Rookie', minPoints: 30 }),
+    Object.freeze({ level: 3, name: 'Hallen-Stammgast', minPoints: 80 }),
+    Object.freeze({ level: 4, name: 'Netz-Profi', minPoints: 150 }),
+    Object.freeze({ level: 5, name: 'Smash-Master', minPoints: 240 }),
+    Object.freeze({ level: 6, name: 'Hallenlegende', minPoints: 350 }),
+    Object.freeze({ level: 7, name: 'Union-Legende', minPoints: 480 })
+  ]),
+  badges: Object.freeze({
+    stars: Object.freeze({
+      DOUBLE_WEEKS: Object.freeze([5, 10, 20]),
+      GUESTS: Object.freeze([1, 3, 6]),
+      TOURNAMENTS: Object.freeze([1, 2, 3]),
+      HONOR: Object.freeze([1, 3, 5])
+    }),
+    jokers: 2,
+    flameSteps: Object.freeze([3, 5, 8, 12, 16, 24, 32])
+  })
+});
+
+// The rules of version 2027-v1, for tests and for rows written before 12.12.2026
+const BMS_SCORING_RULES_2027_V1 = Object.freeze({
   levels: Object.freeze([
     Object.freeze({ level: 1, name: 'Federball-Rookie', minPoints: 0 }),
     Object.freeze({ level: 2, name: 'Erster Aufschlag', minPoints: 10 }),
@@ -33,6 +59,17 @@ const BMS_BADGE_TITLES = Object.freeze({
   ACTIVE_35_WEEKS: { title: 'Jahres-Stammgast', description: '35 aktive Wochen in einer Saison' },
   DOUBLE_5_WEEKS: { title: 'Doppelpack', description: '5 Wochen mit mindestens 2 Trainingstagen' },
   PERSONAL_MONTH_RECORD: { title: 'Rekordjäger', description: 'Eigenen Monatsbestwert übertroffen' }
+});
+
+// The four stars in the ring of the avatar, clockwise from the top right
+const BMS_STAR_ORDER = Object.freeze(['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR']);
+const BMS_STAR_TIERS = Object.freeze(['BRONZE', 'SILVER', 'GOLD']);
+const BMS_STAR_TIER_NAMES = Object.freeze({ BRONZE: 'Bronze', SILVER: 'Silber', GOLD: 'Gold' });
+const BMS_STAR_TITLES = Object.freeze({
+  DOUBLE_WEEKS: { title: 'Doppelpack', one: 'Woche mit 2 Trainingstagen', many: 'Wochen mit 2 Trainingstagen' },
+  GUESTS: { title: 'Gastgeber', one: 'Gast mitgebracht', many: 'Gäste mitgebracht' },
+  TOURNAMENTS: { title: 'Turnier', one: 'Turnier gespielt', many: 'Turniere gespielt' },
+  HONOR: { title: 'Ehrenstern', one: 'Einsatz für den Verein', many: 'Einsätze für den Verein' }
 });
 
 // --- Calendar, all on local dates in the form YYYY-MM-DD ---
@@ -66,6 +103,31 @@ function scoringRulesForSeason_(rulesList, seasonYear) {
   return rulesList
     .filter(r => r.validFrom <= end)
     .sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0] || null;
+}
+
+function scoringAscending_(values) {
+  return Array.isArray(values) && values.length > 0 &&
+    values.every((v, i) => Number.isInteger(v) && v > 0 && (i === 0 || v > values[i - 1]));
+}
+
+// Returns what is wrong with levels and badges of a rule row, or '' when they can be used
+function scoringRulesProblem_(rules) {
+  const levels = rules.levels;
+  if (!Array.isArray(levels) || levels.length === 0) return 'levels missing';
+  const sorted = levels.slice().sort((a, b) => a.minPoints - b.minPoints);
+  if (sorted[0].minPoints !== 0) return 'the first level must start at 0 points';
+  if (sorted.some((l, i) => !Number.isFinite(l.minPoints) || !l.name || (i > 0 && l.minPoints === sorted[i - 1].minPoints))) return 'level limits must differ';
+  const badges = rules.badges || {};
+  if (badges.stars) {
+    const bad = BMS_STAR_ORDER.filter(code => badges.stars[code] !== undefined &&
+      !(scoringAscending_(badges.stars[code]) && badges.stars[code].length === BMS_STAR_TIERS.length));
+    if (bad.length) return 'stars need three rising limits: ' + bad.join(', ');
+    if (!Number.isInteger(badges.jokers) || badges.jokers < 0) return 'jokers must be a whole number';
+    if (!scoringAscending_(badges.flameSteps)) return 'flame steps must rise';
+    return '';
+  }
+  if (!scoringAscending_(badges.activeWeeks) || !Number.isInteger(badges.doubleWeeks) || badges.doubleWeeks < 1) return 'badges missing';
+  return '';
 }
 
 function scoringEarliestStart_(rulesList) {
@@ -229,9 +291,10 @@ function scoringPlayerMonths_(playerEvents) {
  * Derived on every read, so a correction also corrects the badges and a new calculation cannot
  * create a duplicate. The date is the training on which the condition was first met.
  */
-function scoringBadges_(events, playerId, seasonYear, rules, today) {
+function scoringBadges_(events, playerId, seasonYear, rules, today, extra) {
   const playerEvents = events.filter(e => e.playerId === playerId);
   const season = playerEvents.filter(e => e.seasonYear === String(seasonYear));
+  if (rules.badges && rules.badges.stars) return scoringStarBadges_(season, seasonYear, rules, extra || {});
   const earned = new Map();
   if (season.length > 0) earned.set('FIRST_TRAINING', season[0].dateLocal);
 
@@ -266,6 +329,122 @@ function scoringBadges_(events, playerId, seasonYear, rules, today) {
     const info = BMS_BADGE_TITLES[code] || { title: code, description: '' };
     return { code: code, title: info.title, description: info.description, earned: earned.has(code), earnedOn: earned.get(code) || '' };
   });
+}
+
+// Where a count of stars stands: the tier reached (null below bronze) and the next limit
+function scoringStarTier_(count, limits) {
+  let index = -1;
+  limits.forEach((limit, i) => { if (count >= limit) index = i; });
+  const next = index + 1 < limits.length ? limits[index + 1] : null;
+  return {
+    tier: index >= 0 ? BMS_STAR_TIERS[index] : null,
+    count: count,
+    next: next,
+    nextTier: next === null ? null : BMS_STAR_TIERS[index + 1]
+  };
+}
+
+/**
+ * Hallendebüt plus one entry per star. A star only appears when its source is known: guests and
+ * claims come from the caller in extra ({ guestDates, tournamentDates, honorDates }, one local date
+ * per counted guest or claim). earnedOn is the date on which the current tier was reached.
+ */
+function scoringStarBadges_(season, seasonYear, rules, extra) {
+  const inSeason = dates => Array.isArray(dates) ? dates.filter(d => String(d).substring(0, 4) === String(seasonYear)).sort() : null;
+  const sources = {
+    DOUBLE_WEEKS: season.filter(e => e.ordinal === 2).map(e => e.dateLocal),
+    GUESTS: inSeason(extra.guestDates),
+    TOURNAMENTS: inSeason(extra.tournamentDates),
+    HONOR: inSeason(extra.honorDates)
+  };
+  const first = BMS_BADGE_TITLES.FIRST_TRAINING;
+  const badges = [{ code: 'FIRST_TRAINING', title: first.title, description: first.description, earned: season.length > 0, earnedOn: season.length > 0 ? season[0].dateLocal : '' }];
+  BMS_STAR_ORDER.forEach(code => {
+    const dates = sources[code];
+    const limits = rules.badges.stars[code];
+    if (!dates || !limits) return;
+    const star = scoringStarTier_(dates.length, limits);
+    const info = BMS_STAR_TITLES[code];
+    const progress = dates.length + ' ' + (dates.length === 1 ? info.one : info.many);
+    const ahead = star.next === null ? 'höchste Stufe' : BMS_STAR_TIER_NAMES[star.nextTier] + ' ab ' + star.next;
+    badges.push({
+      code: 'STAR_' + code,
+      star: code,
+      tier: star.tier,
+      count: star.count,
+      next: star.next,
+      title: info.title + (star.tier ? ' · ' + BMS_STAR_TIER_NAMES[star.tier] : ''),
+      description: progress + ' · ' + ahead,
+      earned: star.tier !== null,
+      earnedOn: star.tier ? dates[limits[BMS_STAR_TIERS.indexOf(star.tier)] - 1] : ''
+    });
+  });
+  return badges;
+}
+
+/**
+ * Each guest counts once per season for the member who brought them. guestVisits: [{ invitedBy,
+ * dateLocal, guestKey }] of visits to sessions that took place; the caller leaves out removed visits
+ * and guests from the sheet. Returns the date of the first visit of each guest, sorted.
+ */
+function scoringGuestDates_(guestVisits, playerId, seasonYear) {
+  const first = new Map();
+  guestVisits
+    .filter(g => g.invitedBy === playerId && String(g.dateLocal).substring(0, 4) === String(seasonYear) && g.guestKey)
+    .forEach(g => {
+      if (!first.has(g.guestKey) || g.dateLocal < first.get(g.guestKey)) first.set(g.guestKey, g.dateLocal);
+    });
+  return Array.from(first.values()).sort();
+}
+
+// Index of the flame colour (0 red up to 6 violet), -1 below the first step: no flame
+function scoringFlameStep_(weeks, steps) {
+  let index = -1;
+  (steps || []).forEach((step, i) => { if (weeks >= step) index = i; });
+  return index;
+}
+
+/**
+ * Weeks in a row of the season of today with at least one visit. Weeks without an offer neither count
+ * nor break the streak. A missed week uses up one of the jokers of the season while a streak runs: the
+ * streak goes on, the week itself does not count. The running week only counts once it has a visit.
+ */
+function scoringStreak_(events, playerId, offeredDates, rules, today) {
+  const seasonYear = today.substring(0, 4);
+  const jokers = rules.badges && Number.isInteger(rules.badges.jokers) ? rules.badges.jokers : 0;
+  const thisWeek = scoringWeekStart_(today);
+  const active = new Set(events.filter(e => e.playerId === playerId && e.seasonYear === seasonYear && e.dateLocal <= today).map(e => e.weekStart));
+  const offered = offeredDates.filter(d => d.substring(0, 4) === seasonYear && d <= today).map(scoringWeekStart_);
+  const weeks = Array.from(new Set(offered.concat(Array.from(active)))).sort();
+
+  let current = 0;
+  let longest = 0;
+  let jokersLeft = jokers;
+  let jokerWeek = '';
+  weeks.forEach(week => {
+    if (active.has(week)) {
+      current++;
+      longest = Math.max(longest, current);
+    } else if (week === thisWeek) {
+      // still running, ends nothing
+    } else if (current > 0 && jokersLeft > 0) {
+      jokersLeft--;
+      jokerWeek = week;
+    } else {
+      current = 0;
+      jokerWeek = '';
+    }
+  });
+  const lastDecided = weeks.filter(w => w !== thisWeek || active.has(w)).pop() || '';
+  return {
+    current: current,
+    longest: longest,
+    jokers: jokers,
+    jokersLeft: jokersLeft,
+    // The flame is pale while the last finished week was saved by a joker
+    jokerJustUsed: current > 0 && jokerWeek !== '' && jokerWeek === lastDecided,
+    flameStep: scoringFlameStep_(current, rules.badges && rules.badges.flameSteps)
+  };
 }
 
 /**
@@ -306,14 +485,20 @@ function scoringRecords_(events, playerId, offeredDates, rules, today) {
     longestStreak = Math.max(longestStreak, streak);
   });
 
-  return {
+  const withStars = Boolean(rules.badges && rules.badges.stars);
+  const run = withStars ? scoringStreak_(events, playerId, offeredDates, rules, today) : null;
+
+  const records = {
     bestMonth: bestMonth,
     firstRecordPending: bestMonth === null,
     provisionalBest: bestMonth !== null && currentPoints > bestMonth.points && !closed.some(m => m.yearMonth === currentMonth),
     bestSeasonActiveWeeks: bestSeasonWeeks,
-    longestStreakWeeks: longestStreak,
+    longestStreakWeeks: run ? run.longest : longestStreak,
     mostDoubleWeeks: mostDoubleWeeks
   };
+  // Only rules with stars know jokers and the flame
+  if (run) records.streak = run;
+  return records;
 }
 
 /**
