@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.96';
+const APP_VERSION = '2.97';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1137,7 +1137,7 @@ async function runMockApi(action, data) {
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
@@ -2297,6 +2297,9 @@ function applyUser(me) {
   state.currentUser = me;
   // Switched new functions this person sees (Stufe 5). An older backend sends none.
   state.features = new Set(Array.isArray(me.features) ? me.features : []);
+  // The web app version on the server (recordWebAppVersion), shown under Hilfe next to the app version
+  state.serverVersion = /^\d{1,5}$/.test(String(me.serverVersion || '')) ? String(me.serverVersion) : '';
+  showAppVersion();
   // Only the first name, the header has little room. The full name is under Einstellungen.
   dom.userName.textContent = me.firstName;
   renderHeaderAvatar();
@@ -5706,8 +5709,9 @@ dom.inviteCode.addEventListener('keydown', e => {
 });
 
 function showAppVersion() {
+  const server = state.serverVersion ? ` · Server ${state.serverVersion}` : '';
   document.getElementById('appVersionValue').textContent = `Version ${APP_VERSION}`;
-  document.getElementById('appVersionNote').textContent = `App-Version ${APP_VERSION}. Nenn sie bitte mit, wenn du einen Fehler meldest. Ist sie älter als erwartet: App ganz schließen und neu öffnen.`;
+  document.getElementById('appVersionNote').textContent = `App-Version ${APP_VERSION}${server}. Nenn ${server ? 'beides' : 'sie'} bitte mit, wenn du einen Fehler meldest. Ist die App-Version älter als erwartet: App ganz schließen und neu öffnen.`;
 }
 
 // Start Application
