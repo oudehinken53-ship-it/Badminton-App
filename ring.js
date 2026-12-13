@@ -7,11 +7,13 @@
   // Level 1 to 7: white with a thin black edge, grey, bronze, silver, gold, platinum, Union-Rot
   const RINGS = [
     { name: 'white', bg: '#FFFFFF', rim: ['#FFFFFF', '#E2E8F0'], outline: true },
-    { name: 'grey', bg: 'conic-gradient(from 210deg, #9CA3AF, #C7CCD3, #A3A9B2, #CBD0D6, #9CA3AF)', rim: ['#D1D5DB', '#9CA3AF'] },
+    // Grau, Silber und Platin unterscheiden sich in Helligkeit und Glanz, nicht nur im Ton: dunkel und matt,
+    // hell mit starkem Glanz, schillernd (Rückmeldung des Nutzers 13.12.2026)
+    { name: 'grey', bg: 'conic-gradient(from 210deg, #4B5563, #7B828C, #555D6A, #868D97, #4B5563)', rim: ['#9CA3AF', '#4B5563'] },
     { name: 'bronze', bg: 'conic-gradient(from 210deg, #6B3410, #E7A35C, #9A4F1A, #F6C99A, #6B3410, #C27A3E, #6B3410)', rim: ['#F6C99A', '#9A4F1A'] },
     { name: 'silver', bg: 'conic-gradient(from 210deg, #64748B, #F1F5F9, #94A3B8, #FFFFFF, #64748B, #CBD5E1, #64748B)', rim: ['#F1F5F9', '#8391A5'] },
     { name: 'gold', bg: 'conic-gradient(from 210deg, #7A5A0B, #F6D77A, #B8860B, #FFF2B3, #8A6A12, #E8C25A, #7A5A0B)', rim: ['#FFF2B3', '#B8860B'] },
-    { name: 'platinum', bg: 'conic-gradient(from 210deg, #3E6A9E, #DCEBFF, #7FA6D6, #F4F9FF, #4F7DB5, #B9D3F2, #3E6A9E)', rim: ['#DCEBFF', '#4F7DB5'] },
+    { name: 'platinum', bg: 'conic-gradient(from 210deg, #4338CA, #C7D2FE, #22D3EE, #F5F3FF, #8B5CF6, #A5F3FC, #4338CA)', rim: ['#EDE9FE', '#6D28D9'] },
     { name: 'red', bg: 'conic-gradient(from 210deg, #7A0010, #FF6B7A, #E1031F, #FFC2C8, #9B0215, #F0414F, #7A0010)', rim: ['#FFC2C8', '#B0021A'] }
   ];
 
