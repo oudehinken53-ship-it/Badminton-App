@@ -404,6 +404,58 @@ function scoringFlameStep_(weeks, steps) {
   return index;
 }
 
+// --- Achievements at the avatar (DECISIONS 38, docs/ERFOLGE-AM-AVATAR.md) ---
+
+// Only one cup emblem in the ring: the year cup before the month cup before the Dauerbrenner-Cup
+const BMS_ACHV_CUP_ORDER = Object.freeze(['YEAR', 'MONTH', 'STREAK_CUP']);
+
+/**
+ * Ring, cup, stars and flame for everybody of one ranking group, computed once per request. Only for rules
+ * with stars. players: Map of the members of the group (as for scoringStandings_). offeredOf(playerId): the
+ * offered dates of the view of that person. extraOf(playerId): guests and claims for the stars.
+ * A cup goes to every rank 1 with real points; a month without points yet shows no month cup.
+ * Returns a Map of playerId to { level, levelName, points, cup, cups, stars, streak, flameStep, pale, jokersLeft }.
+ */
+function scoringAchievements_(events, players, seasonYear, yearMonth, rules, today, offeredOf, extraOf) {
+  const result = new Map();
+  if (!rules || !rules.badges || !rules.badges.stars) return result;
+  const season = String(seasonYear);
+  const own = events.filter(e => e.seasonYear === season && players.has(e.playerId));
+  const standings = scoringStandings_(own, players, season, yearMonth);
+  const firsts = (list, field) => new Set(list.filter(e => e.rank === 1 && e[field] > 0).map(e => e.playerId));
+  const winners = { YEAR: firsts(standings.annual, 'points'), MONTH: firsts(standings.monthly, 'points'), STREAK_CUP: firsts(standings.consistency, 'activeWeeks') };
+  const points = new Map(standings.annual.map(e => [e.playerId, e.points]));
+  const byPlayer = new Map();
+  own.forEach(e => {
+    if (!byPlayer.has(e.playerId)) byPlayer.set(e.playerId, []);
+    byPlayer.get(e.playerId).push(e);
+  });
+  players.forEach((member, playerId) => {
+    const mine = byPlayer.get(playerId) || [];
+    const total = points.get(playerId) || 0;
+    const level = scoringLevel_(total, rules);
+    const stars = {};
+    scoringStarBadges_(mine, season, rules, extraOf ? extraOf(playerId) || {} : {})
+      .filter(b => b.star)
+      .forEach(b => { stars[b.star] = b.tier; });
+    const streak = scoringStreak_(mine, playerId, offeredOf ? offeredOf(playerId) || [] : [], rules, today);
+    const cups = BMS_ACHV_CUP_ORDER.filter(cup => winners[cup].has(playerId));
+    result.set(playerId, {
+      level: level.level,
+      levelName: level.name,
+      points: total,
+      cup: cups[0] || null,
+      cups: cups,
+      stars: BMS_STAR_ORDER.map(code => stars[code] || null),
+      streak: streak.current,
+      flameStep: streak.flameStep,
+      pale: streak.jokerJustUsed,
+      jokersLeft: streak.jokersLeft
+    });
+  });
+  return result;
+}
+
 /**
  * Weeks in a row of the season of today with at least one visit. Weeks without an offer neither count
  * nor break the streak. A missed week uses up one of the jokers of the season while a streak runs: the

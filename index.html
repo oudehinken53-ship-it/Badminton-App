@@ -331,7 +331,18 @@
       <p id="settingsRankingNote" class="settings-note" hidden></p>
       <!-- Points, cups and level of the current year, moved here from the start page -->
       <div id="playerRankSummary" class="player-rank-summary" aria-live="polite"></div>
+      <button id="myRingCard" class="link-card" type="button" hidden>
+        <svg class="i link-card-icon" aria-hidden="true"><use href="#i-award"/></svg>
+        <span class="link-card-text"><strong>Mein Ring</strong><span>Level, Cups, Sterne und Serie, wie andere sie sehen</span></span>
+        <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
+      </button>
       <div id="profileBody" aria-live="polite"></div>
+    </section>
+
+    <!-- Erfolge am Avatar: the page of one person, opened from a ring on the card (web/spielerseite.js) -->
+    <section id="tab-player" class="tab-content">
+      <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
+      <div id="playerPage" class="player-page" aria-live="polite"></div>
     </section>
 
     <!-- Mannschaft: Spieltage, Vorabfrage, Aufstellung (web/mannschaft.js), nur mit dem Schalter "mannschaft" -->
@@ -409,6 +420,13 @@
         <div id="notificationCategories" class="switch-list"></div>
         <p id="notificationDirty" class="pref-dirty" role="status" hidden>Noch nicht gespeichert.</p>
         <button id="saveNotificationsBtn" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;" hidden disabled><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Benachrichtigungen speichern</button>
+        </div>
+      </details>
+      <details id="achvBox" class="settings-section" hidden>
+        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-award"/></svg></span>Meine Erfolge<span id="achvValue" class="settings-section-value"></span></summary>
+        <div class="settings-section-body">
+        <label class="switch-row"><span class="switch-text">Meine Erfolge anderen zeigen</span><input id="achvShowInput" class="switch-input" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+        <p class="settings-note">An: Wer in deiner Rangliste ist, sieht deinen Ring mit Level, Cups, Sternen und Serie und kann deine Erfolgsseite öffnen, Trainer und Admins auch. Aus: Die anderen sehen nur dein Bild. Du selbst siehst immer alles.</p>
         </div>
       </details>
       <button id="meClaimsCard" class="link-card" type="button" data-orga-view="claims" hidden>
@@ -788,10 +806,12 @@
   <script src="scoring.js"></script>
   <script src="week.js"></script>
   <script src="avatar/avatar.js"></script>
+  <script src="ring.js"></script>
   <script src="app.js"></script>
   <script src="mannschaft.js"></script>
   <script src="trainerabrechnung.js"></script>
   <script src="abrechnung.js"></script>
   <script src="meldung.js"></script>
+  <script src="spielerseite.js"></script>
 </body>
 </html>

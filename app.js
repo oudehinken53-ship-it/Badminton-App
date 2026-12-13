@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.94';
+const APP_VERSION = '2.95';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -94,6 +94,8 @@ const state = {
   avatars: {},
   avatarDraft: null,
   rankingMonth: '',
+  // The page of a person with their achievements (web/spielerseite.js)
+  playerPageId: null,
   archive: null,
   sharedSession: false,
   // Unter „Zusage zählt“: Beim Abschluss werden die Zusagen zur Anwesenheit
@@ -413,6 +415,9 @@ const ERROR_MESSAGES = {
   INVALID_PROFILE_DATA: 'Bitte prüfe Name und Geburtsdatum. Namen beginnen mit einem Buchstaben.',
   INVALID_PHOTO: 'Das Bild passt nicht. Bitte nimm ein JPEG, PNG oder WebP.',
   PHOTO_NOT_FOR_YOUTH: 'In der Jugend gibt es kein Foto. Wähle stattdessen dein Maskottchen.',
+  ACHIEVEMENTS_HIDDEN: 'Diese Person zeigt ihre Erfolge nicht.',
+  ACHIEVEMENTS_NOT_ACTIVE: 'Die Erfolge zählen ab dem Start der neuen Wertung.',
+  INVALID_SHOW_ACHIEVEMENTS: 'Diese Auswahl gibt es nicht.',
   AVATAR_YOUTH_ONLY: 'Das Maskottchen gibt es nur in der Jugend.',
   INVALID_AVATAR: 'Dieses Maskottchen gibt es nicht. Bitte neu wählen.',
   INVALID_EMAIL: 'Bitte gib eine gültige E-Mail-Adresse ein, zum Beispiel name@beispiel.de.',
@@ -590,7 +595,7 @@ async function sendApiOnce(action, data) {
 const STORED_READS = new Set(['whoami', 'listSessions', 'listTemplates', 'getPreferences', 'getProgress']);
 const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail', 'getSessionPage', 'getPhotos']);
 const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
-  'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures']);
+  'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures', 'getPlayerAchievements']);
 const READ_CACHE_KEY = 'bms_read_cache';
 const READ_CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const readCache = new Map();
@@ -978,7 +983,74 @@ function demoSignups(session) {
     .filter(id => session.registrations[id] === 'CONFIRMED')
     .map(demoPlayer)
     .filter(Boolean)
-    .map(u => ({ playerId: u.playerId, name: `${u.firstName} ${u.lastName}`, initials: `${u.firstName.charAt(0)}${u.lastName.charAt(0)}`.toUpperCase() }));
+    .map(u => {
+      const entry = { playerId: u.playerId, name: `${u.firstName} ${u.lastName}`, initials: `${u.firstName.charAt(0)}${u.lastName.charAt(0)}`.toUpperCase() };
+      const achv = demoAchv(u);
+      if (achv) entry.achv = achv;
+      return entry;
+    });
+}
+
+// Example rings for the demo (Erfolge am Avatar): one of each kind. David is young and keeps his to himself.
+const DEMO_ACHV = {
+  'p-anna': { level: 4, cup: 'STREAK_CUP', stars: ['SILVER', 'BRONZE', null, null], streak: 6, flameStep: 1, pale: false },
+  'p-ben': { level: 5, cup: 'YEAR', stars: ['GOLD', 'SILVER', 'SILVER', 'BRONZE'], streak: 26, flameStep: 5, pale: false },
+  'p-clara': { level: 3, cup: null, stars: ['BRONZE', null, null, null], streak: 3, flameStep: 0, pale: true },
+  'p-emil': { level: 1, cup: null, stars: [null, null, null, null], streak: 0, flameStep: -1, pale: false },
+  'p-fiona': { level: 2, cup: null, stars: [null, 'BRONZE', null, null], streak: 2, flameStep: -1, pale: false },
+  'p-gustav': { level: 6, cup: 'MONTH', stars: ['GOLD', 'GOLD', 'BRONZE', 'SILVER'], streak: 12, flameStep: 3, pale: false },
+  'p-hanna': { level: 7, cup: null, stars: ['GOLD', 'GOLD', 'GOLD', 'GOLD'], streak: 34, flameStep: 6, pale: false },
+  'p-ida': { level: 2, cup: null, stars: [null, null, null, null], streak: 8, flameStep: 2, pale: false },
+  'p-orga': { level: 1, cup: null, stars: [null, null, null, null], streak: 0, flameStep: -1, pale: false },
+  'p-admin': { level: 1, cup: null, stars: [null, null, null, null], streak: 0, flameStep: -1, pale: false }
+};
+const DEMO_LEVELS = ['Erster Aufschlag', 'Federball-Rookie', 'Hallen-Stammgast', 'Netz-Profi', 'Smash-Master', 'Hallenlegende', 'Union-Legende'];
+const DEMO_LEVEL_POINTS = [0, 30, 80, 150, 240, 350, 480];
+
+function demoAchv(u) {
+  const base = DEMO_ACHV[u.playerId];
+  if (!base) return null;
+  const me = mockDb.users[state.persona];
+  const own = me && me.playerId === u.playerId;
+  if (!own && u.showAchievements === false) return null;
+  return { ...base, levelName: DEMO_LEVELS[base.level - 1] };
+}
+
+function demoPlayerAchievements(user, playerId) {
+  const target = demoPlayer(playerId || user.playerId);
+  if (!target) throw apiError('PLAYER_NOT_FOUND');
+  const achv = demoAchv(target);
+  if (!achv) throw apiError('ACHIEVEMENTS_HIDDEN');
+  const points = DEMO_LEVEL_POINTS[achv.level - 1] + 12;
+  const next = DEMO_LEVEL_POINTS[achv.level];
+  const limits = { DOUBLE_WEEKS: [5, 10, 20], GUESTS: [1, 3, 6], TOURNAMENTS: [1, 2, 3], HONOR: [1, 3, 5] };
+  const counts = { BRONZE: 0, SILVER: 1, GOLD: 2 };
+  const texts = { DOUBLE_WEEKS: ['Doppelpack', 'Woche mit 2 Trainingstagen', 'Wochen mit 2 Trainingstagen'], GUESTS: ['Gastgeber', 'Gast mitgebracht', 'Gäste mitgebracht'] };
+  const stars = ['DOUBLE_WEEKS', 'GUESTS'].map((code, i) => {
+    const tier = achv.stars[i];
+    const count = tier ? limits[code][counts[tier]] : 0;
+    const nextIndex = tier ? counts[tier] + 1 : 0;
+    const nextLimit = limits[code][nextIndex] || null;
+    const names = { BRONZE: 'Bronze', SILVER: 'Silber', GOLD: 'Gold' };
+    return { star: code, tier, count, next: nextLimit, title: texts[code][0] + (tier ? ` · ${names[tier]}` : ''),
+      description: `${count} ${count === 1 ? texts[code][1] : texts[code][2]} · ${nextLimit ? `${['Bronze', 'Silber', 'Gold'][nextIndex]} ab ${nextLimit}` : 'höchste Stufe'}` };
+  });
+  const own = target.playerId === user.playerId;
+  return {
+    playerId: target.playerId, own, firstName: target.firstName, lastName: target.lastName,
+    initials: `${target.firstName.charAt(0)}${target.lastName.charAt(0)}`.toUpperCase(),
+    seasonYear: berlinToday().substring(0, 4), probe: false,
+    showAchievements: own ? target.showAchievements !== false : undefined,
+    achv, points,
+    level: { level: achv.level, name: achv.levelName, minPoints: DEMO_LEVEL_POINTS[achv.level - 1], nextName: DEMO_LEVELS[achv.level] || '',
+      nextMinPoints: next === undefined ? null : next, pointsToNext: next === undefined ? 0 : next - points,
+      fraction: next === undefined ? 1 : (points - DEMO_LEVEL_POINTS[achv.level - 1]) / (next - DEMO_LEVEL_POINTS[achv.level - 1]) },
+    cups: achv.cup ? [achv.cup] : [],
+    streak: { current: achv.streak, longest: Math.max(achv.streak, 9), jokers: 2, jokersLeft: achv.pale ? 1 : 2, jokerJustUsed: achv.pale },
+    flameSteps: [3, 5, 8, 12, 16, 24, 32],
+    stars, starOrder: ['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR'], starLimits: limits,
+    firstTraining: '2027-01-05'
+  };
 }
 
 function demoPlayer(playerId) {
@@ -1005,6 +1077,7 @@ function demoProfile(u) {
     lastName: u.lastName,
     birthDate: u.birthDate || '',
     email: u.email || '',
+    showAchievements: u.showAchievements !== false,
     pending: pending ? { ...pending.requested, createdAt: pending.createdAt } : null,
     lastDecision: u.demoLastDecision || null
   };
@@ -1064,7 +1137,7 @@ async function runMockApi(action, data) {
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen', 'gaesteliste'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
@@ -1117,6 +1190,14 @@ async function runMockApi(action, data) {
 
     case 'getProfile':
       return demoProfile(user);
+
+    case 'getPlayerAchievements':
+      return demoPlayerAchievements(user, data.playerId);
+
+    case 'setShowAchievements':
+      if (data.show !== true && data.show !== false) throw apiError('INVALID_SHOW_ACHIEVEMENTS');
+      user.showAchievements = data.show;
+      return { showAchievements: data.show };
 
     case 'requestProfileChange':
       demoAskProfileChange(user, data, user.playerId);
@@ -1601,7 +1682,7 @@ async function runMockApi(action, data) {
 
 // Navigation & Tab Switching
 // Navigation 2.0 (DECISIONS 34): pages without a tab of their own mark the tab they belong to
-const NAV_HOME = { preferences: 'sessions', leaderboard: 'profile', knowledge: 'admin' };
+const NAV_HOME = { preferences: 'sessions', leaderboard: 'profile', knowledge: 'admin', player: 'profile' };
 
 function switchTab(tabName) {
   state.activeTab = tabName;
@@ -1629,11 +1710,12 @@ function switchTab(tabName) {
   if (tabName === 'knowledge') loadKnowledge();
   if (tabName === 'team') loadTeam();
   if (tabName === 'settings') openSettings();
+  if (tabName === 'player' && typeof loadPlayerPage === 'function') loadPlayerPage();
 }
 
 // Sub pages get a history entry, so that the back button of the phone stays inside the app
 function navSnapshot() {
-  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, teamPage: typeof team !== 'undefined' ? team.page : null,
+  return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, playerId: state.playerPageId, teamPage: typeof team !== 'undefined' ? team.page : null,
     // Sub pages of the claims (sign, review, a document) get their own history entry (Navigation 2.0, Phase 5)
     claimPage: typeof claim !== 'undefined' ? claim.page : null };
 }
@@ -1667,7 +1749,9 @@ window.addEventListener('popstate', event => {
   }
   const leavesSessionPage = state.detailSessionId && !target.sessionId;
   const sameTab = target.tab === state.activeTab;
-  if (!sameTab) switchTab(target.tab);
+  const otherPlayer = target.tab === 'player' && (target.playerId || null) !== state.playerPageId;
+  state.playerPageId = target.playerId || null;
+  if (!sameTab || otherPlayer) switchTab(target.tab);
   showOrgaView(target.orgaView || 'menu');
   showSessionPage(target.sessionId || null);
   // Mannschaft: zurück vom Spieltag zur Übersicht
@@ -1723,6 +1807,15 @@ document.querySelectorAll('[data-erfolge]').forEach(btn => {
     focusPage();
   });
 });
+
+// The page of a person with their achievements, from a ring on the card or from Erfolge
+function openPlayerPage(playerId) {
+  if (!playerId) return;
+  navigate(() => {
+    state.playerPageId = playerId;
+    switchTab('player');
+  });
+}
 
 function openSession(sessionId) {
   navigate(() => {
@@ -2234,6 +2327,7 @@ function applyUser(me) {
   // Abrechnung nur mit dem Schalter, für Trainer und Admins
   document.getElementById('meClaimsCard').hidden = !(canManage && featureOn('trainerAbrechnung'));
   document.getElementById('feedbackCard').hidden = !featureOn('meldungen');
+  document.getElementById('myRingCard').hidden = !featureOn('erfolge');
   document.getElementById('orgaMenuClaimReview').hidden = !(me.role === 'ADMIN' && featureOn('trainerAbrechnung'));
   document.getElementById('orgaMenuKnowledge').hidden = !me.canKnowledge;
   // Same group as Team-Wissen: trainers, board and admins. The tournament app has its own club key for writing.
@@ -2402,6 +2496,7 @@ function germanDate(iso) {
 }
 
 function renderProfileBox(profile) {
+  if (typeof renderAchvSwitch === 'function') renderAchvSwitch(profile);
   const shown = profile.pending || profile;
   dom.profileFirstName.value = shown.firstName;
   dom.profileLastName.value = shown.lastName;
@@ -3117,10 +3212,22 @@ function avatarHtml(person, cls = '') {
 }
 
 // From right to left in the order of the sign-ups, six per row, then the next row starts
-function facesHtml(session) {
+function facesHtml(session, size) {
   const signups = Array.isArray(session.signups) ? session.signups : [];
   if (signups.length === 0) return '';
+  // Erfolge am Avatar: on the big card the ring shows level, cup, stars and streak, a tap opens the page
+  if (size === 'big' && window.BmsRing && signups.some(p => p.achv)) return ringFacesHtml(signups);
   return `<div class="wk-faces" role="list" aria-label="Zusagen">${signups.map(p => `<span role="listitem">${avatarHtml(p)}</span>`).join('')}</div>`;
+}
+
+function ringFacesHtml(signups) {
+  const items = signups.map(p => {
+    const name = p.name || '';
+    if (!p.achv) return `<span role="listitem" class="ring-plain">${avatarHtml(p)}</span>`;
+    const ring = window.BmsRing.html(p.achv, avatarHtml(p, 'avatar-in-ring'), 64);
+    return `<span role="listitem"><button class="ring-btn" type="button" data-player="${esc(p.playerId)}" aria-label="${esc(`${name} ansehen: ${window.BmsRing.describe(p.achv)}`)}">${ring}</button></span>`;
+  });
+  return `<div class="wk-rings" role="list" aria-label="Zusagen">${items.join('')}</div>`;
 }
 
 // The mascot of the pilot: the coloured base picture, glasses on top as SVG on the same 256 area.
@@ -3235,7 +3342,7 @@ function weekCard(session, size, tag) {
       <div class="wk-when${struck}">${esc(shortDate(session.dateLocal))} · ${time}</div>
       <div class="wk-where">${hallChipHtml(session.venue)}${where ? `<span>${where}</span>` : ''}</div>
       <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span></div>
-      ${facesHtml(session)}
+      ${facesHtml(session, 'big')}
       ${trainerChipHtml(session) ? `<div class="wk-trainer">${trainerChipHtml(session)}</div>` : ''}
       <div class="wk-state">${stateHtml}</div>
       ${registrationButtonHtml(session)}
@@ -3284,6 +3391,7 @@ function wireWeekCard(card, session) {
   });
   const button = card.querySelector('[data-target]');
   if (button) button.addEventListener('click', () => saveRegistration(button, session));
+  card.querySelectorAll('[data-player]').forEach(ring => ring.addEventListener('click', () => openPlayerPage(ring.dataset.player)));
 }
 
 // Sign-ups one after the other without waiting (AT-001, Till ticks three trainings in a row). Each click goes into

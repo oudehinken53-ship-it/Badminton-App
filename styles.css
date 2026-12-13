@@ -1852,3 +1852,37 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .feedback-kind { padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 800; background: var(--gray-100); color: var(--gray-900); }
 .feedback-kind-BUG { background: var(--union-red); color: var(--union-white); }
 .feedback-message { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
+
+/* Erfolge am Avatar (DECISIONS 38): ring = level, socket = cup, stars = goals, flame = streak (web/ring.js) */
+.wk-rings { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 0 0 12px; padding-top: 8px; }
+.wk-rings > span { display: inline-flex; }
+.ring-plain { width: 64px; height: 64px; display: inline-grid; place-items: center; }
+.ring-plain .avatar { width: 40px; height: 40px; font-size: 1rem; }
+.ring-btn { appearance: none; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; border-radius: 50%; line-height: 0; }
+.ring-btn:focus-visible { outline: 3px solid var(--gray-900, #0F172A); outline-offset: 4px; }
+.ring { position: relative; display: inline-block; flex: none; line-height: normal; }
+.ring-metal { display: block; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; }
+.ring-inner { display: grid; place-items: center; border-radius: 50%; background: #F8FAFC; overflow: hidden; font-weight: 800; color: #334155; }
+.ring-inner > .avatar { width: 100%; height: 100%; border: 0; box-shadow: none; font-size: inherit; }
+.ring-marks { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.player-page { display: flex; flex-direction: column; gap: 12px; }
+.player-head { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 18px; text-align: center; }
+.player-ring { margin-bottom: 8px; }
+.player-name { margin: 0; font-size: 1.4rem; font-weight: 800; }
+.player-points { margin: 0; color: var(--gray-600); }
+.player-card { display: flex; flex-direction: column; gap: 8px; }
+.player-card-title { margin: 0; font-size: 1rem; font-weight: 800; }
+.player-cups { margin: 0; padding-left: 1.2em; }
+.player-streak { display: flex; align-items: center; gap: 12px; }
+.player-streak > div { display: flex; flex-direction: column; gap: 2px; }
+.player-streak span { color: var(--gray-600); font-size: 0.9rem; }
+.player-goals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.player-goal { display: flex; align-items: center; gap: 12px; min-height: 64px; border-bottom: 1px solid var(--gray-100); }
+.player-goal:last-child { border-bottom: 0; }
+.player-goal > svg { flex: none; }
+.player-goal-text { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.player-goal-text > span { color: var(--gray-600); font-size: 0.9rem; }
+.player-goal.is-soon strong { color: var(--gray-600); }
+.player-goal-bar { display: block; height: 8px; border-radius: 4px; background: var(--gray-200); overflow: hidden; }
+.player-goal-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #94A3B8, #E1031F); }
+.player-loading, .player-error { padding: 24px 0; text-align: center; color: var(--gray-600); }

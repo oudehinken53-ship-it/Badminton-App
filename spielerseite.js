@@ -1,0 +1,103 @@
+// Erfolge am Avatar (DECISIONS 38, docs/ERFOLGE-AM-AVATAR.md): the page of a person and the switch under Ich.
+// Uses the helpers of app.js (callApi, esc, avatarHtml, levelBarHtml, formatDate, showToast) and web/ring.js.
+'use strict';
+
+const PLAYER_CUP_TEXT = { YEAR: 'Platz 1 im Jahrescup', MONTH: 'Platz 1 im Monatscup', STREAK_CUP: 'Platz 1 im Dauerbrenner-Cup' };
+const PLAYER_STAR_SOON = { TOURNAMENTS: 'Turniere im Jahr: 1, 2 oder 3. Eintragen kommt bald.', HONOR: 'Einsätze für den Verein: 1, 3 oder 5. Vorschlagen kommt bald.' };
+
+async function loadPlayerPage() {
+  const box = document.getElementById('playerPage');
+  if (!box) return;
+  const playerId = state.playerPageId || (state.currentUser && state.currentUser.playerId);
+  box.innerHTML = '<p class="player-loading">Lade …</p>';
+  try {
+    const page = await callApi('getPlayerAchievements', { playerId });
+    // Another person may have been opened in the meantime
+    if ((state.playerPageId || state.currentUser.playerId) !== playerId) return;
+    renderPlayerPage(box, page);
+  } catch (err) {
+    box.innerHTML = `<p class="player-error">${esc(err.message)}</p>`;
+  }
+}
+
+function playerStarRow(code, star, limits) {
+  const R = window.BmsRing;
+  const name = R.STAR_NAMES[code];
+  if (!star) {
+    return `<li class="player-goal is-soon">${R.starIcon(null, 44)}<div class="player-goal-text"><strong>${esc(name)}</strong>` +
+      `<span>${esc(PLAYER_STAR_SOON[code] || '')}</span></div></li>`;
+  }
+  const top = Array.isArray(limits) ? limits[limits.length - 1] : 0;
+  const goal = star.next || top || 1;
+  const percent = Math.max(0, Math.min(100, Math.round((star.count / goal) * 100)));
+  return `<li class="player-goal">${R.starIcon(star.tier, 44)}<div class="player-goal-text"><strong>${esc(star.title)}</strong>` +
+    `<span class="player-goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="${esc(name)}"><span style="width:${percent}%"></span></span>` +
+    `<span>${esc(star.description)}</span></div></li>`;
+}
+
+function renderPlayerPage(box, page) {
+  const R = window.BmsRing;
+  const person = { playerId: page.playerId, name: `${page.firstName} ${page.lastName}`, initials: page.initials };
+  const stars = new Map((page.stars || []).map(s => [s.star, s]));
+  const streak = page.streak || {};
+  const flame = streak.current > 0 && page.achv.flameStep >= 0
+    ? R.flameIcon(streak.current, page.achv.flameStep, streak.jokerJustUsed === true, 34) : '';
+  const jokers = `${streak.jokersLeft} von ${streak.jokers} Jokern übrig${streak.jokerJustUsed ? ', letzte Woche hat ein Joker die Serie gerettet' : ''}`;
+  const cups = (page.cups || []).map(c => `<li>${esc(PLAYER_CUP_TEXT[c] || c)}</li>`).join('');
+  box.innerHTML = `
+    <div class="player-head">
+      <div class="player-ring">${R.html(page.achv, avatarHtml(person, 'avatar-in-ring'), 150)}</div>
+      <h2 class="player-name">${esc(page.firstName)} ${esc(page.lastName)}</h2>
+      <p class="player-points">${esc(page.points)} Punkte in ${esc(page.seasonYear)}</p>
+      ${page.probe ? '<p class="profile-note">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
+    </div>
+    <div class="pref-card player-card">${levelBarHtml(page.level)}</div>
+    <div class="pref-card player-card">
+      <h3 class="player-card-title">Cups</h3>
+      ${cups ? `<ul class="player-cups">${cups}</ul>` : '<p class="profile-note">Noch kein Platz 1 in dieser Saison. Oben im Ring ist Platz dafür.</p>'}
+    </div>
+    <div class="pref-card player-card">
+      <h3 class="player-card-title">Serie</h3>
+      <div class="player-streak">${flame}<div><strong>${esc(streak.current || 0)} ${streak.current === 1 ? 'Woche' : 'Wochen'} in Folge</strong>
+        <span>${esc(jokers)}</span><span>Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}</span></div></div>
+    </div>
+    <div class="pref-card player-card">
+      <h3 class="player-card-title">Ziele</h3>
+      <ul class="player-goals">${(page.starOrder || R.STAR_ORDER).map(code => playerStarRow(code, stars.get(code), (page.starLimits || {})[code])).join('')}</ul>
+      ${page.firstTraining ? `<p class="profile-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
+    </div>
+    ${page.own ? `<p class="profile-note">Ob andere deine Erfolge sehen, stellst du unter Ich ein. Gerade: ${page.showAchievements ? 'sichtbar für deine Rangliste' : 'nur für dich'}.</p>` : ''}
+  `;
+}
+
+// --- Ich: "Meine Erfolge anderen zeigen" ---
+
+function renderAchvSwitch(profile) {
+  const box = document.getElementById('achvBox');
+  const input = document.getElementById('achvShowInput');
+  if (!box || !input) return;
+  const known = profile && typeof profile.showAchievements === 'boolean';
+  box.hidden = !(known && featureOn('erfolge'));
+  if (!known) return;
+  input.checked = profile.showAchievements;
+  input.disabled = false;
+  const value = document.getElementById('achvValue');
+  if (value) value.textContent = profile.showAchievements ? 'An' : 'Aus';
+}
+
+document.getElementById('achvShowInput')?.addEventListener('change', async event => {
+  const input = event.target;
+  const wanted = input.checked;
+  input.disabled = true;
+  try {
+    // Shows what the server stored, never the guess
+    const saved = await callApi('setShowAchievements', { show: wanted });
+    renderAchvSwitch({ showAchievements: saved.showAchievements });
+    showToast(saved.showAchievements ? 'Deine Rangliste sieht jetzt deine Erfolge.' : 'Deine Erfolge siehst jetzt nur du.');
+  } catch (err) {
+    input.checked = !wanted;
+    input.disabled = false;
+  }
+});
+
+document.getElementById('myRingCard')?.addEventListener('click', () => openPlayerPage(state.currentUser && state.currentUser.playerId));
