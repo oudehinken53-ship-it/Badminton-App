@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.02';
+const APP_VERSION = '3.03';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1730,7 +1730,7 @@ function switchTab(tabName) {
   if (tabName === 'profile') loadProfile();
   if (tabName === 'admin') loadOrgaTab();
   if (tabName === 'knowledge') loadKnowledge();
-  if (tabName === 'team') loadTeam();
+  if (tabName === 'team') showTeamView();
   if (tabName === 'settings') openSettings();
   if (tabName === 'player' && typeof loadPlayerPage === 'function') loadPlayerPage();
 }
@@ -1781,7 +1781,7 @@ window.addEventListener('popstate', event => {
   if (typeof team !== 'undefined' && team.page !== (target.teamPage || null)) {
     team.page = target.teamPage || null;
     team.draft = null;
-    if (state.activeTab === 'team') renderTeam();
+    if (state.activeTab === 'team') showTeamView();
   }
   // Abrechnung: back from a document to the list, from signing to the quarter
   const inClaims = state.orgaView === 'claims' || state.orgaView === 'claimReview';

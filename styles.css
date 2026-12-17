@@ -1957,3 +1957,13 @@ body:has(#tab-team.active) #installBox { display: none; }
 .team-calendar { display:flex; align-items:center; flex-wrap:wrap; }
 .team-calendar .btn { flex:1; }
 .team-calendar .info-text { flex-basis:100%; }
+
+.team-fresh {display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; color:var(--gray-700)}
+.team-fresh button {min-height:44px}
+
+/* A selected team already has a visible label above the schedule. */
+#tab-team .team-switch + .team-head .team-title { display:none; }
+#tab-team .team-switch + .team-head { align-items:center; margin-bottom:8px; }
+#tab-team .team-switch button { flex:1 1 8rem; }
+#tab-team .team-switch small { display:block; }
+#tab-team .team-sections { margin-bottom:0; }
