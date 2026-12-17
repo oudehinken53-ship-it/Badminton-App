@@ -213,7 +213,7 @@ function teamCurrent(scope,stamp) {
 
 function teamRequest(teamId,request,base) {
   return {teamId,includeTeams:true,...request,compact:true,
-    ...(request.view==='days' && !globalThis.navigator?.connection?.saveData ? {withNextPlan:true} : {}),
+    ...(request.view==='days' && !globalThis.navigator?.connection?.saveData ? {withNextPlan:true,batchRead:true} : {}),
     ...(request.view==='plan' ? {withStats:true} : {}),
     ...(base?.scheduleKey && ['stats','plan'].includes(request.view) ? {baseKey:base.scheduleKey} : {})};
 }
