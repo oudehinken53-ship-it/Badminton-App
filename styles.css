@@ -1648,6 +1648,10 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .team-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
 .team-tab { border: 1.5px solid var(--gray-300); background: var(--union-white); color: var(--gray-900); border-radius: 99px; padding: 8px 14px; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; min-height: 40px; }
 .team-tab[aria-pressed="true"] { border-color: var(--union-red); color: var(--union-red); }
+#teamLineup { scroll-margin-top: 6rem; }
+.team-fixtures-plan { flex-wrap: wrap; }
+.team-fixtures-plan .team-tab { flex: 1 1 130px; min-width: 0; border-radius: var(--radius-sm); white-space: normal; overflow-wrap: anywhere; padding: 10px 6px; }
+.team-fixtures-plan small { display: block; font-weight: 500; color: var(--gray-900); margin-top: 4px; }
 .team-msg { margin: 6px 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warning-amber-light); color: #78350f; font-size: 0.88rem; }
 .team-msg.team-error { background: var(--union-red-light); color: var(--union-red-dark); font-weight: 700; }
 .team-slots { display: grid; gap: 8px; }
@@ -1886,3 +1890,49 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .player-goal-bar { display: block; height: 8px; border-radius: 4px; background: var(--gray-200); overflow: hidden; }
 .player-goal-bar > span { display: block; height: 100%; background: linear-gradient(90deg, #94A3B8, #E1031F); }
 .player-loading, .player-error { padding: 24px 0; text-align: center; color: var(--gray-600); }
+
+body:has(#tab-team.active) #installBox { display: none; }
+.team-tabs.team-panels, .team-tabs.team-switch, .team-tabs.team-fixtures-plan { flex-wrap: wrap; margin-top: 10px; }
+.team-panels button, .team-switch button, .team-fixtures-plan button { flex: 1 1 auto; min-height: 44px; padding: 6px 9px; white-space: normal; overflow-wrap: anywhere; }
+.team-ratings summary::after, .team-lineup-read summary::after { content: '＋'; margin-left: auto; }
+.team-pair[open] > summary::after, .team-ratings[open] > summary::after, .team-lineup-read[open] > summary::after { content: '−'; }
+.team-slot select[aria-invalid=true] { border: 2px solid var(--union-red); }
+.team-save { position: sticky; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); background: var(--union-white); padding-block: 6px; flex-wrap: wrap; z-index: 2; }
+.team-save small { flex: 1 0 100%; }
+.team-save { gap: 5px; }
+.team-save .btn { padding: 10px 6px; min-height: 44px; overflow-wrap: anywhere; }
+.team-day-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.team-day-back button { margin-bottom: 0; }
+.team-day-back small { display: block; font-weight: normal; }
+.team-editor .team-sub { scroll-margin-top: 110px; }
+@media (max-height: 530px) { .team-save { position: static; } }
+.team-save .btn { white-space: normal; }
+.team-editor select { scroll-margin-block: 140px; }
+
+.team-scroll { overflow-x: auto; }
+.team-scroll table { width: 100%; font-size: .85rem; border-collapse: collapse; }
+.team-scroll th, .team-scroll td { text-align: left; vertical-align: top; padding: 8px 4px; border-bottom: 1px solid var(--gray-200); overflow-wrap: anywhere; }
+.team-scroll th:first-child { width: 24%; }
+.team-scroll tr:nth-child(even) { background: var(--gray-100); }
+
+.team-suggest label { display: block; padding-block: 9px; }
+.team-suggest li { margin-block: 5px; }
+.team-suggest ul { list-style: none; padding: 0; }
+.team-suggest b { display: inline-block; min-width: 3em; }
+.team-slot select.team-declined { border-color: var(--gray-600); background: var(--warning-amber-light); }
+
+.team-pair { border-top: 1px solid var(--gray-200); padding: 8px; }
+.team-pair small { display: block; color: var(--gray-600); padding-top: 4px; }
+.team-pair p { margin-block: 8px; font-size: .9rem; }
+.team-replacement details { width: 100%; }
+.team-replacement label { display: block; padding-block: 8px; }
+
+.team-order { display:flex; align-items:center; gap:4px; }
+.team-order label { flex:1; }
+.team-order button { min-width:44px; min-height:44px; }
+.team-msg .btn { display:block; width:100%; margin-block:6px; white-space:normal; }
+
+.team-preview { border-left:4px solid var(--union-red); background:var(--union-white); padding:12px; font-size:.94rem; color:var(--gray-900); }
+.team-ratings.team-suggest { font-size:.95rem; color:var(--gray-900); }
+.team-scroll table { min-width:320px; }
+.team-scroll th:nth-last-child(-n+2) { white-space:nowrap; }

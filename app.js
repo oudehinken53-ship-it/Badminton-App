@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.97';
+const APP_VERSION = '3.01';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -666,7 +666,7 @@ async function cachedRead(action, data, apply, options = {}) {
   const slot = options.slot || action;
   const ticket = {};
   latestRead.set(slot, ticket);
-  const hit = readCache.get(key);
+  const hit = options.privateView ? null : readCache.get(key);
   if (hit) {
     // Only answers from after the last save are in the cache (markWritten empties it)
     Promise.resolve(apply(hit.data, true, true)).catch(err => console.warn(err));
@@ -683,7 +683,7 @@ async function cachedRead(action, data, apply, options = {}) {
     if (!current && latestRead.get(slot) === ticket && (options.retries || 0) < 2) {
       return cachedRead(action, data, apply, Object.assign({}, options, { retries: (options.retries || 0) + 1 }));
     }
-    if (current) {
+    if (current && !options.privateView) {
       const entry = { data: options.keep ? options.keep(fresh) : fresh, at: Date.now(), stored: STORED_READS.has(action) };
       readCache.set(key, entry);
       if (entry.stored) storeReads();
@@ -1124,11 +1124,20 @@ function demoArchive(user, data) {
 }
 
 // Mock Engine
+function demoTeamAccess(user) {
+  const level = mockDb.teamLevel || 'all';
+  return level === 'all' || (level !== 'off' && user.role === 'ADMIN') ||
+    (level === 'alpha' && user.alphaTester) || (level === 'trainers' && user.role === 'ORGANIZER');
+}
+
 async function runMockApi(action, data) {
   await new Promise(r => setTimeout(r, 120)); // slight realistic network latency
   const user = mockDb.users[state.persona] || mockDb.users.anna;
   // Mannschaft (web/mannschaft.js) hat ihre eigenen Demo-Daten
-  if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) return teamMockApi(action, data, user);
+  if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) {
+    if (!demoTeamAccess(user)) throw apiError('FEATURE_OFF');
+    return teamMockApi(action, data, user);
+  }
   // Trainer-Abrechnung (web/abrechnung.js) ebenso
   if (typeof CLAIM_ACTIONS !== 'undefined' && CLAIM_ACTIONS.has(action)) return claimMockApi(action, data, user);
   // Problem melden (web/meldung.js) ebenso
@@ -1137,17 +1146,30 @@ async function runMockApi(action, data) {
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { sessionView: 'ALL', features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
     // The demo has no switched functions
     case 'listFeatures':
       if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
-      return { levels: ['off', 'admins', 'trainers', 'all'], features: [] };
+      return { levels: ['off', 'admins', 'trainers', 'all'], features: [
+        { name: 'mannschaft', label: 'Mannschaft', levels: Object.keys(FEATURE_LEVEL_LABELS), level: mockDb.teamLevel || 'all' }
+      ] };
 
     case 'setFeature':
-      throw apiError('INVALID_FEATURE');
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      if (data.name !== 'mannschaft' || !Object.keys(FEATURE_LEVEL_LABELS).includes(data.level)) throw apiError('INVALID_FEATURE');
+      mockDb.teamLevel = data.level;
+      return data;
+
+    case 'setAlphaTester': {
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      const target = Object.values(mockDb.users).find(u => u.playerId === data.playerId);
+      if (!target || typeof data.enabled !== 'boolean') throw apiError('INVALID_FEATURE');
+      target.alphaTester = data.enabled;
+      return data;
+    }
 
     case 'syncTeilnehmerliste':
       return { status: 'OFF' };
@@ -1155,7 +1177,7 @@ async function runMockApi(action, data) {
     case 'listRankingMembers': {
       if (user.role === 'PLAYER') throw apiError('FORBIDDEN');
       const seasonYear = berlinToday().substring(0, 4);
-      return { seasonYear, players: Object.values(mockDb.users).filter(u => !u.demoInactive).map(u => ({ ...demoRankingMember(u, seasonYear), ...(user.role === 'ADMIN' ? { email: u.email || '' } : {}) })).sort((a, b) => a.lastName.localeCompare(b.lastName)) };
+      return { seasonYear, players: Object.values(mockDb.users).filter(u => !u.demoInactive).map(u => ({ ...demoRankingMember(u, seasonYear), ...(user.role === 'ADMIN' ? { email: u.email || '', alphaTester: Boolean(u.alphaTester) } : {}) })).sort((a, b) => a.lastName.localeCompare(b.lastName)) };
     }
 
     case 'setPlayerRanking': {
@@ -1743,7 +1765,8 @@ function focusPage() {
 window.addEventListener('popstate', event => {
   const target = event.state || { tab: 'sessions', orgaView: 'menu', sessionId: null };
   // Back button of the phone on the settings page with unsent data: stay when the member says so
-  if (target.tab !== state.activeTab && !mayLeaveSettings()) {
+  const leavesTeamPage = state.activeTab === 'team' && typeof team !== 'undefined' && team.page !== (target.teamPage || null);
+  if ((target.tab !== state.activeTab || leavesTeamPage) && !mayLeaveSettings()) {
     history.pushState(navSnapshot(), '');
     return;
   }
@@ -1758,7 +1781,6 @@ window.addEventListener('popstate', event => {
   if (typeof team !== 'undefined' && team.page !== (target.teamPage || null)) {
     team.page = target.teamPage || null;
     team.draft = null;
-    team.warnings = [];
     if (state.activeTab === 'team') renderTeam();
   }
   // Abrechnung: back from a document to the list, from signing to the quarter
@@ -1775,7 +1797,7 @@ dom.navTabs.forEach(tab => {
     if (!mayLeaveSettings()) return;
     showOrgaView('menu');
     showSessionPage(null);
-    if (typeof team !== 'undefined') team.page = null;
+    if (typeof team !== 'undefined') { team.page = null; team.draft = null; }
     switchTab(tab.dataset.tab);
     history.replaceState(navSnapshot(), '');
     window.scrollTo(0, 0);
@@ -2269,7 +2291,18 @@ dom.personaSelect.addEventListener('change', async e => {
 });
 
 // Nobody signed in: no data on screen, a clear message instead
+function resetTeamView() {
+  if (typeof team === 'undefined') return;
+  Object.assign(team, { teams: null, teamId: null, data: null, page: null, section: 'days',
+    fixtureIdx: 0, draft: null, candidates: null, scope: {}, saving: false, answering: false, editOpen: null, ratingsOpen: false, importTab: '2026/2027', importPreview: null, importNames: {}, canCreate: false });
+  document.getElementById('teamBody').replaceChildren();
+  resetPartnerPanel();
+  document.getElementById('teamNavTab').style.display = 'none';
+  if (state.activeTab === 'team') switchTab('sessions');
+}
+
 function showSignedOut(message) {
+  resetTeamView();
   state.currentUser = null;
   // Also answers still on their way may neither be kept nor drawn (outside review B10)
   markWritten();
@@ -2294,6 +2327,10 @@ function showSignedOut(message) {
 
 // Init User Profile
 function applyUser(me) {
+  if (state.currentUser && (state.currentUser.playerId !== me.playerId || state.currentUser.role !== me.role)) {
+    markWritten();
+    resetTeamView();
+  }
   state.currentUser = me;
   // Switched new functions this person sees (Stufe 5). An older backend sends none.
   state.features = new Set(Array.isArray(me.features) ? me.features : []);
@@ -2324,8 +2361,9 @@ function applyUser(me) {
   // Mannschaft nur mit dem Schalter, der Server prüft ihn bei jeder Aktion selbst
   // Mannschaft nur für Kader und Planer (DECISIONS 34). An older backend sends no inTeam, then as before.
   const teamTab = featureOn('mannschaft') && me.inTeam !== false;
+  document.getElementById('partnerBox').hidden = !teamTab;
   document.getElementById('teamNavTab').style.display = teamTab ? 'flex' : 'none';
-  if (!teamTab && state.activeTab === 'team') switchTab('sessions');
+  if (!teamTab) resetTeamView();
   document.querySelectorAll('.orga-manager-only').forEach(el => { el.hidden = !canManage; });
   // Abrechnung nur mit dem Schalter, für Trainer und Admins
   document.getElementById('meClaimsCard').hidden = !(canManage && featureOn('trainerAbrechnung'));
@@ -2489,6 +2527,10 @@ function unsavedWork() {
 }
 
 function mayLeaveSettings() {
+  if (state.activeTab === 'team' && typeof team !== 'undefined' && team.saving) {
+    showToast('Speichern läuft noch.');
+    return false;
+  }
   const unsaved = unsavedWork();
   return !unsaved || confirm(`${unsaved} Verwerfen?`);
 }
@@ -3466,7 +3508,7 @@ function afterRegistrations() {
 
 // Leaving the app while a sign-up is still on its way: the browser asks first, where it can
 window.addEventListener('beforeunload', event => {
-  if (state.regPending.size === 0) return;
+  if (state.regPending.size === 0 && !(typeof team !== 'undefined' && (team.draft?.dirty || team.saving))) return;
   event.preventDefault();
   event.returnValue = '';
 });
@@ -4312,7 +4354,7 @@ function featureOn(name) {
   return Boolean(state.features && state.features.has(name));
 }
 
-const FEATURE_LEVEL_LABELS = { off: 'Aus', admins: 'Nur Admins', trainers: 'Trainer und Admins', all: 'Alle' };
+const FEATURE_LEVEL_LABELS = { off: 'Aus', admins: 'Nur Admins', alpha: 'Alphatester und Admins', trainers: 'Trainer und Admins', all: 'Alle' };
 
 async function loadFeatures() {
   const box = document.getElementById('featureList');
@@ -4331,7 +4373,7 @@ async function loadFeatures() {
       const select = document.createElement('select');
       select.className = 'demo-selector';
       select.setAttribute('aria-label', `${feature.label}: sichtbar für`);
-      levels.forEach(level => select.append(new Option(FEATURE_LEVEL_LABELS[level] || level, level, false, level === feature.level)));
+      (feature.levels || levels).forEach(level => select.append(new Option(FEATURE_LEVEL_LABELS[level] || level, level, false, level === feature.level)));
       select.addEventListener('change', async () => {
         select.disabled = true;
         try {
@@ -4505,6 +4547,32 @@ function memberFile(member, isAdmin) {
     file.append(h, ...content);
   };
   part('Stammdaten', profileMemberForm(member, isAdmin));
+  if (isAdmin && typeof member.alphaTester === 'boolean') {
+    const label = document.createElement('label');
+    label.className = 'pref-item';
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.checked = member.alphaTester;
+    toggle.addEventListener('change', async () => {
+      toggle.disabled = true;
+      const enabled = toggle.checked;
+      toggle.checked = member.alphaTester;
+      try {
+        const saved = await callApi('setAlphaTester', { playerId: member.playerId, enabled });
+        member.alphaTester = toggle.checked = saved.enabled;
+        showToast(saved.enabled ? 'In der Testgruppe.' : 'Aus der Testgruppe entfernt.');
+      } catch (err) {
+        showToast(err.message, 5000);
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+    label.append('Alphatester', toggle);
+    const note = document.createElement('p');
+    note.className = 'settings-note';
+    note.textContent = 'Gilt für Funktionen mit Freigabe „Alphatester und Admins“. Die Rolle bleibt gleich.';
+    part('Testgruppe', label, note);
+  }
   const ranking = document.createElement('div');
   ranking.className = 'member-file-row';
   const drawRanking = () => ranking.replaceChildren(...rankingMemberControls(member, drawRanking));
