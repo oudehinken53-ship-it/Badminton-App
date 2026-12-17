@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.01';
+const APP_VERSION = '3.02';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -2294,7 +2294,7 @@ dom.personaSelect.addEventListener('change', async e => {
 function resetTeamView() {
   if (typeof team === 'undefined') return;
   Object.assign(team, { teams: null, teamId: null, data: null, page: null, section: 'days',
-    fixtureIdx: 0, draft: null, candidates: null, scope: {}, saving: false, answering: false, editOpen: null, ratingsOpen: false, importTab: '2026/2027', importPreview: null, importNames: {}, canCreate: false });
+    fixtureIdx: 0, draft: null, answerDraft:null, answerNotice:null, candidates: null, scope: {}, saving: false, answering: false, editOpen: null, ratingsOpen: false, importTab: '2026/2027', importPreview: null, importNames: {}, canCreate: false });
   document.getElementById('teamBody').replaceChildren();
   resetPartnerPanel();
   document.getElementById('teamNavTab').style.display = 'none';
@@ -2521,6 +2521,7 @@ function unsavedWork() {
   if (state.activeTab === 'settings' && profileIsDirty()) return 'Deine Änderung an den Profildaten ist noch nicht gesendet.';
   if (state.activeTab === 'settings' && notificationsDirty()) return 'Deine Benachrichtigungen sind noch nicht gespeichert.';
   if (state.activeTab === 'preferences' && dom.prefDirty && !dom.prefDirty.hidden) return 'Deine automatischen Zusagen sind noch nicht gespeichert.';
+  if (state.activeTab === 'team' && typeof team !== 'undefined' && team.answerDraft) return team.draft?.dirty ? 'Antworten und Aufstellung sind nicht gespeichert.' : 'Die Antworten sind noch nicht gespeichert.';
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
   if (state.orgaView === 'feedback' && typeof feedbackHasDraft === 'function' && feedbackHasDraft()) return 'Deine Meldung ist noch nicht gesendet.';
   return '';
@@ -2532,7 +2533,9 @@ function mayLeaveSettings() {
     return false;
   }
   const unsaved = unsavedWork();
-  return !unsaved || confirm(`${unsaved} Verwerfen?`);
+  if (unsaved && !confirm(`${unsaved} Verwerfen?`)) return false;
+  if (unsaved && state.activeTab==='team' && typeof team!=='undefined') team.answerDraft=null;
+  return true;
 }
 
 function germanDate(iso) {
@@ -3508,7 +3511,7 @@ function afterRegistrations() {
 
 // Leaving the app while a sign-up is still on its way: the browser asks first, where it can
 window.addEventListener('beforeunload', event => {
-  if (state.regPending.size === 0 && !(typeof team !== 'undefined' && (team.draft?.dirty || team.saving))) return;
+  if (state.regPending.size === 0 && !(typeof team !== 'undefined' && (team.draft?.dirty || team.answerDraft || team.saving))) return;
   event.preventDefault();
   event.returnValue = '';
 });

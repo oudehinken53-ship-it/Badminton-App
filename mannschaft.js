@@ -159,25 +159,16 @@ async function loadTeam() {
   const body = document.getElementById('teamBody');
   if (!team.data) body.innerHTML = '<p class="settings-note">Lädt …</p>';
   try {
-    const list = await callApi('listTeams');
-    if (scope !== team.scope || state.currentUser?.playerId !== identity || !featureOn('mannschaft')) return;
-    team.teams = list.teams;
-    team.canCreate = list.canCreate;
-    const known = id => team.teams.some(t => t.teamId === id);
-    if (!known(team.teamId)) {
-      const stored = storedTeamId();
-      const first = team.teams.find(t => t.active);
-      team.teamId = known(stored) ? stored : (first ? first.teamId : null);
-      team.data = null;
-    }
-    if (!team.teamId) {
-      team.data = null;
-      renderTeam();
-      return;
-    }
-    await cachedRead('getTeamOverview', { teamId: team.teamId }, data => {
-      if (scope !== team.scope || state.currentUser?.playerId !== identity || data.team.teamId !== team.teamId || !featureOn('mannschaft')) return;
+    const requested = team.teamId || storedTeamId();
+    await cachedRead('getTeamOverview', { teamId: requested, includeTeams:true }, ({list,overview:data}, cached, current) => {
+      if (current===false || scope !== team.scope || state.currentUser?.playerId !== identity || !featureOn('mannschaft')) return;
+      team.teams = list.teams;
+      team.canCreate = list.canCreate;
+      team.teamId = data?.team.teamId || null;
+      if (!data || team.teamId !== requested) team.answerDraft = team.draft = team.page = null;
+      if (!data) { team.data=null; renderTeam(); return; }
       if (!data.canPlan) {
+        team.answerDraft=null;
         team.candidates = null;
         team.importPreview = null;
         team.importNames = {};
@@ -197,7 +188,10 @@ async function loadTeam() {
       showToast(err.message);
       return;
     }
-    body.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
+    if (team.data && team.data.team.teamId===team.teamId) {
+      renderTeam();
+      showToast('Aktualisierung fehlgeschlagen. Letzter Stand bleibt sichtbar.',6000);
+    } else body.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }
 }
 
@@ -216,6 +210,7 @@ async function loadCandidates() {
 }
 
 function openTeamPage(page, panel = 'info') {
+  if (team.answerDraft && !mayLeaveSettings()) return;
   if (team.saving || (team.draft?.dirty && !window.confirm('Ungespeicherte Aufstellung verwerfen?'))) return;
   navigate(() => {
     team.page = page;
@@ -231,6 +226,7 @@ function openTeamPage(page, panel = 'info') {
 }
 
 function chooseTeam(teamId) {
+  if (team.answerDraft && !mayLeaveSettings()) return;
   if (team.draft && team.draft.dirty && !window.confirm('Die Aufstellung ist nicht gespeichert. Trotzdem wechseln?')) return;
   Object.assign(team, { scope: {}, candidates: null, importNames: {}, importPreview: null, importTab: '2026/2027', ratingsOpen: false, editOpen: null, answering: false });
   team.teamId = teamId;
@@ -497,8 +493,7 @@ function teamDaysHtml() {
   if (calendarMatchdays(d).length) {
     parts.push(`<div class="team-calendar">
       <button class="btn btn-secondary" id="teamCalendarBtn">Spieltage in meinen Kalender</button>
-      <p class="settings-note">Legt alle kommenden Spieltage als Termine an, mit Erinnerung am Montag davor und am Tag davor,
-        jeweils um ${TEAM_CALENDAR.REMIND_AT} Uhr. Ändert sich ein Termin, einfach noch einmal übernehmen.</p>
+      ${teamInfo('Calendar','Kalendereintrag',`Kommende Spieltage mit Erinnerung am Montag davor und am Vortag um ${TEAM_CALENDAR.REMIND_AT} Uhr. Nach Terminänderungen erneut übernehmen.`)}
     </div>`);
   }
   return parts.join('');
@@ -542,7 +537,7 @@ function pairStatsHtml(games) {
   return `<details id="teamPairs" class="team-ratings"><summary>Doppel und Mixed · ${groups.size} Paarungen</summary>
     ${team.data.pairsUnavailable ? '<p role="alert">Paarstatistik derzeit nicht lesbar. Bitte neu berechnen.</p>' : ''}
     ${team.data.strengthComputedAt ? `<p>Stand · ${esc(teamDate(team.data.strengthComputedAt.slice(0,10),true))}</p>` : ''}
-    <p class="settings-note">Nur vollständig gespielte Partien aus den ausgewerteten nuLiga-Berichten. Häufige Paare zuerst. Unter fünf Spielen ist die Bilanz besonders unsicher. Gegnerstärke nach geschätzter Disziplinstufe beider Gegner, bei zu wenigen Spielen offen. Keine Prognose.</p>
+    ${teamInfo('Pairs','Paarstatistik','Nur vollständig gespielte Partien aus den ausgewerteten nuLiga-Berichten. Häufige Paare zuerst. Unter fünf Spielen ist die Bilanz besonders unsicher. Gegnerstärke nach geschätzter Disziplinstufe beider Gegner, bei zu wenigen Spielen offen. Keine Prognose.')}
     ${rows.join('') || '<p>Keine auswertbaren Paare. Unter Spielstärke aus nuLiga berechnen.</p>'}</details>`;
 }
 
@@ -627,7 +622,7 @@ function matchdayCardHtml(md, withOpen) {
     action = '<p class="team-note">Dieser Spieltag ist abgesagt.</p>';
   } else if (md.mine && !published && !past) {
     action = `
-      <p class="team-question">Hättest du Zeit?</p><p class="team-note">Deine Antwort gilt für den ganzen Spieltag.</p>
+      <p class="team-question">Hättest du Zeit? ${teamInfo('Day','Vorabfrage','Deine Antwort gilt für den ganzen Spieltag. Du kannst sie später ändern.')}</p>
       ${answerButtonsHtml(md)}
       <p class="team-note">Unverbindlich. Die Aufstellung wird am ${esc(teamDate(md.meetingDate))} besprochen.</p>`;
   } else if (md.mine && published && !closed && !past) {
@@ -651,7 +646,7 @@ function matchdayCardHtml(md, withOpen) {
       <ul class="team-fixtures">${md.fixtures.map(f => `
         <li><span>${esc(f.start || '')}</span><span>${f.home ? 'gegen' : 'bei'} ${esc(f.opponent)}</span>${f.result ? `<strong>${esc(f.result)}</strong>` : ''}</li>`).join('')}
       </ul>
-      ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${esc(teamDate(md.replayFrom, true))} · manuell verlegt · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
+      ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${esc(teamDate(md.replayFrom, true))} · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
       ${team.data.canPlan ? md.fixtures.filter(f=>f.candidate).map(f=>`<div class="team-msg">
         <b>nuLiga-Vorschlag · ${esc(f.opponent)} · ${esc(f.candidate.score)}</b>
         <p>Berichtsdatum ${esc(teamDate(f.candidate.date,true))}. Prüfe Mannschaft, Ergebnis und Bericht.</p>
@@ -704,8 +699,7 @@ function practiceHtml() {
     }).join('');
   };
   return `<section class="team-practice">
-      <h3 class="team-sub">Spielpraxis der Saison</h3>
-      <p class="settings-note">Gespielte Spiele und wie oft jemand Zeit hatte. Damit jeder zum Zug kommt.</p>
+      <h3 class="team-sub">Spielpraxis der Saison ${teamInfo('Practice','Spielpraxis','Gespielte Spiele und wie oft jemand Zeit hatte. Damit jeder zum Zug kommt.')}</h3>
       ${group('M', 'Herren')}${group('W', 'Damen')}
     </section>`;
 }
@@ -879,18 +873,14 @@ function ratingsHtml() {
     ? `Zuletzt berechnet am ${new Date(team.data.strengthComputedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr.`
     : 'Noch nicht berechnet.';
   return `<details class="team-ratings" id="teamRatings"${team.ratingsOpen ? ' open' : ''}><summary>Spielstärke (nur für Planer sichtbar)</summary>
-      <p class="settings-note">1 bis 5 je Einzel, Doppel und Mixed. Hilft beim Ordnen der Positionen. Spieler sehen das nicht.
-        Darunter steht der Vorschlag aus den nuLiga-Spielberichten: Stufe, wie sicher sie ist, erwarteter Anteil der
-        Ballpunkte gegen den Durchschnitt der eigenen Gruppe (Herren oder Damen), Spiele dieser Saison + früherer Saisons.
-        Der Vorschlag kommt nur aus den Spielen, deine Stufe fließt nicht ein. Wie gerechnet wird, mit Formeln und Test:
-        <a href="spielstaerke.html" target="_blank" rel="noopener">So wird die Spielstärke berechnet</a>.</p>
+      <p>Stufen von 1 bis 5 ${teamInfo('Levels','Spielstärke','Bewerte Einzel, Doppel und Mixed getrennt. Die nuLiga-Schätzung (~) bleibt unabhängig. Sie zeigt die Unsicherheit, erwartete Ballpunkte und Spiele je Saison. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</p>
       ${team.data.modelIncomplete ? '<p role="alert">Berechnung unterbrochen. Bitte neu berechnen.</p>' : ''}
       ${(team.data.aliases || []).map(a => `<label class="team-field">${esc(a.label)}
         <select data-alias="${esc(a.key)}"><option value="">Nicht werten</option>
           ${members.map(m=>`<option value="${esc(m.playerId)}" ${m.playerId===a.playerId?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`).join('')}
       ${team.data.aliases?.length ? '<p>Abweichende Namen prüfen. Die nächste Berechnung speichert deine Auswahl.</p>' : ''}
       <div class="action-buttons"><button class="btn btn-secondary" id="teamStrengthBtn">Aus nuLiga berechnen</button></div>
-      <p class="settings-note">${esc(when)} Ohne eigene Einschätzung zeigt die Aufstellung den Vorschlag mit ~.</p>
+      <p class="settings-note">${esc(when)}</p>
       ${members.map(m => `<div class="team-rating-row"><span>${esc(m.name)}</span>${['E', 'D', 'X'].map(a => select(m, a)).join('')}</div>${suggestion(m)}`).join('')}
     </details>`;
 }
@@ -903,11 +893,10 @@ function matchdayPageHtml(md) {
   const parts = [`<div class="team-day-back"><button class="orga-back" data-team-back>${ico('back')} Spieltage</button>
     <strong>${esc(teamDate(md.date,true))}<small>${esc(d.team.name)}</small></strong></div>`];
   if (plan) {
-    const yes = (md.availability || []).filter(a => a.answer === 'YES').length;
     const panel = team.panel || 'info';
     parts.push(`
-      <div class="team-tabs team-panels" role="group" aria-label="Spieltag">
-      ${[['info','Übersicht'],['answers','Antworten · ' + yes + ' Ja'],['edit','Aufstellung' + (team.draft?.dirty ? ' *' : '')]].map(([key,label]) =>
+      <div class="team-tabs team-panels team-day-nav" role="group" aria-label="Spieltag">
+      ${[['info','Übersicht'],['answers','Antworten' + (team.answerDraft ? ' *' : '')],['edit','Aufstellung' + (team.draft?.dirty ? ' *' : '')]].map(([key,label]) =>
         `<button class="team-tab" data-panel="${key}" aria-pressed="${key === panel}">${label}</button>`).join('')}</div>`);
     if (panel === 'edit') return parts.join('') + lineupEditorHtml(md);
     if (panel === 'answers') return parts.join('') + availabilityHtml(md);
@@ -1002,29 +991,109 @@ async function saveMatchdayEdit(md) {
   if (r) showToast(r.changed ? 'Gespeichert.' : 'Nichts geändert.');
 }
 
+function plannedAnswer(md,id) {
+  const pending = team.answerDraft;
+  if (pending?.matchdayId===md.matchdayId && pending.changes.has(id)) return pending.changes.get(id).answer;
+  return validTeamAnswer(md.availability?.find(a=>a.playerId===id)?.answer);
+}
+
+function stageAnswer(md,id,value) {
+  const old=md.availability.find(a=>a.playerId===id);
+  const draft=team.answerDraft || {matchdayId:md.matchdayId,version:md.version,changes:new Map()};
+  if (draft.matchdayId!==md.matchdayId) return;
+  if (!value || value===old?.answer) draft.changes.delete(id);
+  else draft.changes.set(id,{playerId:id,answer:value,answerVersion:old?.version || 0});
+  draft.error='';
+  team.answerNotice=null;
+  team.answerDraft=draft.changes.size ? draft : null;
+}
+
+function answerSaveBar(md) {
+  const draft=team.answerDraft;
+  const count=draft?.changes.size || 0;
+  if (!count) return team.answerNotice?.day===md ? `<p role="status" class="team-saved">${esc(team.answerNotice.text)}</p>` : '';
+  const changed=[...draft.changes.values()].find(a=>a.answerVersion!==(md.availability.find(v=>v.playerId===a.playerId)?.version || 0));
+  const conflict=changed || draft.version!==md.version;
+  const alert=changed ? memberName(changed.playerId)+' hat einen neuen Stand. Bitte gespeicherte Antwort prüfen.' :
+    conflict ? 'Der Spieltag wurde geändert. Entwurf verwerfen und neu prüfen.' : draft.error;
+  return `<div class="action-buttons team-save team-answer-save">
+    <small role="status">${count} ${count===1?'Änderung':'Änderungen'} · Noch nicht gespeichert.</small>
+    ${alert ? `<small role="alert" class="team-error">${esc(alert)}</small>` : ''}
+    <button class="team-link" id="teamAnswerReset" ${team.saving?'disabled':''}>Verwerfen</button>
+    <button class="btn btn-primary" id="teamAnswerSave" ${team.saving || conflict?'disabled':''}>${team.saving?'Speichert …':'Antworten speichern'}</button>
+  </div>`;
+}
+
+async function saveAnswerDraft() {
+  const draft=team.answerDraft;
+  if (!draft || team.saving) return;
+  const scope=team.scope;
+  team.saving=true;
+  renderTeam();
+  try {
+    const result=await callApi('setMatchAvailability',{matchdayId:draft.matchdayId,version:draft.version,answers:[...draft.changes.values()]});
+    if (scope!==team.scope || team.answerDraft!==draft) return;
+    const day=team.data.matchdays.find(m=>m.matchdayId===draft.matchdayId);
+    if (!day || !Array.isArray(result.answers) || result.answers.length!==draft.changes.size) throw new Error();
+    const merged=new Map(day.availability.map(a=>[a.playerId,a]));
+    for (const a of result.answers) {
+      merged.set(a.playerId,{...merged.get(a.playerId),...a});
+      if (a.playerId===state.currentUser.playerId) day.mine={...day.mine,...a};
+    }
+    day.availability=[...merged.values()];
+    team.answerDraft=null;
+    team.answerNotice={day,text:result.hits?.length ? 'Gespeichert. Ausfälle in der Aufstellung prüfen.' : 'Antworten gespeichert.'};
+  } catch(err) {
+    if (scope!==team.scope) return;
+    draft.error=err.code==='VERSION_CONFLICT' ? 'Antworten wurden zwischenzeitlich geändert.' : 'Speicherstand unklar. Bitte prüfen.';
+    if (await loadTeam() && scope===team.scope && team.answerDraft===draft) {
+      const current=team.data.matchdays.find(m=>m.matchdayId===draft.matchdayId);
+      if (!current) return;
+      for (const [id,edit] of draft.changes) {
+        if (current.availability.some(a=>a.playerId===id && a.answer===edit.answer)) draft.changes.delete(id);
+      }
+      if (!draft.changes.size) {
+        team.answerDraft=null;
+        team.answerNotice={day:current,text:'Alle Antworten stimmen mit dem gespeicherten Stand überein.'};
+      }
+    }
+  } finally {
+    if (scope===team.scope) { team.saving=false; renderTeam(); }
+  }
+}
+
+function teamInfo(id,label,text) {
+  return `<button type="button" class="info-btn" aria-expanded="false" aria-label="Erklärung: ${esc(label)}" aria-controls="teamInfo${id}"><span aria-hidden="true">i</span></button><span class="info-text" id="teamInfo${id}" hidden>${text}</span>`;
+}
+
 function availabilityHtml(md) {
   const members = team.data.members || [];
-  const answer = id => validTeamAnswer(md.availability.find(a => a.playerId === id)?.answer);
+  const answer = id => plannedAnswer(md,id);
   const trip = id => (md.availability.find(a => a.playerId === id) || {}).joinsTrip === 'YES';
   const count = cat => members.filter(m => m.category === cat && answer(m.playerId) === 'YES').length;
   const men = count('M');
   const women = count('W');
-  const enough = men >= team.data.team.minMen && women >= team.data.team.minWomen;
+  const missing = [[team.data.team.minMen-men,'Herr','Herren'],[team.data.team.minWomen-women,'Dame','Damen']]
+    .filter(([n])=>n>0).map(([n,one,many])=>n+' '+(n===1?one:many)).join(', ');
   const canEdit = team.data.canPlan && md.lineupState !== 'CONFIRMED';
   const row = m => {
     const a = answer(m.playerId);
+    const saved=md.availability.find(v=>v.playerId===m.playerId);
+    const edit=team.answerDraft?.changes.get(m.playerId);
+    const stale=edit && edit.answerVersion!==(saved?.version || 0);
     const control = canEdit
-      ? `<select data-team-for="${esc(m.playerId)}" data-md="${esc(md.matchdayId)}" aria-label="Antwort von ${esc(m.name)}">
-          <option value=""${a ? '' : ' selected'} disabled>keine Antwort</option>
-          ${Object.keys(TEAM_ANSWERS).map(v => `<option value="${v}"${a === v ? ' selected' : ''}>${TEAM_ANSWERS[v]}</option>`).join('')}</select>`
+      ? `<div class="team-choice" role="group" aria-label="Antwort von ${esc(m.name)}">
+          ${Object.keys(TEAM_ANSWERS).map(v=>`<button type="button" class="team-answer${a===v?' is-on':''}" aria-pressed="${a===v}" aria-label="${esc(m.name)}: ${TEAM_ANSWERS[v]}" data-team-for="${esc(m.playerId)}" data-md="${esc(md.matchdayId)}" value="${v}" ${team.saving?'disabled':''}>${TEAM_ANSWERS[v]}</button>`).join('')}
+        </div>`
       : `<span class="team-chip${a ? ' team-' + a.toLowerCase() : ''}">${a ? TEAM_ANSWERS[a] : 'keine Antwort'}</span>`;
-    return `<li><span>${esc(m.name)}${trip(m.playerId) ? ' <small>fährt mit</small>' : ''}</span>${control}</li>`;
+    return `<li><span>${esc(m.name)}${stale ? `<small class="team-error">Gespeichert: ${TEAM_ANSWERS[saved?.answer] || 'offen'}</small>` : edit ? ' <small>geändert</small>' : ''}${trip(m.playerId) ? ' <small>fährt mit</small>' : ''}</span>${control}</li>`;
   };
   return `<section class="team-avail">
-      <h3 class="team-sub">Wer hätte Zeit</h3>
-      <p class="team-count ${enough ? '' : 'team-short'}">${men} Herren, ${women} Damen mit Ja${enough ? '' : ` · mindestens ${team.data.team.minMen} und ${team.data.team.minWomen} nötig`}</p>
+      <h3 class="team-sub">${men+women} von ${members.length} zugesagt ${canEdit ? teamInfo('Answers','Antworten','Tippe auf Ja oder Nein. Erneutes Tippen nimmt eine Änderung zurück. Erst „Antworten speichern“ überträgt die Auswahl für den ganzen Spieltag.') : ''}</h3>
+      <p class="team-count ${missing ? 'team-short' : ''}">${men} Herren · ${women} Damen${missing ? ' · Offen: '+missing : ''}</p>
       <p class="team-group">Herren</p><ul class="team-avail-list">${members.filter(m => m.category === 'M').map(row).join('')}</ul>
       <p class="team-group">Damen</p><ul class="team-avail-list">${members.filter(m => m.category === 'W').map(row).join('')}</ul>
+      ${canEdit ? answerSaveBar(md) : ''}
     </section>`;
 }
 
@@ -1287,7 +1356,7 @@ function suggestionsHtml(md) {
     }
   }
   return `<details class="team-ratings team-suggest" ${d.mode || pins.length ? 'open' : ''}><summary>Aufstellung vorschlagen</summary><p>Empfehlung · Ausgewogen</p>
-    <p class="settings-note">Nur Zusagen für diesen Gegner. Gleichmäßig berücksichtigt Saison und andere Einsätze heute. Sportlich nutzt deine Stufen je Disziplin, sonst die nuLiga-Schätzung, bei Unsicherheit näher an 3. Ausgewogen verbindet beides. Rangfolge vor Freigabe prüfen.</p>
+    ${teamInfo('Modes','Vorschläge','Nur Zusagen für diesen Gegner. Gleichmäßig berücksichtigt Saison und andere Einsätze heute. Sportlich nutzt deine Stufen je Disziplin, sonst die nuLiga-Schätzung, bei Unsicherheit näher an 3. Ausgewogen verbindet beides. Rangfolge vor Freigabe prüfen.')}
     ${controls}<div class="team-tabs team-panels">${Object.entries(modes).map(([key,label]) =>
       `<button class="team-tab" aria-pressed="${d.mode === key}" data-mode-team="${key}">${label}</button>`).join('')}</div>${preview}</details>`;
 }
@@ -1347,7 +1416,7 @@ function lineupEditorHtml(md) {
   const empty = !overview.some(f => f.filled);
   const past = md.date < berlinToday() || (md.date === berlinToday() && md.fixtures.every(f => f.start && berlinToUtc(md.date, f.start).getTime() < Date.now()));
   return `<section class="team-editor">
-      <h3 class="team-sub" id="teamLineup" tabindex="-1">${esc(planLabel(md))} · Stand ${md.version}</h3>
+      <h3 class="team-sub" id="teamLineup" tabindex="-1">${esc(planLabel(md))} · Stand ${md.version} ${teamInfo('Order','Spielerauswahl','Auswahl sortiert nach Zusage und wenig Spielpraxis. „Sp." sind die Spiele der Saison mit heute.')}</h3>
       ${md.demoComparison ? '<p class="team-msg">Demospieltag mit acht Zusagen und Beispielstärken pro Person. Vergleiche die Varianten.</p>' : ''}
       <p class="settings-note">${['M','W'].map(cat=>members.filter(m=>m.category===cat && answers.get(m.playerId)==='YES').length + (cat==='M'?' Herren':' Damen')).join(' · ')} zugesagt</p>
       <div class="team-tabs team-fixtures-plan" role="group" aria-label="Begegnung">${overview.map((f, i) =>
@@ -1364,7 +1433,6 @@ function lineupEditorHtml(md) {
       ${problems.map(p => `<p class="team-msg team-error">${esc(p)}</p>`).join('')}
       ${!locked && active.notes.length ? `<p class="team-msg">Ohne feste Zusage: ${esc(active.notes.join(', '))}</p>` : ''}
       ${hints.length ? `<p class="settings-note"><strong>Zugesagt, noch ohne Einsatz am Spieltag</strong><br>${esc(hints.join(' · '))}</p>` : ''}
-      <p class="settings-note">Auswahl sortiert nach Zusage und wenig Spielpraxis. „Sp." sind die Spiele der Saison mit heute.</p>
       <div class="team-picker">${team.draft.mode ? '<strong>Bisheriger Entwurf</strong>' : ''}<div class="team-slots">${slotRows}</div>
       ${locked ? '<p class="settings-note">Gespielt und bestätigt. Die Aufstellung zählt jetzt zur Spielpraxis.</p>' : `
       <div class="action-buttons team-save">
@@ -1456,7 +1524,27 @@ document.addEventListener('click', async event => {
     field.dispatchEvent(new Event('change', { bubbles: true }));
     return;
   }
+  if (t.dataset.teamFor) {
+    const day=team.data.matchdays.find(m=>m.matchdayId===t.dataset.md);
+    if (!day || !team.data.canPlan) return;
+    const id=t.dataset.teamFor;
+    const edit=team.answerDraft?.changes.get(id);
+    const open=!!root.querySelector('#teamInfoAnswers:not([hidden])');
+    stageAnswer(day,id,edit?.answer===t.value ? '' : t.value);
+    renderTeam();
+    if (open) toggleInfo(root.querySelector('[aria-controls="teamInfoAnswers"]'),true);
+    for (const btn of root.querySelectorAll('[data-team-for]')) {
+      if (btn.dataset.teamFor===id && btn.value===t.value) btn.focus({preventScroll:true});
+    }
+    return;
+  }
+  if (t.id==='teamAnswerSave') return saveAnswerDraft();
+  if (t.id==='teamAnswerReset') { team.answerDraft=null; return renderTeam(); }
   if (t.dataset.panel) {
+    if (team.answerDraft && t.dataset.panel!=='answers') {
+      if (!window.confirm('Ungespeicherte Antworten verwerfen?')) return;
+      team.answerDraft=null;
+    }
     team.panel = t.dataset.panel;
     return renderTeam();
   }
@@ -1709,10 +1797,6 @@ document.addEventListener('change', event => {
     if (again) again.focus();
     return;
   }
-  if (el.dataset.teamFor) {
-    saveTeamAnswer({ matchdayId: el.dataset.md, playerId: el.dataset.teamFor, answer: el.value }, 'Antwort eingetragen.');
-    return;
-  }
   if (el.dataset.teamImportName !== undefined) {
     if (el.value) team.importNames[el.dataset.teamImportName] = el.value;
     else delete team.importNames[el.dataset.teamImportName];
@@ -1831,6 +1915,11 @@ function teamMockApi(action, data, user) {
           .sort((a, b) => Number(b.active) - Number(a.active) || Number(b.isMember) - Number(a.isMember) || a.name.localeCompare(b.name))
       };
     case 'getTeamOverview': {
+      if (data.includeTeams) {
+        const list=teamMockApi('listTeams',{},user);
+        const selected=list.teams.find(t=>t.teamId===data.teamId) || list.teams.find(t=>t.active);
+        return {list,overview:selected ? teamMockApi(action,{teamId:selected.teamId},user) : null};
+      }
       const t = findTeam();
       const planner = canPlan(t);
       const member = active(t).some(m => m.playerId === user.playerId);
@@ -1961,6 +2050,11 @@ function teamMockApi(action, data, user) {
     }
     case 'setMatchAvailability': {
       const [t, md] = teamOfMd(data.matchdayId);
+      if (data.answers) {
+        if (!canPlan(t)) throw apiError('FORBIDDEN');
+        if (md.version!==data.version) throw apiError('VERSION_CONFLICT');
+        return {hits:[],answers:data.answers.map(a=>({...teamMockApi(action,{...a,matchdayId:data.matchdayId},user),version:a.answerVersion+1}))};
+      }
       const playerId = data.playerId || user.playerId;
       if (playerId !== user.playerId && !canPlan(t)) throw apiError('FORBIDDEN');
       if (!active(t).some(m => m.playerId === playerId)) throw apiError('NOT_IN_SQUAD');

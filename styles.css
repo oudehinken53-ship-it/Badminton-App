@@ -1644,7 +1644,10 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .team-avail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .team-avail-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--gray-100); }
 .team-avail-list small { color: var(--gray-600); }
-.team-avail-list select { min-height: 36px; }
+.team-choice { display:flex; flex:none; gap:4px; }
+.team-choice button { border-radius:var(--radius-sm); min-height:44px; min-width:56px; padding:6px; font:inherit; font-weight:700; cursor:pointer; }
+.team-choice [value="YES"].is-on { background:var(--success-green-hover); border-color:var(--success-green-hover); }
+.team-avail-list li > span { min-width:0; overflow-wrap:anywhere; }
 .team-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
 .team-tab { border: 1.5px solid var(--gray-300); background: var(--union-white); color: var(--gray-900); border-radius: 99px; padding: 8px 14px; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; min-height: 40px; }
 .team-tab[aria-pressed="true"] { border-color: var(--union-red); color: var(--union-red); }
@@ -1936,3 +1939,21 @@ body:has(#tab-team.active) #installBox { display: none; }
 .team-ratings.team-suggest { font-size:.95rem; color:var(--gray-900); }
 .team-scroll table { min-width:320px; }
 .team-scroll th:nth-last-child(-n+2) { white-space:nowrap; }
+
+.team-answer-save { display:flex; align-items:center; box-shadow:0 -1px 0 var(--gray-100); }
+.team-answer-save .btn { flex:1; }
+#tab-team .info-text:not([hidden]) { display:block; font-size:.9rem; text-align:left; }
+#tab-team .info-btn { margin:0; }
+.team-avail { padding-bottom:12px; }
+
+#tab-team:has(.team-day-back) > .section-title { display:none; }
+.team-tabs.team-day-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+.team-day-nav .team-tab { font-size:.875rem; padding:4px 1px; }
+.team-avail .team-sub { margin:0; }
+.team-avail .team-count { font-size:.875rem; }
+.team-choice button { scroll-margin-block:110px 185px; }
+.team-saved { position:sticky; bottom:calc(72px + env(safe-area-inset-bottom,0px)); background:var(--union-white); padding:10px; text-align:center; }
+.team-avail-list small { display:block; }
+.team-calendar { display:flex; align-items:center; flex-wrap:wrap; }
+.team-calendar .btn { flex:1; }
+.team-calendar .info-text { flex-basis:100%; }
