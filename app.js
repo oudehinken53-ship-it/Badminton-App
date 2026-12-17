@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.04';
+const APP_VERSION = '3.05';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -2396,7 +2396,7 @@ async function initUser() {
   try {
     await cachedRead('whoami', {}, me => {
       applyUser(me);
-      if (typeof showTeamPreview==='function' && featureOn('mannschaft')) showTeamPreview();
+      if (typeof showTeamPreview==='function') showTeamPreview();
       // A week drawn before the person was known gets the hint of the own view now
       if (state.sessionsInfo && !state.detailSessionId) {
         renderSessionViewHint();

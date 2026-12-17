@@ -166,6 +166,9 @@ function clearTeamPreview() {
   if (card) { card.hidden=true; card.innerHTML=''; }
 }
 
+// A cached whoami may run in app.js before this script has loaded.
+if (state.currentUser && state.persona==='live') showTeamPreview();
+
 function storeTeamPreview(data) {
   if (state.persona!=='live' || !data || !featureOn('mannschaft')) return;
   const days=data.matchdays.filter(m=>m.status==='PLANNED' && m.date>=berlinToday()).slice(0,3)
@@ -187,7 +190,7 @@ function showTeamPreview() {
 }
 
 function teamPreviewHtml(short=false) {
-  if (state.persona!=='live' || !state.currentUser || !featureOn('mannschaft') || !storedTeamId()) return '';
+  if (state.persona!=='live' || !state.currentUser || state.currentUser.inTeam===false || !featureOn('mannschaft') || !storedTeamId()) return '';
   try {
     const {at,days}=JSON.parse(localStorage.getItem(teamPreviewKey()));
     if (!Number.isFinite(at) || at>Date.now() || Date.now()-at>86400000 || !Array.isArray(days)) { clearTeamPreview(); return ''; }
@@ -210,6 +213,7 @@ function teamCurrent(scope,stamp) {
 
 function teamRequest(teamId,request,base) {
   return {teamId,includeTeams:true,...request,compact:true,
+    ...(request.view==='days' && !globalThis.navigator?.connection?.saveData ? {withNextPlan:true} : {}),
     ...(request.view==='plan' ? {withStats:true} : {}),
     ...(base?.scheduleKey && ['stats','plan'].includes(request.view) ? {baseKey:base.scheduleKey} : {})};
 }
@@ -299,6 +303,17 @@ function teamHasView(request) {
       (snapshot.view===request.view && snapshot.matchdayId===request.matchdayId));
 }
 
+// Like Training, refresh an old overview after returning to the app.
+// Never replace a form, an in-flight save or an unsaved draft.
+function refreshTeamOnReturn() {
+  const stamp=team.scope.snapshot;
+  if (document.visibilityState!=='visible' || state.activeTab!=='team' || team.page ||
+      team.section!=='days' || team.saving || team.answering || team.answerDraft || team.draft?.dirty ||
+      !stamp || !state.currentUser || !featureOn('mannschaft')) return;
+  if (Date.now()-stamp.at>=STALE_AFTER_MS || stamp.day!==berlinToday()) return showTeamView();
+}
+document.addEventListener('visibilitychange',refreshTeamOnReturn);
+
 function showTeamView() {
   return loadTeam(false);
 }
@@ -348,6 +363,13 @@ async function loadTeam(force=true) {
       if (!data || team.teamId!==requested) team.answerDraft=team.draft=team.page=null;
       scope.snapshot={...request,withStats:!!data?.practice,teamId:team.teamId,identity,
         at,day:berlinToday(),generation:writeGeneration};
+      // A bundled snapshot can open exactly one day, never a different draft.
+      if (request.view==='days' && data?.canPlan && data.plannedDayId && data.matchdays.some(m=>
+          m.matchdayId===data.plannedDayId && m.status==='PLANNED' && m.availability &&
+          m.fixtures.length && m.fixtures.every(f=>Array.isArray(f.lineup)))) {
+        scope.snapshot.view='plan';
+        scope.snapshot.matchdayId=data.plannedDayId;
+      }
       if (!data) clearTeamPreview();
       else storeTeamPreview(data);
       if (!data) { team.data=null; renderTeam(); return; }
@@ -2239,6 +2261,10 @@ function teamMockApi(action, data, user) {
       if (data.view==='partners') return {isMember:member,members:member?out.members:[],myPartners:out.myPartners};
       if (data.view) {
         const next=out.matchdays.find(m=>m.date>=berlinToday() && !['CANCELED','MOVED'].includes(m.status));
+        if (data.compact && data.view==='days' && data.withNextPlan===true && planner && next?.status==='PLANNED') {
+          out.plannedDayId=next.matchdayId;
+          data={...data,view:'plan',matchdayId:next.matchdayId,withStats:true};
+        }
         for (const day of out.matchdays) {
           if ((data.view==='plan' && day.matchdayId===data.matchdayId) ||
               (day===next && ['PUBLISHED','CONFIRMED'].includes(day.lineupState))) continue;
