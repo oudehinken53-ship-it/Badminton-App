@@ -155,6 +155,137 @@ function storeTeamId(teamId) {
 
 // One private snapshot in memory per active identity and team. All views
 // include the schedule. Never persist lineup drafts, ratings or team answers.
+// The last start times are display-only. No members, opponents, addresses,
+// URLs or answers are copied into the preview. Its key scopes it to one profile and team.
+function teamPreviewKey() {
+  return 'bms.team.preview.304:'+state.currentUser?.playerId+':'+storedTeamId();
+}
+function clearTeamPreview() {
+  try { localStorage.removeItem(teamPreviewKey()); } catch {}
+  const card=document.getElementById?.('teamStartPreview');
+  if (card) { card.hidden=true; card.innerHTML=''; }
+}
+
+function storeTeamPreview(data) {
+  if (state.persona!=='live' || !data || !featureOn('mannschaft')) return;
+  const days=data.matchdays.filter(m=>m.status==='PLANNED' && m.date>=berlinToday()).slice(0,3)
+    .map(m=>({date:m.date,start:m.fixtures[0]?.start || ''}))
+    .filter(m=>/^\d{4}-\d\d-\d\d$/.test(m.date) && /^(?:\d\d:\d\d)?$/.test(m.start));
+  try {
+    if (!days.length) return clearTeamPreview();
+    storeTeamId(data.team.teamId);
+    localStorage.setItem(teamPreviewKey(),JSON.stringify({at:team.scope.snapshot?.at || Date.now(),days}));
+    showTeamPreview();
+  } catch {}
+}
+
+function showTeamPreview() {
+  const card=document.getElementById?.('teamStartPreview');
+  if (!card) return;
+  card.innerHTML=teamPreviewHtml(true);
+  card.hidden=!card.innerHTML;
+}
+
+function teamPreviewHtml(short=false) {
+  if (state.persona!=='live' || !state.currentUser || !featureOn('mannschaft') || !storedTeamId()) return '';
+  try {
+    const {at,days}=JSON.parse(localStorage.getItem(teamPreviewKey()));
+    if (!Number.isFinite(at) || at>Date.now() || Date.now()-at>86400000 || !Array.isArray(days)) { clearTeamPreview(); return ''; }
+    const dates=days.slice(0,3).filter(m=>/^\d{4}-\d\d-\d\d$/.test(m.date) && m.date>=berlinToday() &&
+      /^(?:\d\d:\d\d)?$/.test(m.start));
+    if (!dates.length) { clearTeamPreview(); return ''; }
+    if (short) return `<span class="link-card-text"><strong>Mannschaft · ${esc(teamDate(dates[0].date))} ${esc(dates[0].start)}</strong><span>Vorschau · ${esc(dataStateText(at,false))}</span></span>`;
+    return `<section class="session-card"><strong>Nächste Spieltage · ${esc(dataStateText(at,false))}</strong>
+      ${dates.map(m=>`<p>${esc(teamDate(m.date,true))} ${esc(m.start)}</p>`).join('')}
+      <small>Gespeicherte Vorschau · Änderungen möglich</small></section>`;
+  } catch { return ''; }
+}
+
+function teamCurrent(scope,stamp) {
+  return team.scope===scope && scope.snapshot===stamp && !!stamp && !scope.failed &&
+    stamp.identity===state.currentUser?.playerId && stamp.teamId===team.teamId &&
+    stamp.day===berlinToday() && stamp.generation===writeGeneration &&
+    Date.now()-stamp.at<30000 && featureOn('mannschaft');
+}
+
+function teamRequest(teamId,request,base) {
+  return {teamId,includeTeams:true,...request,compact:true,
+    ...(request.view==='plan' ? {withStats:true} : {}),
+    ...(base?.scheduleKey && ['stats','plan'].includes(request.view) ? {baseKey:base.scheduleKey} : {})};
+}
+
+function expandTeamResponse(response,base) {
+  if (!response.delta) return response;
+  const {day,delta,pushReady,...extra}=response.delta;
+  if (!base?.scheduleKey || extra.scheduleKey!==base.scheduleKey ||
+      (day && !base.matchdays.some(m=>m.matchdayId===day.matchdayId))) throw new Error('Spielplan hat sich geändert.');
+  const overview={...base,...extra,matchdays:base.matchdays.map(m=>{
+    if (m.matchdayId!==day?.matchdayId) return m;
+    const fixtures=m.fixtures.map(f=>{
+      const update=day.fixtures.find(v=>v.fixtureId===f.fixtureId);
+      if (!update) throw new Error('Begegnung wurde geändert.');
+      return {...f,lineup:update.lineup,candidate:update.candidate};
+    });
+    return {...m,availability:day.availability,fixtures};
+  })};
+  if (base.strengthComputedAt!==extra.strengthComputedAt) {
+    delete overview.pairGames;
+    delete overview.pairsUnavailable;
+  }
+  if (pushReady && base.members) overview.members=base.members.map(m=>({...m,pushReady:pushReady.includes(m.playerId)}));
+  return {list:{teams:team.teams,canCreate:team.canCreate},overview};
+}
+
+// Share a running prefetch with a click. Its result never replaces a draft.
+function warmTeamPart(scope,stamp,request) {
+  const key=request.view+':'+(request.matchdayId || '');
+  if (scope.warm?.key===key && scope.warm.stamp===stamp) return scope.warm.promise;
+  const base=team.data;
+  const input=request.view==='pairs' ? {teamId:team.teamId,view:'pairs',compact:true} :
+    teamRequest(team.teamId,request,base);
+  const entry={key,stamp};
+  scope.warm=entry;
+  entry.promise=callApi('getTeamOverview',input,{quiet:true}).then(response=>{
+    if (!teamCurrent(scope,stamp) || scope.warm!==entry) return null;
+    const value=request.view==='pairs' ? response : expandTeamResponse(response,base);
+    if (request.view!=='pairs' && (!value.overview || value.overview.team.teamId!==base.team.teamId ||
+        value.overview.canPlan!==base.canPlan || value.overview.isMember!==base.isMember)) {
+      resetTeamView();
+      return null;
+    }
+    entry.at=Date.now();
+    return value;
+  }).catch(err=>{
+    if (team.scope===scope && scope.warm===entry) {
+      scope.warm=null;
+      if (['FEATURE_OFF','FORBIDDEN','TEAM_NOT_FOUND','UNAUTHENTICATED','UNLINKED_ACCOUNT'].includes(err.code)) resetTeamView();
+    }
+    return null;
+  });
+  return entry.promise;
+}
+
+function scheduleTeamRead() {
+  const scope=team.scope,stamp=scope.snapshot;
+  if (!team.data || !teamCurrent(scope,stamp) || typeof setTimeout==='undefined') return;
+  clearTimeout(scope.timer);
+  scope.timer=setTimeout(()=>{
+    if (!teamCurrent(scope,stamp) || state.activeTab!=='team' || team.page || team.saving || team.answering ||
+        document.hidden || navigator.connection?.saveData || navigator.onLine===false) return;
+    if (team.section==='stats' && team.data.canPlan && !team.data.pairGames) {
+      warmTeamPart(scope,stamp,{view:'pairs'});
+    } else if (team.section==='days') {
+      const md=nextMatchday();
+      if (team.data.canPlan && md && md.status==='PLANNED') {
+        if (!teamHasView({view:'plan',matchdayId:md.matchdayId}))
+          warmTeamPart(scope,stamp,{view:'plan',matchdayId:md.matchdayId});
+      } else if ((team.data.isMember || team.data.canPlan) && !team.data.practice) {
+        warmTeamPart(scope,stamp,{view:'stats'});
+      }
+    }
+  },team.section==='stats' ? 800 : 400);
+}
+
 function teamView() {
   if (team.page?.startsWith('md:')) return {view:'plan',matchdayId:team.page.slice(3)};
   if (team.page==='settings' || team.page==='squad') return {view:'manage'};
@@ -164,7 +295,7 @@ function teamView() {
 function teamHasView(request) {
   const snapshot=team.scope.snapshot;
   return !!team.data && snapshot?.identity===state.currentUser?.playerId &&
-    snapshot?.teamId===team.teamId && (request.view==='days' ||
+    snapshot?.teamId===team.teamId && (request.view==='days' || (request.view==='stats' && snapshot.withStats && !!team.data.practice) ||
       (snapshot.view===request.view && snapshot.matchdayId===request.matchdayId));
 }
 
@@ -184,10 +315,12 @@ async function loadTeam(force=true) {
     return false;
   }
   const available=teamHasView(request);
-  const recent=available && scope.snapshot.generation===writeGeneration && Date.now()-scope.snapshot.at<30000 &&
-    scope.snapshot.day===berlinToday();
+  const stamp=scope.snapshot;
+  const recent=available && teamCurrent(scope,stamp);
+  if (typeof clearTimeout!=='undefined') clearTimeout(scope.timer);
   if (!force && recent && !scope.failed) {
     renderTeam();
+    scheduleTeamRead();
     if (team.page==='squad' && !team.candidates && team.data.canPlan) await loadCandidates();
     return true;
   }
@@ -196,20 +329,27 @@ async function loadTeam(force=true) {
   if (!showPrevious) {
     const label={days:'Spieltage',plan:'Spieltag',stats:'Statistik',manage:'Mannschaft'}[request.view];
     body.innerHTML=(team.page ? `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>` :
-      team.data ? teamHeaderHtml(team.data) : '') + `<p class="settings-note" role="status">${label} ${request.view==='days'?'werden':'wird'} geladen …</p>`;
+      team.data ? teamHeaderHtml(team.data) : teamPreviewHtml()) + `<p class="settings-note" role="status">${label} ${request.view==='days'?'werden':'wird'} geladen …</p>`;
   } else if (!force || request.view==='days') renderTeam();
   try {
     const requested=team.teamId || storedTeamId();
     let applied=false;
-    await cachedRead('getTeamOverview',{teamId:requested,includeTeams:true,...request},({list,overview:data}, cached, current)=>{
+    const base=!force && teamCurrent(scope,stamp) ? team.data : null;
+    const input=teamRequest(requested,request,base);
+    const apply=(response,cached,current,at=Date.now())=>{
       if (current===false || !currentView()) return;
+      const {list,overview:data}=expandTeamResponse(response,base);
       applied=true;
+      scope.warm=null;
       scope.failed=false;
       team.teams=list.teams;
       team.canCreate=list.canCreate;
       team.teamId=data?.team.teamId || null;
       if (!data || team.teamId!==requested) team.answerDraft=team.draft=team.page=null;
-      scope.snapshot={...request,teamId:team.teamId,identity,at:Date.now(),day:berlinToday(),generation:writeGeneration};
+      scope.snapshot={...request,withStats:!!data?.practice,teamId:team.teamId,identity,
+        at,day:berlinToday(),generation:writeGeneration};
+      if (!data) clearTeamPreview();
+      else storeTeamPreview(data);
       if (!data) { team.data=null; renderTeam(); return; }
       if (!data.canPlan) {
         team.answerDraft=null;
@@ -222,7 +362,25 @@ async function loadTeam(force=true) {
       if (!data.canPlan || !team.draft?.dirty) team.draft=null;
       team.data=data;
       renderTeam();
-    },{always:true,privateView:true,slot:'getTeamOverview'});
+      scheduleTeamRead();
+    };
+    const warm=base && scope.warm;
+    const usePlan=warm && request.view==='stats' && warm.key.startsWith('plan:');
+    if (warm && warm.stamp===stamp && (usePlan || warm.key===request.view+':'+(request.matchdayId || ''))) {
+      const loaded=await warm.promise;
+      if (!currentView()) return false;
+      if (loaded && teamCurrent(scope,stamp)) {
+        apply(loaded,false,true,warm.at);
+        if (usePlan && applied) {
+          scope.snapshot.view='plan';
+          scope.snapshot.matchdayId=warm.key.slice(5);
+        }
+      }
+    }
+    if (!applied) {
+      const currentInput=teamCurrent(scope,stamp) ? input : teamRequest(requested,request,null);
+      await cachedRead('getTeamOverview',currentInput,apply,{always:true,privateView:true,slot:'getTeamOverview'});
+    }
     if (!applied || !currentView()) return false;
     if (team.page==='squad' && team.data?.canPlan) await loadCandidates();
     return true;
@@ -275,6 +433,7 @@ function chooseTeam(teamId) {
   if (team.answerDraft && !mayLeaveSettings()) return;
   if (team.draft && team.draft.dirty && !window.confirm('Die Aufstellung ist nicht gespeichert. Trotzdem wechseln?')) return;
   Object.assign(team, { scope: {}, candidates: null, importNames: {}, importPreview: null, importTab: '2026/2027', ratingsOpen: false, editOpen: null, answering: false });
+  clearTeamPreview();
   team.teamId = teamId;
   team.section = 'days';
   team.answerNotice=null;
@@ -603,7 +762,10 @@ async function loadTeamPairs(box) {
   target.textContent='Paarungen werden geladen …';
   const current=()=>team.scope===scope && team.data===d && box.isConnected && team.section==='stats';
   try {
-    const result=await callApi('getTeamOverview',{teamId:team.teamId,view:'pairs'});
+    const stamp=scope.snapshot;
+    const result=teamCurrent(scope,stamp) ? await warmTeamPart(scope,stamp,{view:'pairs'}) :
+      await callApi('getTeamOverview',{teamId:team.teamId,view:'pairs',compact:true});
+    if (!result) throw new Error('Paarungen nicht verfügbar');
     if (!current()) return;
     if (result.strengthComputedAt!==d.strengthComputedAt) {
       target.textContent='Neue Berechnung verfügbar. Bitte Statistik aktualisieren.';
@@ -2007,7 +2169,19 @@ function teamMockApi(action, data, user) {
       if (data.includeTeams) {
         const list=teamMockApi('listTeams',{},user);
         const selected=list.teams.find(t=>t.teamId===data.teamId) || list.teams.find(t=>t.active);
-        return {list,overview:selected ? teamMockApi(action,{...data,includeTeams:false,teamId:selected.teamId},user) : null};
+        const overview=selected ? teamMockApi(action,{...data,includeTeams:false,teamId:selected.teamId},user) : null;
+        if (overview && data.compact) {
+          overview.scheduleKey='demo:'+selected.teamId+':'+user.playerId+':'+selected.canPlan;
+          if (data.baseKey===overview.scheduleKey && ['plan','stats'].includes(data.view)) {
+            const {team,isAdmin,isMember,canPlan,slots,members,whatsappGroupUrl,matchdays,...extra}=overview;
+            const selectedDay=matchdays.find(m=>m.matchdayId===data.matchdayId);
+            const day=selectedDay && {matchdayId:selectedDay.matchdayId,availability:selectedDay.availability,
+              fixtures:selectedDay.fixtures.map(({fixtureId,lineup,candidate})=>({fixtureId,lineup,candidate}))};
+            return {delta:{...extra,delta:true,day,
+              pushReady:members?.filter(m=>m.pushReady).map(m=>m.playerId)}};
+          }
+        }
+        return {list,overview};
       }
       const t = findTeam();
       const planner = canPlan(t);
@@ -2072,7 +2246,7 @@ function teamMockApi(action, data, user) {
           day.fixtures.forEach(f=>delete f.lineup);
         }
         delete out.pairGames;
-        if (data.view!=='stats') {delete out.partnerGroups; delete out.myPartners;}
+        if (data.view!=='stats' && !data.withStats) {delete out.partnerGroups; delete out.myPartners;}
         if (!['plan','stats'].includes(data.view)) {
           delete out.practice; delete out.ratings; delete out.strength; delete out.strengthComputedAt;
         }

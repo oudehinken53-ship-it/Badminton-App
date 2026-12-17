@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.03';
+const APP_VERSION = '3.04';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -512,7 +512,7 @@ async function callApi(action, data = {}, options = {}) {
 }
 
 // The last durations, to look at in the browser console with bmsTimings() (docs/KI-BEWERTUNG-LADEZEITEN.md).
-// Only action names and milliseconds, never data.
+// Only durations, view names and table sources, never row contents.
 const timings = [];
 function noteTiming(entry) {
   timings.push({ at: new Date().toISOString(), ...entry });
@@ -582,7 +582,14 @@ async function sendApiOnce(action, data) {
     }
     throw unclear(result.code || 'BACKEND_ERROR');
   }
-  noteTiming({ action, ms: Date.now() - started, upstreamMs: result.timing?.upstreamMs, scriptMs: result.timing?.totalMs });
+  const timing = { action, ms: Date.now() - started, upstreamMs: result.timing?.upstreamMs, scriptMs: result.timing?.totalMs };
+  if (action==='getTeamOverview' && result.timing) {
+    timing.view=['days','plan','stats','pairs','manage','partners'].includes(data.view) ? data.view : 'full';
+    timing.delta=!!result.data?.delta;
+    timing.tables=result.timing.tables;
+    timing.steps=result.timing.steps;
+  }
+  noteTiming(timing);
   if (result.deviceToken) saveDeviceToken(result.deviceToken);
   if (writing) markWritten();
   return result.data;
@@ -1815,6 +1822,11 @@ document.querySelectorAll('[data-open-tab]').forEach(btn => {
     if (!mayLeaveSettings()) return;
     navigate(() => {
       showOrgaView('menu');
+      if (btn.id==='teamStartPreview' && typeof team!=='undefined') {
+        team.page=null;
+        team.section='days';
+        team.draft=null;
+      }
       switchTab(btn.dataset.openTab);
     });
   });
@@ -2293,6 +2305,7 @@ dom.personaSelect.addEventListener('change', async e => {
 // Nobody signed in: no data on screen, a clear message instead
 function resetTeamView() {
   if (typeof team === 'undefined') return;
+  clearTeamPreview();
   Object.assign(team, { teams: null, teamId: null, data: null, page: null, section: 'days',
     fixtureIdx: 0, draft: null, answerDraft:null, answerNotice:null, candidates: null, scope: {}, saving: false, answering: false, editOpen: null, ratingsOpen: false, importTab: '2026/2027', importPreview: null, importNames: {}, canCreate: false });
   document.getElementById('teamBody').replaceChildren();
@@ -2383,6 +2396,7 @@ async function initUser() {
   try {
     await cachedRead('whoami', {}, me => {
       applyUser(me);
+      if (typeof showTeamPreview==='function' && featureOn('mannschaft')) showTeamPreview();
       // A week drawn before the person was known gets the hint of the own view now
       if (state.sessionsInfo && !state.detailSessionId) {
         renderSessionViewHint();
