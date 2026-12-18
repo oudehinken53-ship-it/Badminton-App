@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.07';
+const APP_VERSION = '3.08';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -502,11 +502,14 @@ function startLoading(action) {
 
 // API Dispatcher (Mock vs Gateway). Only saving shows the shuttle, see LOUD_READS for the exceptions.
 async function callApi(action, data = {}, options = {}) {
-  const shows = !options.quiet && (!READ_ACTIONS.has(action) || LOUD_READS.has(action));
+  const saving = !READ_ACTIONS.has(action);
+  const shows = !options.quiet && (saving || LOUD_READS.has(action));
   const stopLoading = shows ? startLoading(action) : () => {};
+  if (saving) appPerf.startSave();
   try {
     return await sendApi(action, data);
   } finally {
+    if (saving) appPerf.endSave();
     stopLoading();
   }
 }
@@ -529,7 +532,7 @@ async function sendApi(action, data) {
   if (!READ_ACTIONS.has(action)) return sendApiOnce(action, data);
   const key = [action, JSON.stringify(data), writeGeneration, state.persona, state.deviceToken || ''].join('|');
   const running = runningReads.get(key);
-  if (running) return running;
+  if (running) { globalThis.appPerf?.join(); return running; }
   const request = sendApiOnce(action, data).finally(() => {
     if (runningReads.get(key) === request) runningReads.delete(key);
   });
@@ -557,6 +560,10 @@ async function sendApiOnce(action, data) {
   };
   let response;
   const started = Date.now();
+  const finish = appPerf.request();
+  const owner = state.deviceToken;
+  let bytes = 0;
+  let failed = true;
   try {
     response = await fetch(cfg.gatewayUrl.replace(/\/$/, '') + '/api', {
       method: 'POST',
@@ -565,15 +572,34 @@ async function sendApiOnce(action, data) {
       cache: 'no-store'
     });
   } catch {
+    finish(0, true);
+    if (owner === state.deviceToken) noteTiming({ action, ms: Date.now() - started, bytes: 0, failed: true });
     throw unclear('NETWORK');
   }
 
   let result;
   try {
-    result = await response.json();
+    const payload = await response.arrayBuffer();
+    bytes = payload.byteLength;
+    result = JSON.parse(new TextDecoder().decode(payload));
+    failed = !response.ok || !result?.ok;
   } catch {
     throw unclear('BACKEND_ERROR');
+  } finally {
+    finish(bytes, failed);
+    const info = result?.timing;
+    const timing = { action, ms: Date.now() - started, bytes, failed,
+      upstreamMs: info?.upstreamMs, scriptMs: info?.totalMs,
+      transport: info?.transport, tables: info?.tables, steps: info?.steps };
+    if (action === 'getTeamOverview' && info) {
+      timing.view = ['days','plan','stats','pairs','manage','partners'].includes(data.view) ? data.view : 'full';
+      timing.delta = !!result.data?.delta;
+      timing.reusedParts = result.data?.parts?.filter(part => part === null).length || 0;
+    }
+    if (owner === state.deviceToken) noteTiming(timing);
   }
+  if (owner !== state.deviceToken) throw apiError('UNAUTHENTICATED');
+  if (!result || typeof result.ok !== 'boolean') throw unclear('BACKEND_ERROR');
   if (!response.ok || !result.ok) {
     // The key is useless now (blocked or replaced by a new device), ask for a code again
     if (result.code === 'UNAUTHENTICATED' || result.code === 'UNLINKED_ACCOUNT') {
@@ -582,28 +608,18 @@ async function sendApiOnce(action, data) {
     }
     throw unclear(result.code || 'BACKEND_ERROR');
   }
-  const timing = { action, ms: Date.now() - started, upstreamMs: result.timing?.upstreamMs, scriptMs: result.timing?.totalMs };
-  if (action==='getTeamOverview' && result.timing) {
-    timing.view=['days','plan','stats','pairs','manage','partners'].includes(data.view) ? data.view : 'full';
-    timing.delta=!!result.data?.delta;
-    timing.reusedParts=result.data?.parts?.filter(part=>part===null).length || 0;
-    timing.transport=result.timing.transport;
-    timing.tables=result.timing.tables;
-    timing.steps=result.timing.steps;
-  }
-  noteTiming(timing);
   if (result.deviceToken) saveDeviceToken(result.deviceToken);
-  if (writing) markWritten();
+  if (writing) markWritten(action);
   return result.data;
 }
 
 // The last answer of a read is shown at once and replaced as soon as the server has answered. Anything
-// that changes data empties the cache, so an own change is never hidden by an older answer. Attendance and
+// that changes data invalidates dependent reads. Attendance and
 // rosters are never cached, their version numbers have to be current. Only what a member sees about
 // themselves survives a reload on the device; lists of other people stay in memory.
 const STORED_READS = new Set(['whoami', 'listSessions', 'listTemplates', 'getPreferences', 'getProgress']);
 const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail', 'getSessionPage', 'getPhotos']);
-const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
+const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'listGuests', 'listTeams', 'listTeamCandidates', 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
   'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures', 'getPlayerAchievements']);
 const READ_CACHE_KEY = 'bms_read_cache';
 const READ_CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
@@ -613,9 +629,37 @@ let pendingRefreshes = 0;
 // Counts saves. A read that started before a save may carry the state from before it.
 let writeGeneration = 0;
 
-function markWritten() {
-  writeGeneration++;
-  clearReadCache();
+// Only explicitly reviewed operations may preserve unrelated cache entries.
+// Unknown writes, identity/role changes and unclear outcomes always clear everything.
+const trainingReads = ['listSessions', 'getSessionDetail', 'getSessionPage'];
+const scoringReads = [...trainingReads, 'getRankings', 'getProgress', 'getLeaderboard'];
+const invalidations = new Map([
+  ['setRegistration', trainingReads],
+  ['setPreferences', [...trainingReads, 'getPreferences']],
+  ['setAttendance', scoringReads], ['setAttendanceBulk', scoringReads],
+  ['setPhoto', ['getPhotos']], ['setAvatar', ['getPhotos']],
+  ...['setNotificationSettings','savePushSubscription','removePushSubscription',
+    'saveKnowledgeArticle','archiveKnowledgeArticle','sendFeedback','setFeedbackStatus',
+    'setMatchAvailability','saveLineup','publishLineup','savePartnerRating',
+    'saveTrainerActivity','deleteTrainerActivity','setTrainerSignature'].map(action => [action, []])
+]);
+function markWritten(action) {
+  const affected = invalidations.get(action);
+  const old = writeGeneration++;
+  if (!affected) {
+    clearReadCache();
+    return;
+  }
+  if (!affected.includes('listSessions') && state.sessionsGeneration === old) {
+    state.sessionsGeneration = writeGeneration;
+  }
+  if (!affected.length) return;
+  for (const key of readCache.keys()) {
+    if (affected.includes(key.split('{', 1)[0])) readCache.delete(key);
+  }
+  // Drop the persisted copy first, even if rewriting storage fails.
+  try { localStorage.removeItem(READ_CACHE_KEY); } catch {}
+  storeReads();
 }
 
 function loadStoredReads() {
@@ -675,10 +719,11 @@ async function cachedRead(action, data, apply, options = {}) {
   const key = action + JSON.stringify(data);
   const slot = options.slot || action;
   const ticket = {};
+  const identity = state.deviceToken;
   latestRead.set(slot, ticket);
   const hit = options.privateView ? null : readCache.get(key);
   if (hit) {
-    // Only answers from after the last save are in the cache (markWritten empties it)
+    globalThis.appPerf?.hit();
     Promise.resolve(apply(hit.data, true, true)).catch(err => console.warn(err));
     tell({ at: hit.at, stale: false });
   }
@@ -689,21 +734,31 @@ async function cachedRead(action, data, apply, options = {}) {
     const fresh = await callApi(action, data, { quiet: Boolean(hit) });
     // A save in between: this answer may be from before it, so it is not kept (outside review, M1)
     const current = generation === writeGeneration;
-    // Started before a save: the answer may hide that save, so it is asked again instead of drawn (outside review B01)
+    if (identity !== state.deviceToken || state.persona !== 'live' || latestRead.get(slot) !== ticket) return;
+    // Started before a save: retry at most twice. Never render an obsolete response.
     if (!current && latestRead.get(slot) === ticket && (options.retries || 0) < 2) {
       return cachedRead(action, data, apply, Object.assign({}, options, { retries: (options.retries || 0) + 1 }));
     }
-    if (current && !options.privateView) {
+    if (!current) return;
+    if (!options.privateView) {
       const entry = { data: options.keep ? options.keep(fresh) : fresh, at: Date.now(), stored: STORED_READS.has(action) };
       readCache.set(key, entry);
       if (entry.stored) storeReads();
     }
     const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(fresh);
     if (latestRead.get(slot) === ticket && (changed || options.always)) await apply(fresh, false, current);
+    if (identity !== state.deviceToken || generation !== writeGeneration) return;
     if (latestRead.get(slot) === ticket && current) options.verified?.();
     if (latestRead.get(slot) === ticket) tell({ at: Date.now(), stale: false });
     return fresh;
   } catch (err) {
+    if (identity !== state.deviceToken || latestRead.get(slot) !== ticket) return;
+    if (generation !== writeGeneration) return;
+    if (['FEATURE_OFF','FORBIDDEN'].includes(err.code)) {
+      readCache.delete(key);
+      storeReads();
+      throw err;
+    }
     if (!hit || err.code === 'UNAUTHENTICATED' || err.code === 'UNLINKED_ACCOUNT') throw err;
     if (options.freshness) tell({ at: hit.at, stale: true });
     else showToast('Konnte nicht aktualisieren, du siehst den letzten Stand.', 6000);
@@ -1718,6 +1773,7 @@ async function runMockApi(action, data) {
 const NAV_HOME = { preferences: 'sessions', leaderboard: 'profile', knowledge: 'admin', player: 'profile' };
 
 function switchTab(tabName) {
+  globalThis.appPerf?.begin(tabName);
   state.activeTab = tabName;
   const home = NAV_HOME[tabName] || tabName;
   dom.navTabs.forEach(tab => {
@@ -1863,6 +1919,9 @@ function openSession(sessionId) {
 }
 
 function showSessionPage(sessionId) {
+  if (state.activeTab === 'sessions' && (sessionId || state.detailSessionId)) {
+    globalThis.appPerf?.begin(sessionId ? 'detail' : 'sessions');
+  }
   state.detailSessionId = sessionId;
   dom.trainingList.hidden = Boolean(sessionId);
   dom.trainingDetail.hidden = !sessionId;
@@ -2010,6 +2069,7 @@ function drawMyRegistration(session, myRegistration) {
 }
 
 function drawSessionPage(detail) {
+  globalThis.appPerf?.frame('detail');
     const { session, myRegistration, participants, guests } = detail;
     // From the list only (sessionPreview): no guest names and no attendance yet
     const partial = guests === null;
@@ -2115,6 +2175,7 @@ function renderGuests(guests, isOpen) {
 const guestListOn = () => featureOn('gaesteliste');
 
 async function loadGuestList() {
+  const isLatest = appPerf.guard('loadGuestList');
   const on = guestListOn();
   dom.guestListBox.hidden = !on;
   dom.guestJoinNote.hidden = !on;
@@ -2124,8 +2185,11 @@ async function loadGuestList() {
     dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'settings-note', textContent: 'Gästeliste wird geladen …' }));
   }
   try {
-    state.guestList = await callApi('listGuests', {}, { quiet: true });
+    const guests = await callApi('listGuests', {}, { quiet: true });
+    if (!isLatest()) return;
+    state.guestList = guests;
   } catch (err) {
+    if (!isLatest()) return;
     dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'settings-note', textContent: `Gästeliste nicht geladen: ${err.message}` }));
     return;
   }
@@ -2250,10 +2314,13 @@ document.getElementById('detailTrainerBtn').addEventListener('click', async even
 });
 
 async function loadTrainerSignups() {
+  const isLatest = appPerf.guard('loadTrainerSignups');
   const box = document.getElementById('trainerSignupList');
   box.innerHTML = '';
   try {
     const report = await callApi('getTrainerSignups', { year: String(new Date().getFullYear()) });
+    if (!isLatest()) return;
+    appPerf.frame('trainers');
     if (report.entries.length === 0) {
       box.innerHTML = '<p class="settings-note">Noch keine Anmeldungen.</p>';
       return;
@@ -2268,6 +2335,7 @@ async function loadTrainerSignups() {
         <tbody>${report.entries.map(e => `<tr><td>${esc(formatDate(e.dateLocal))}, ${esc(e.startLocal)}</td><td>${esc(e.venue)}</td><td>${esc(e.name)}</td></tr>`).join('')}</tbody>
       </table>`;
   } catch (err) {
+    if (!isLatest()) return;
     box.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }
 }
@@ -2320,9 +2388,10 @@ function resetTeamView() {
 
 function showSignedOut(message) {
   resetTeamView();
-  state.currentUser = null;
-  // Also answers still on their way may neither be kept nor drawn (outside review B10)
   markWritten();
+  globalThis.appPerf?.reset();
+  timings.length = 0;
+  state.currentUser = null;
   dom.userName.textContent = 'Nicht angemeldet';
   state.photos = {};
   state.avatars = {};
@@ -2344,8 +2413,12 @@ function showSignedOut(message) {
 
 // Init User Profile
 function applyUser(me) {
-  if (state.currentUser && (state.currentUser.playerId !== me.playerId || state.currentUser.role !== me.role)) {
+  const previous = state.currentUser;
+  if (previous && (previous.playerId !== me.playerId || previous.role !== me.role ||
+      previous.canKnowledge !== me.canKnowledge || previous.inTeam !== me.inTeam ||
+      JSON.stringify(previous.features) !== JSON.stringify(me.features))) {
     markWritten();
+    globalThis.appPerf?.reset();
     resetTeamView();
   }
   state.currentUser = me;
@@ -2393,6 +2466,7 @@ function applyUser(me) {
 }
 
 async function initUser() {
+  globalThis.appPerf?.begin('sessions');
   // The week and the pictures do not need the answer of whoami: all three start together. Before, the list
   // waited for whoami, about 2 s more on a start without stored answers (measured 05.12.2026).
   const week = loadSessions();
@@ -2446,8 +2520,9 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible' || !state.currentUser || state.activeTab !== 'sessions') return;
   const at = state.sessionsInfo ? state.sessionsInfo.at : 0;
   if (Date.now() - at < STALE_AFTER_MS) return;
-  if (state.detailSessionId) loadSessionPage(state.detailSessionId);
-  else loadSessions();
+  const id = state.detailSessionId;
+  appPerf.refresh('sessions', () => state.activeTab === 'sessions' && state.detailSessionId === id,
+    () => id ? loadSessionPage(id) : loadSessions());
 });
 
 // --- Info symbol ---
@@ -2566,6 +2641,7 @@ function germanDate(iso) {
 }
 
 function renderProfileBox(profile) {
+  globalThis.appPerf?.frame('settings');
   if (typeof renderAchvSwitch === 'function') renderAchvSwitch(profile);
   const shown = profile.pending || profile;
   dom.profileFirstName.value = shown.firstName;
@@ -2798,6 +2874,7 @@ dom.avatarRemoveBtn.addEventListener('click', () => {
 });
 
 async function loadProfileBox() {
+  const isLatest = appPerf.guard('loadProfileBox');
   dom.profileBox.hidden = false;
   // The pictures need a backend that knows them
   dom.photoBox.hidden = (state.persona === 'live' && !state.photosKnown) || isYouthMember();
@@ -2807,9 +2884,12 @@ async function loadProfileBox() {
   dom.profileStatus.textContent = 'Lade …';
   setProfileBusy(true);
   try {
-    renderProfileBox(await callApi('getProfile'));
+    const profile = await callApi('getProfile');
+    if (!isLatest()) return;
+    renderProfileBox(profile);
     setProfileBusy(false);
   } catch (err) {
+    if (!isLatest()) return;
     // The app can be newer than the backend, then there is nothing to offer yet
     if (err.code === 'INVALID_ACTION' || err.code === 'UNKNOWN_ACTION') dom.profileBox.hidden = true;
     else dom.profileStatus.textContent = `Fehler: ${err.message}`;
@@ -2874,6 +2954,7 @@ async function currentPushSubscription() {
 }
 
 async function loadNotificationBox() {
+  const isLatest = appPerf.guard('loadNotificationBox');
   // Without a key the feature is not switched on yet and nothing is offered
   if (state.persona === 'live' && !cfg.vapidPublicKey) {
     dom.notificationBox.hidden = true;
@@ -2897,6 +2978,7 @@ async function loadNotificationBox() {
   try {
     const { settings, activeDevices } = await callApi('getNotificationSettings');
     const subscription = state.persona === 'live' ? await currentPushSubscription() : null;
+    if (!isLatest()) return;
     const on = state.persona === 'live' ? Boolean(subscription) : activeDevices > 0;
     writeNotificationCache(settings, on);
     // Drawn against the old state first, so choices made meanwhile stay; then the server's state is the base
@@ -2915,6 +2997,7 @@ async function loadNotificationBox() {
       }
     }
   } catch (err) {
+    if (!isLatest()) return;
     dom.notificationStatus.textContent = known ? `Nicht aktualisiert: ${err.message}` : `Fehler: ${err.message}`;
   }
 }
@@ -3539,6 +3622,7 @@ window.addEventListener('beforeunload', event => {
 });
 
 function renderSessions(allSessions) {
+  globalThis.appPerf?.frame('sessions');
   const plan = planTrainingWeek_(allSessions, berlinToday());
   dom.weekTitle.textContent = `${plan.isCurrentWeek ? 'Diese Woche' : 'Nächste Woche'} · KW ${plan.weekNumber}`;
   dom.attendanceDue.replaceChildren(...plan.past.map(pastRow));
@@ -3588,6 +3672,7 @@ async function loadPreferences() {
 }
 
 function renderPreferences(templates, prefs) {
+  globalThis.appPerf?.frame('preferences');
   document.getElementById('prefSheetHint').hidden = !featureOn('teilnehmerlisteAbgleich');
   dom.prefList.replaceChildren();
   templates
@@ -3689,6 +3774,7 @@ async function loadLeaderboard() {
 }
 
 function renderLeaderboard(standings, field = 'points') {
+  globalThis.appPerf?.frame('leaderboard');
   dom.leaderboardBody.replaceChildren();
   if (standings.length === 0) {
     dom.leaderboardBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--gray-600);">Noch keine Wertungen.</td></tr>';
@@ -3749,12 +3835,15 @@ function resetAttendanceBox() {
 }
 
 async function loadAttendance(sessionId) {
+  const isLatest = appPerf.guard('attendance');
   try {
     const data = await callApi('getAttendance', { sessionId });
-    if (state.detailSessionId !== sessionId || !data.sharedAttendance) return;
+    if (!isLatest() || state.detailSessionId !== sessionId) return;
+    if (!data.sharedAttendance) return;
     state.attendance = data;
     renderAttendance();
   } catch (err) {
+    if (!isLatest() || state.detailSessionId !== sessionId) return;
     dom.attendanceBox.hidden = false;
     dom.attendanceStatus.textContent = `Fehler: ${err.message}`;
   }
@@ -4180,6 +4269,7 @@ async function loadProfile(seasonYear) {
 }
 
 function renderProfile(progress) {
+  globalThis.appPerf?.frame('profile');
   if (!progress.active) {
     dom.profileBody.innerHTML = `
       <div class="pref-card">
@@ -4300,22 +4390,27 @@ function renderStandings(rows, field, myId) {
 }
 
 async function loadArchive(seasonYear) {
+  const isLatest = appPerf.guard('loadArchive');
   dom.leaderboardBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--gray-600);">Lade …</td></tr>';
   try {
     const request = seasonYear ? { seasonYear } : {};
     if (state.rankingGroup) request.rankingGroup = state.rankingGroup;
-    state.archive = await callApi('getSeasonArchive', request);
+    const archive = await callApi('getSeasonArchive', request);
+    if (!isLatest()) return;
+    state.archive = archive;
     if (state.archive.rankingGroup) {
       state.rankingGroup = state.archive.rankingGroup;
       state.myRankingGroup = state.archive.myRankingGroup;
     }
     if (state.rankingBoard === 'ARCHIVE') renderArchive();
   } catch (err) {
+    if (!isLatest()) return;
     dom.leaderboardBody.innerHTML = `<tr><td colspan="3" style="color: var(--danger);">Fehler: ${esc(err.message)}</td></tr>`;
   }
 }
 
 function renderArchive() {
+  globalThis.appPerf?.frame('leaderboard');
   const archive = state.archive;
   if (!archive) return;
   fillSelect(dom.rankingSeason, archive.seasons.map(s => [s.seasonYear, s.oldRules ? `${s.seasonYear} (alte Regeln)` : s.seasonYear]));
@@ -4344,6 +4439,7 @@ function renderArchive() {
 const STATUS_LABELS = { OPEN: 'Offen', CLOSING: 'Wird abgeschlossen', CLOSED: 'Abgeschlossen', CANCELED: 'Abgesagt', PLANNED: 'Geplant' };
 
 function showOrgaView(view) {
+  if (view !== 'menu') globalThis.appPerf?.begin(view);
   state.orgaView = view;
   document.querySelectorAll('.orga-view').forEach(el => {
     el.hidden = el.id !== `orga-${view}`;
@@ -4382,10 +4478,13 @@ function featureOn(name) {
 const FEATURE_LEVEL_LABELS = { off: 'Aus', admins: 'Nur Admins', alpha: 'Alphatester und Admins', trainers: 'Trainer und Admins', all: 'Alle' };
 
 async function loadFeatures() {
+  const isLatest = appPerf.guard('loadFeatures');
   const box = document.getElementById('featureList');
   box.textContent = 'Lade …';
   try {
     const { levels, features } = await callApi('listFeatures');
+    if (!isLatest()) return;
+    appPerf.frame('features');
     box.replaceChildren();
     if (features.length === 0) {
       box.innerHTML = '<p class="settings-note">Gerade gibt es keine neue Funktion zum Freigeben.</p>';
@@ -4417,6 +4516,7 @@ async function loadFeatures() {
       box.append(row);
     });
   } catch (err) {
+    if (!isLatest()) return;
     box.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }
 }
@@ -4428,28 +4528,35 @@ function showProfileRequestCount(count) {
 }
 
 async function refreshProfileRequestCount() {
+  const isLatest = appPerf.guard('count');
   try {
     const { requests } = await callApi('listProfileRequests');
+    if (!isLatest()) return;
     showProfileRequestCount(requests.length);
   } catch (err) {
+    if (!isLatest()) return;
     // The app can be newer than the backend, then there is nothing to offer yet
     if (err.code === 'INVALID_ACTION' || err.code === 'UNKNOWN_ACTION') dom.orgaMenuProfiles.hidden = true;
   }
 }
 
 async function loadProfileRequests() {
+  const isLatest = appPerf.guard('loadProfileRequests');
   dom.profileRequestList.textContent = 'Lade …';
   try {
     const { requests, syncProblems } = await callApi('listProfileRequests');
+    if (!isLatest()) return;
     showProfileRequestCount(requests.length);
     renderProfileRequests(requests);
     renderSyncProblems(syncProblems);
   } catch (err) {
+    if (!isLatest()) return;
     dom.profileRequestList.textContent = `Fehler: ${err.message}`;
   }
 }
 
 async function loadProfilesView() {
+  const isLatest = appPerf.guard('loadProfilesView');
   const isAdmin = state.currentUser?.role === 'ADMIN';
   dom.profileAdminArea.hidden = !isAdmin;
   dom.profileEditNote.textContent = isAdmin
@@ -4462,9 +4569,11 @@ async function loadProfilesView() {
   }
   try {
     const { players } = await callApi('listRankingMembers');
+    if (!isLatest()) return;
     state.profileMembers = players;
     renderProfileMembers();
   } catch (err) {
+    if (!isLatest()) return;
     dom.profileMemberList.textContent = `Fehler: ${err.message}`;
   }
 }
@@ -4482,9 +4591,11 @@ async function setMemberActive(member, active) {
 }
 
 async function loadInactiveMembers() {
+  const isLatest = appPerf.guard('loadInactiveMembers');
   dom.profileInactiveList.textContent = 'Lade …';
   try {
     const { players } = await callApi('listInactiveMembers');
+    if (!isLatest()) return;
     dom.profileInactiveList.replaceChildren();
     if (players.length === 0) dom.profileInactiveList.textContent = 'Niemand ruht gerade.';
     players.forEach(member => {
@@ -4504,6 +4615,7 @@ async function loadInactiveMembers() {
       dom.profileInactiveList.append(row);
     });
   } catch (err) {
+    if (!isLatest()) return;
     dom.profileInactiveList.textContent = `Fehler: ${err.message}`;
   }
 }
@@ -4541,6 +4653,7 @@ function renderSyncProblems(problems) {
 }
 
 function renderProfileMembers() {
+  globalThis.appPerf?.frame('profiles');
   const needle = dom.profileMemberSearch.value.trim().toLowerCase();
   const isAdmin = state.currentUser?.role === 'ADMIN';
   dom.profileMemberList.replaceChildren();
@@ -4819,12 +4932,16 @@ function renderProfileRequests(requests) {
 }
 
 async function loadRankingMembers() {
+  const isLatest = appPerf.guard('loadRankingMembers');
   dom.rankingMemberList.textContent = 'Lade …';
   try {
     const { players } = await callApi('listRankingMembers');
+    if (!isLatest()) return;
+    appPerf.frame('ranking');
     state.rankingMembers = players;
     renderRankingMembers();
   } catch (err) {
+    if (!isLatest()) return;
     dom.rankingMemberList.textContent = `Fehler: ${err.message}`;
   }
 }
@@ -4970,6 +5087,7 @@ function renderOrgaTodo() {
 }
 
 function renderOrgaMenu() {
+  globalThis.appPerf?.frame('admin');
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
   const sessions = state.orgaSessions || state.sessions;
 
@@ -5019,8 +5137,10 @@ function fillSelect(select, entries) {
 }
 
 async function loadTemplates() {
+  const isLatest = appPerf.guard('loadTemplates');
   try {
     const { templates, venues, trainers } = await callApi('listTemplates');
+    if (!isLatest()) return;
     state.trainers = trainers;
     state.templates = templates.sort((a, b) => a.weekdayIso - b.weekdayIso || a.startLocal.localeCompare(b.startLocal));
 
@@ -5044,6 +5164,7 @@ async function loadTemplates() {
     fillSelect(dom.templateTrainer, [['', 'Kein Trainer'], ...trainers.map(t => [t.playerId, t.name])]);
     showTemplate();
   } catch (err) {
+    if (!isLatest()) return;
     showToast(`Fehler: ${err.message}`);
   }
 }
@@ -5096,8 +5217,10 @@ function showTemplate() {
 }
 
 async function loadPlayerLinks() {
+  const isLatest = appPerf.guard('loadPlayerLinks');
   try {
     const { players } = await callApi('listPlayerLinks');
+    if (!isLatest()) return;
     state.playerLinks = players;
     const selected = dom.linkPlayerSelect.value;
     dom.linkPlayerSelect.replaceChildren();
@@ -5112,16 +5235,19 @@ async function loadPlayerLinks() {
     if (selected) dom.linkPlayerSelect.value = selected;
     fillSelect(dom.correctPlayer, players.map(p => [p.playerId, `${p.firstName} ${p.lastName}`]));
   } catch (err) {
+    if (!isLatest()) return;
     showToast(`Fehler: ${err.message}`);
   }
 }
 
 async function loadRoster(sessionId) {
+  const isLatest = appPerf.guard('roster');
   try {
     const data = await callApi('getSessionRoster', { sessionId });
-    if (state.detailSessionId !== sessionId) return;
+    if (!isLatest() || state.detailSessionId !== sessionId) return;
     renderRoster(sessionId, data.roster, data.session, data.otherPlayers || []);
   } catch (err) {
+    if (!isLatest() || state.detailSessionId !== sessionId) return;
     dom.orgaRosterContainer.innerHTML = `<p style="color: var(--danger);">Fehler: ${esc(err.message)}</p>`;
   }
 }
@@ -5591,6 +5717,7 @@ function renderKnowledgeList() {
 }
 
 function renderKnowledge() {
+  globalThis.appPerf?.frame('knowledge');
   const body = document.getElementById('knowledgeBody');
   if (knowledge.editing) {
     renderKnowledgeForm(body);
@@ -5670,12 +5797,16 @@ function startKnowledgeEdit(article) {
 }
 
 async function loadKnowledge() {
+  const isLatest = appPerf.guard('loadKnowledge');
   const body = document.getElementById('knowledgeBody');
   if (!knowledge.editing) body.innerHTML = '';
   try {
-    knowledge.articles = (await callApi('listKnowledgeArticles')).articles;
+    const { articles } = await callApi('listKnowledgeArticles');
+    if (!isLatest() || knowledge.editing) return;
+    knowledge.articles = articles;
     renderKnowledge();
   } catch (err) {
+    if (!isLatest() || knowledge.editing) return;
     knowledge.articles = [];
     body.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }

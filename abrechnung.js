@@ -100,6 +100,7 @@ function openClaims() {
 }
 
 async function loadClaims() {
+  const isLatest = appPerf.guard('claims');
   const body = claimBodyEl();
   if (!claim.year) Object.assign(claim, claimQuarterNow());
   if (!claim.data) body.innerHTML = '<p class="settings-note">Lädt …</p>';
@@ -109,12 +110,15 @@ async function loadClaims() {
       callApi('getTrainerClaimQuarter', { year: claim.year, quarter: claim.quarter }),
       callApi('getTrainerSignature')
     ]);
+    if (!isLatest()) return;
     claim.profile = profile;
     claim.data = data;
     claim.signature = signature.image || '';
-    if (claim.page) await loadClaimPage();
+    if (claim.page) await loadClaimPage(isLatest);
+    if (!isLatest()) return;
     renderClaims();
   } catch (err) {
+    if (!isLatest()) return;
     body.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }
 }
@@ -135,6 +139,7 @@ function claimShiftQuarter(step) {
 // --- Anzeige ---
 
 function renderClaims() {
+  globalThis.appPerf?.frame(state.orgaView === 'claimReview' ? 'claimReview' : 'claims');
   const body = claimBodyEl();
   if (claim.page) {
     body.innerHTML = renderClaimPage();
@@ -528,6 +533,7 @@ function claimGo(page) {
 }
 
 async function claimOpenPage(page) {
+  const isLatest = appPerf.guard('claims');
   claim.page = page;
   claim.adjust = null;
   claim.activity = null;
@@ -538,20 +544,32 @@ async function claimOpenPage(page) {
   }
   claimBodyEl().innerHTML = '<p class="settings-note">Lädt …</p>';
   try {
-    await loadClaimPage();
+    await loadClaimPage(isLatest);
+    if (!isLatest()) return;
     renderClaims();
   } catch (err) {
+    if (!isLatest()) return;
     claim.page = null;
     showToast(`Fehler: ${err.message}`, 4000);
     loadClaims();
   }
 }
 
-async function loadClaimPage() {
+async function loadClaimPage(isLatest) {
   const q = { year: claim.year, quarter: claim.quarter };
-  if (claim.page === 'sign') claim.preview = await callApi('previewTrainerClaim', q);
-  else if (claim.page === 'review') claim.review = await callApi('listTrainerClaims', q);
-  else if (claim.page && claim.page.startsWith('doc:')) claim.doc = await callApi('getTrainerClaimDocument', { claimId: claim.page.substring(4) });
+  const page = claim.page;
+  let key, value;
+  if (page === 'sign') {
+    key = 'preview';
+    value = await callApi('previewTrainerClaim', q);
+  } else if (page === 'review') {
+    key = 'review';
+    value = await callApi('listTrainerClaims', q);
+  } else if (page?.startsWith('doc:')) {
+    key = 'doc';
+    value = await callApi('getTrainerClaimDocument', { claimId: page.substring(4) });
+  }
+  if (key && isLatest() && page === claim.page) claim[key] = value;
 }
 
 function renderClaimPage() {

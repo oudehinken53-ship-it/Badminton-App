@@ -6,16 +6,19 @@ const PLAYER_CUP_TEXT = { YEAR: 'Platz 1 im Jahrescup', MONTH: 'Platz 1 im Monat
 const PLAYER_STAR_SOON = { TOURNAMENTS: 'Turniere im Jahr: 1, 2 oder 3. Eintragen kommt bald.', HONOR: 'Einsätze für den Verein: 1, 3 oder 5. Vorschlagen kommt bald.' };
 
 async function loadPlayerPage() {
+  const isLatest = appPerf.guard('loadPlayerPage');
   const box = document.getElementById('playerPage');
   if (!box) return;
   const playerId = state.playerPageId || (state.currentUser && state.currentUser.playerId);
   box.innerHTML = '<p class="player-loading">Lade …</p>';
   try {
     const page = await callApi('getPlayerAchievements', { playerId });
+    if (!isLatest()) return;
     // Another person may have been opened in the meantime
     if ((state.playerPageId || state.currentUser.playerId) !== playerId) return;
     renderPlayerPage(box, page);
   } catch (err) {
+    if (!isLatest()) return;
     box.innerHTML = `<p class="player-error">${esc(err.message)}</p>`;
   }
 }
@@ -36,6 +39,7 @@ function playerStarRow(code, star, limits) {
 }
 
 function renderPlayerPage(box, page) {
+  globalThis.appPerf?.frame('player');
   const R = window.BmsRing;
   const person = { playerId: page.playerId, name: `${page.firstName} ${page.lastName}`, initials: page.initials };
   const stars = new Map((page.stars || []).map(s => [s.star, s]));

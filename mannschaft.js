@@ -224,7 +224,7 @@ function prepareTeamStart(me) {
   if (!eligible()) return;
   const generation=writeGeneration;
   clearTimeout(scope.startTimer);
-  scope.startTimer=setTimeout(()=>{
+  scope.startTimer=appPerf.preload('team-start',eligible,()=>{
     if (!eligible() || generation!==writeGeneration) return;
     const id=storedTeamId();
     const entry={id,identity:me.playerId,generation,day:berlinToday(),at:Date.now()};
@@ -238,6 +238,7 @@ function prepareTeamStart(me) {
         return null;
       });
     setTimeout(()=>{ if (scope.start===entry) scope.start=null; },30000);
+    return entry.promise;
   },300);
 }
 
@@ -326,18 +327,18 @@ function scheduleTeamRead() {
   const scope=team.scope,stamp=scope.snapshot;
   if (!team.data || !teamCurrent(scope,stamp) || typeof setTimeout==='undefined') return;
   clearTimeout(scope.timer);
-  scope.timer=setTimeout(()=>{
-    if (!teamCurrent(scope,stamp) || state.activeTab!=='team' || team.page || team.saving || team.answering ||
-        document.hidden || navigator.connection?.saveData || navigator.onLine===false) return;
+  const eligible=()=>teamCurrent(scope,stamp) && state.activeTab==='team' &&
+    !team.page && !team.saving && !team.answering && !team.answerDraft && !team.draft?.dirty;
+  scope.timer=appPerf.preload('team-part',eligible,()=>{
     if (team.section==='stats' && team.data.canPlan && !team.data.pairGames) {
-      warmTeamPart(scope,stamp,{view:'pairs'});
+      return warmTeamPart(scope,stamp,{view:'pairs'});
     } else if (team.section==='days') {
       const md=nextMatchday();
       if (team.data.canPlan && md && md.status==='PLANNED') {
         if (!teamHasView({view:'plan',matchdayId:md.matchdayId}))
-          warmTeamPart(scope,stamp,{view:'plan',matchdayId:md.matchdayId});
+          return warmTeamPart(scope,stamp,{view:'plan',matchdayId:md.matchdayId});
       } else if ((team.data.isMember || team.data.canPlan) && !team.data.practice) {
-        warmTeamPart(scope,stamp,{view:'stats'});
+        return warmTeamPart(scope,stamp,{view:'stats'});
       }
     }
   },team.section==='stats' ? 800 : 400);
@@ -363,7 +364,8 @@ function refreshTeamOnReturn() {
   if (document.visibilityState!=='visible' || state.activeTab!=='team' || team.page ||
       team.section!=='days' || team.saving || team.answering || team.answerDraft || team.draft?.dirty ||
       !stamp || !state.currentUser || !featureOn('mannschaft')) return;
-  if (Date.now()-stamp.at>=30000 || stamp.day!==berlinToday()) return showTeamView();
+  return appPerf.refresh('team-days',
+    () => Date.now()-stamp.at>=30000 || stamp.day!==berlinToday(), () => showTeamView());
 }
 document.addEventListener('visibilitychange',refreshTeamOnReturn);
 
@@ -559,6 +561,7 @@ function chooseTeam(teamId) {
 }
 
 function renderTeam() {
+  globalThis.appPerf?.frame('team');
   const body = document.getElementById('teamBody');
   if (team.page === 'new') {
     body.innerHTML = `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>${teamFormHtml(null)}`;

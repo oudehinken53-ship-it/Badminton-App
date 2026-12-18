@@ -354,22 +354,27 @@ function feedbackMockApi(action, data, user) {
 // --- Eingang für Admins: Orga → Meldungen ---
 
 async function openFeedbackInbox() {
+  const isLatest = appPerf.guard('inbox');
   const box = document.getElementById('feedbackInbox');
   if (!fb.inbox) box.textContent = 'Lade …';
   try {
-    fb.inbox = await callApi('listFeedback');
+    const inbox = await callApi('listFeedback');
+    if (!isLatest()) return;
+    fb.inbox = inbox;
     state.feedbackOpenCount = fb.inbox.open.length;
     renderFeedbackInbox();
   } catch (err) {
+    if (!isLatest()) return;
     box.textContent = `Fehler: ${err.message}`;
   }
 }
 
 // Für „Das steht an“ und die Zahl im Menü, still im Hintergrund
 async function refreshFeedbackCount() {
+  const isLatest = appPerf.guard('inboxCount');
   try {
     const inbox = await callApi('listFeedback', {}, { quiet: true });
-    fb.inbox = inbox;
+    if (!isLatest()) return;
     state.feedbackOpenCount = inbox.open.length;
     const count = document.getElementById('orgaMenuFeedbackCount');
     if (count) count.textContent = inbox.open.length > 0 ? `${inbox.open.length} neu` : 'Fehler, Fragen und Ideen der Mitglieder';
@@ -416,6 +421,7 @@ function feedbackEntryHtml(entry) {
 }
 
 function renderFeedbackInbox() {
+  globalThis.appPerf?.frame('feedbackInbox');
   const box = document.getElementById('feedbackInbox');
   const { open, done, keepDays } = fb.inbox;
   const count = document.getElementById('orgaMenuFeedbackCount');
