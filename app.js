@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.06';
+const APP_VERSION = '3.07';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -586,6 +586,8 @@ async function sendApiOnce(action, data) {
   if (action==='getTeamOverview' && result.timing) {
     timing.view=['days','plan','stats','pairs','manage','partners'].includes(data.view) ? data.view : 'full';
     timing.delta=!!result.data?.delta;
+    timing.reusedParts=result.data?.parts?.filter(part=>part===null).length || 0;
+    timing.transport=result.timing.transport;
     timing.tables=result.timing.tables;
     timing.steps=result.timing.steps;
   }
@@ -657,6 +659,7 @@ function setRefreshing(change) {
  * apply(data, isOldAnswer, isCurrent) draws a page. isCurrent: no save happened since the request started. With a stored answer it runs at once, and again when the server
  * has something else to say. options.always: also when nothing changed, options.slot: only the newest
  * request of this slot may draw, so a slow older answer cannot replace a newer page.
+ * options.verified(): the latest live response arrived, even when unchanged. Never called on a cache hit alone.
  * options.keep(data): the part of an answer that may be kept in the cache, the rest always comes fresh.
  * options.freshness({ at, stale }) is told how old the shown data is; then a failed refresh stays visible
  * there instead of a short message.
@@ -697,6 +700,7 @@ async function cachedRead(action, data, apply, options = {}) {
     }
     const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(fresh);
     if (latestRead.get(slot) === ticket && (changed || options.always)) await apply(fresh, false, current);
+    if (latestRead.get(slot) === ticket && current) options.verified?.();
     if (latestRead.get(slot) === ticket) tell({ at: Date.now(), stale: false });
     return fresh;
   } catch (err) {
@@ -2394,6 +2398,7 @@ async function initUser() {
   const week = loadSessions();
   const photos = loadPhotos();
   try {
+    let confirmed;
     await cachedRead('whoami', {}, me => {
       applyUser(me);
       if (typeof showTeamPreview==='function') showTeamPreview();
@@ -2402,7 +2407,10 @@ async function initUser() {
         renderSessionViewHint();
         renderSessions(state.sessions);
       }
-    });
+    }, { verified:()=>{ confirmed=state.currentUser; } });
+    if (confirmed && typeof prepareTeamStart==='function') {
+      week.then(()=>prepareTeamStart(confirmed));
+    }
   } catch (err) {
     if (err.code !== 'UNLINKED_ACCOUNT' && err.code !== 'UNAUTHENTICATED') showSignedOut(err.message);
   }

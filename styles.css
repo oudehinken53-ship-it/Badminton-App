@@ -1960,6 +1960,15 @@ body:has(#tab-team.active) #installBox { display: none; }
 
 .team-fresh {display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; color:var(--gray-700)}
 .team-fresh button {min-height:44px}
+.team-fresh[aria-busy="true"] button {display:inline-flex; align-items:center; gap:.45rem; color:inherit}
+.team-fresh[aria-busy="true"] button::before {
+  content:""; width:.85em; height:.85em; border:2px solid currentColor; border-right-color:transparent;
+  border-radius:50%; animation:team-refresh .85s linear infinite;
+}
+@keyframes team-refresh {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce) {
+  .team-fresh[aria-busy="true"] button::before {animation:none}
+}
 
 /* A selected team already has a visible label above the schedule. */
 #tab-team .team-switch + .team-head .team-title { display:none; }

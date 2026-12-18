@@ -211,8 +211,61 @@ function teamCurrent(scope,stamp) {
     Date.now()-stamp.at<30000 && featureOn('mannschaft');
 }
 
-function teamRequest(teamId,request,base) {
+// One opportunistic read after a fresh identity and the training week.
+// No private data is persisted. A foreground click can join the same promise.
+function prepareTeamStart(me) {
+  const scope=team.scope;
+  const eligible=()=>scope===team.scope && state.persona==='live' && state.currentUser===me &&
+    me.inTeam===true && featureOn('mannschaft') && state.activeTab==='sessions' &&
+    !state.detailSessionId && state.sessionsInfo?.stale===false && !document.hidden &&
+    !navigator.connection?.saveData && navigator.onLine!==false &&
+    !team.data && !team.page && !team.answerDraft && !team.draft && !team.saving &&
+    !scope.ticket && !scope.start;
+  if (!eligible()) return;
+  const generation=writeGeneration;
+  clearTimeout(scope.startTimer);
+  scope.startTimer=setTimeout(()=>{
+    if (!eligible() || generation!==writeGeneration) return;
+    const id=storedTeamId();
+    const entry={id,identity:me.playerId,generation,day:berlinToday(),at:Date.now()};
+    scope.start=entry;
+    entry.promise=callApi('getTeamOverview',teamRequest(id,{view:'days'},null),{quiet:true})
+      .catch(err=>{
+        if (scope.start===entry) scope.start=null;
+        if (scope===team.scope && me===state.currentUser && generation===writeGeneration &&
+            ['FEATURE_OFF','FORBIDDEN','TEAM_NOT_FOUND','UNAUTHENTICATED','UNLINKED_ACCOUNT'].includes(err.code))
+          resetTeamView();
+        return null;
+      });
+    setTimeout(()=>{ if (scope.start===entry) scope.start=null; },30000);
+  },300);
+}
+
+function validTeamStart(entry,id) {
+  return entry && entry.id===id && entry.identity===state.currentUser?.playerId &&
+    entry.generation===writeGeneration && entry.day===berlinToday() && Date.now()-entry.at<30000 &&
+    !navigator.connection?.saveData && !team.answerDraft && !team.draft && !team.saving;
+}
+
+// Keep an immutable copy of the exact server response, independent of edits to team.data.
+function decodeTeamParts(response,scope,previous) {
+  if (!response.parts) return response;
+  const {parts,hashes,scheduleKey}=response;
+  if (!Array.isArray(parts) || !parts.length || parts.length!==hashes?.length) throw new Error('Unvollständiger Spielplan');
+  const raw=parts.map((part,i)=>{
+    if (part!==null) return JSON.stringify(part);
+    if (!previous || previous.hashes[i]!==hashes[i] || !previous.raw[i]) throw new Error('Spielplan fehlt');
+    return previous.raw[i];
+  });
+  const [{list,details},...matchdays]=raw.map(value=>JSON.parse(value));
+  scope.parts={hashes,raw,id:details.team.teamId};
+  return {list,overview:{...details,scheduleKey,matchdays}};
+}
+
+function teamRequest(teamId,request,base,allowParts=true) {
   return {teamId,includeTeams:true,...request,compact:true,
+    ...(allowParts && ['days','plan','stats'].includes(request.view) && state.persona==='live' ? {partsVersion:1,
+      ...(team.scope.parts?.id===teamId && teamId ? {knownParts:team.scope.parts.hashes} : {})} : {}),
     ...(request.view==='days' && !globalThis.navigator?.connection?.saveData ? {withNextPlan:true,batchRead:true} : {}),
     ...(request.view==='plan' ? {withStats:true} : {}),
     ...(base?.scheduleKey && ['stats','plan'].includes(request.view) ? {baseKey:base.scheduleKey} : {})};
@@ -246,7 +299,7 @@ function warmTeamPart(scope,stamp,request) {
   if (scope.warm?.key===key && scope.warm.stamp===stamp) return scope.warm.promise;
   const base=team.data;
   const input=request.view==='pairs' ? {teamId:team.teamId,view:'pairs',compact:true} :
-    teamRequest(team.teamId,request,base);
+    teamRequest(team.teamId,request,base,false);
   const entry={key,stamp};
   scope.warm=entry;
   entry.promise=callApi('getTeamOverview',input,{quiet:true}).then(response=>{
@@ -310,7 +363,7 @@ function refreshTeamOnReturn() {
   if (document.visibilityState!=='visible' || state.activeTab!=='team' || team.page ||
       team.section!=='days' || team.saving || team.answering || team.answerDraft || team.draft?.dirty ||
       !stamp || !state.currentUser || !featureOn('mannschaft')) return;
-  if (Date.now()-stamp.at>=STALE_AFTER_MS || stamp.day!==berlinToday()) return showTeamView();
+  if (Date.now()-stamp.at>=30000 || stamp.day!==berlinToday()) return showTeamView();
 }
 document.addEventListener('visibilitychange',refreshTeamOnReturn);
 
@@ -323,6 +376,7 @@ async function loadTeam(force=true) {
   const identity=state.currentUser?.playerId;
   const request=teamView();
   const ticket=scope.ticket={};
+  if (typeof clearTimeout!=='undefined') clearTimeout(scope.startTimer);
   const currentView=()=>scope===team.scope && scope.ticket===ticket && identity===state.currentUser?.playerId && featureOn('mannschaft');
   const body=document.getElementById('teamBody');
   if (!identity || !featureOn('mannschaft') || (scope.snapshot && scope.snapshot.identity!==identity)) {
@@ -330,10 +384,15 @@ async function loadTeam(force=true) {
     return false;
   }
   const available=teamHasView(request);
+  const previous=scope.parts;
+  const startup=scope.start;
+  scope.start=null;
   const stamp=scope.snapshot;
   const recent=available && teamCurrent(scope,stamp);
   if (typeof clearTimeout!=='undefined') clearTimeout(scope.timer);
-  if (!force && recent && !scope.failed) {
+  const checkAgain=recent && !team.page && team.section==='days' && Date.now()-stamp.at>=15000 &&
+    !team.saving && !team.answering && !team.draft?.dirty && !team.answerDraft && !globalThis.navigator?.connection?.saveData;
+  if (!force && recent && !checkAgain && !scope.failed) {
     renderTeam();
     scheduleTeamRead();
     if (team.page==='squad' && !team.candidates && team.data.canPlan) await loadCandidates();
@@ -341,11 +400,25 @@ async function loadTeam(force=true) {
   }
   // Expired edit screens must not accept input while the latest version loads.
   const showPrevious=available && (request.view==='days' || force && !scope.failed || team.answerDraft || team.draft?.dirty);
+  const refreshing=showPrevious && !team.page && team.section==='days';
   if (!showPrevious) {
     const label={days:'Spieltage',plan:'Spieltag',stats:'Statistik',manage:'Mannschaft'}[request.view];
     body.innerHTML=(team.page ? `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>` :
       team.data ? teamHeaderHtml(team.data) : teamPreviewHtml()) + `<p class="settings-note" role="status">${label} ${request.view==='days'?'werden':'wird'} geladen …</p>`;
-  } else if (!force || request.view==='days') renderTeam();
+  } else if (!force || request.view==='days') {
+    // Keep an open archive and focus during a refresh of the same visible list.
+    if (!refreshing || scope.failed || !body.querySelector?.('.team-days-visible')) renderTeam();
+  }
+  const indicator=refreshing && body.querySelector?.('.team-fresh');
+  const pendingControls=indicator ? body.querySelectorAll(
+    '.team-days-visible :is([data-team-answer],[data-team-trip],[data-result],[data-request-day] button):enabled') : [];
+  if (indicator) {
+    for (const control of pendingControls) control.disabled=true;
+    indicator.setAttribute('aria-busy','true');
+    const retry=indicator.querySelector('button');
+    retry.disabled=true;
+    retry.textContent='Aktualisiere …';
+  }
   try {
     const requested=team.teamId || storedTeamId();
     let applied=false;
@@ -353,7 +426,8 @@ async function loadTeam(force=true) {
     const input=teamRequest(requested,request,base);
     const apply=(response,cached,current,at=Date.now())=>{
       if (current===false || !currentView()) return;
-      const {list,overview:data}=expandTeamResponse(response,base);
+      const {list,overview:data}=expandTeamResponse(decodeTeamParts(response,scope,previous),base);
+      if (!response.parts) scope.parts=null;
       applied=true;
       scope.warm=null;
       scope.failed=false;
@@ -383,9 +457,25 @@ async function loadTeam(force=true) {
       }
       if (!data.canPlan || !team.draft?.dirty) team.draft=null;
       team.data=data;
-      renderTeam();
+      if (indicator?.isConnected && response.parts?.every(p=>p===null) && !team.page &&
+          team.section==='days' && stamp.generation===writeGeneration && stamp.day===berlinToday() &&
+          stamp.fromParts && !scope.changedLocally) {
+        for (const control of pendingControls) control.disabled=false;
+        indicator.removeAttribute('aria-busy');
+        indicator.querySelector('small').textContent=dataStateText(at,false);
+        const retry=indicator.querySelector('button');
+        retry.disabled=false;
+        retry.textContent='Aktualisieren';
+      } else renderTeam();
+      scope.snapshot.fromParts=!!response.parts;
+      scope.changedLocally=false;
       scheduleTeamRead();
     };
+    if (!force && request.view==='days' && validTeamStart(startup,requested)) {
+      const loaded=await startup.promise;
+      if (!currentView()) return false;
+      if (loaded && validTeamStart(startup,requested)) apply(loaded,false,true,startup.at);
+    }
     const warm=base && scope.warm;
     const usePlan=warm && request.view==='stats' && warm.key.startsWith('plan:');
     if (warm && warm.stamp===stamp && (usePlan || warm.key===request.view+':'+(request.matchdayId || ''))) {
@@ -415,6 +505,7 @@ async function loadTeam(force=true) {
       return false;
     }
     scope.failed=true;
+    scope.parts=null;
     if (showPrevious) renderTeam();
     else body.innerHTML=team.page ? `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>` :
       team.data ? teamHeaderHtml(team.data) : '';
@@ -710,7 +801,7 @@ function teamHeaderHtml(d) {
 function overviewHtml() {
   const header=teamHeaderHtml(team.data);
   const body = { days: teamDaysHtml, squad: teamSquadHtml, stats: teamStatsHtml, admin: plannerToolsHtml }[team.section]();
-  return header + body;
+  return header + (team.section==='days' ? '<div class="team-days-visible">'+body+'</div>' : body);
 }
 
 function teamDaysHtml() {
@@ -1313,6 +1404,7 @@ async function saveAnswerDraft() {
       if (a.playerId===state.currentUser.playerId) day.mine={...day.mine,...a};
     }
     day.availability=[...merged.values()];
+    scope.changedLocally=true;
     team.answerDraft=null;
     team.answerNotice={day,text:result.hits?.length ? 'Gespeichert. Ausfälle in der Aufstellung prüfen.' : 'Antworten gespeichert.'};
   } catch(err) {
@@ -1740,6 +1832,30 @@ async function saveTeamAnswer(data, text) {
   }
 }
 
+function mergeTeamAnswer(input,result) {
+  const day=team.data?.matchdays.find(m=>m.matchdayId===input.matchdayId);
+  const id=input.playerId || state.currentUser.playerId;
+  if (!day || result.playerId!==id || result.matchdayId!==day.matchdayId ||
+      (input.answer!==undefined && result.answer!==input.answer) ||
+      (input.joinsTrip!==undefined && result.joinsTrip!==(input.joinsTrip?'YES':'NO')) ||
+      result.version!==input.answerVersion+1 || !['','YES','NO'].includes(result.answer) ||
+      !['','YES','NO'].includes(result.joinsTrip) || team.scope.failed) return false;
+  const {version,answer,joinsTrip}=result;
+  const update={version,answer,joinsTrip};
+  if (id===state.currentUser.playerId) day.mine=update;
+  if (day.availability) {
+    const rows=new Map(day.availability.map(row=>[row.playerId,row]));
+    rows.set(id,{playerId:id,...update});
+    day.availability=[...rows.values()];
+  }
+  team.scope.changedLocally=true;
+  const card=document.querySelector?.('#teamBody .team-days-visible .team-card');
+  if (card && !team.page && team.section==='days' && day===nextMatchday()) {
+    card.outerHTML=matchdayCardHtml(day,true);
+  } else renderTeam();
+  return true;
+}
+
 async function teamSave(action, data, okText, requireRefresh = false) {
   const scope = team.scope;
   let result;
@@ -1755,6 +1871,7 @@ async function teamSave(action, data, okText, requireRefresh = false) {
     result = null;
   }
   if (team.scope !== scope) return null;
+  if (action==='setMatchAvailability' && result && mergeTeamAnswer(data,result)) return result;
   const refreshed = await loadTeam();
   if (requireRefresh && result && !refreshed) {
     showToast('Gespeichert, aber der aktuelle Stand fehlt. Bitte neu laden.', 6000);
@@ -2373,7 +2490,8 @@ function teamMockApi(action, data, user) {
       if (data.answer !== undefined && !validTeamAnswer(data.answer)) throw apiError('INVALID_ANSWER');
       if (data.answer) t.availability[md.matchdayId][playerId] = data.answer;
       if (data.joinsTrip !== undefined) (t.trips[md.matchdayId] = t.trips[md.matchdayId] || {})[playerId] = data.joinsTrip ? 'YES' : 'NO';
-      return { matchdayId: md.matchdayId, playerId, answer: t.availability[md.matchdayId][playerId] || '' };
+      return { matchdayId: md.matchdayId, playerId, answer: t.availability[md.matchdayId][playerId] || '',
+        version:(data.answerVersion || 0)+1,joinsTrip:t.trips[md.matchdayId]?.[playerId] || '' };
     }
     case 'saveLineup': {
       const t = teamDemo.teams.find(x => x.matchdays.some(m => m.fixtures.some(f => f.fixtureId === data.fixtureId)));
