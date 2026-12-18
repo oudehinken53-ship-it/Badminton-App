@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '2.97';
+const APP_VERSION = '3.07';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -448,7 +448,7 @@ const ERROR_MESSAGES = {
   NETWORK: 'Keine Verbindung zum Server.',
   FEATURE_OFF: 'Diese Funktion ist für dich noch nicht freigegeben.',
   NOT_IN_SHEET: 'Dieser Termin steht noch nicht in der Teilnehmerliste. Zusagen geht, sobald die neue Woche angelegt ist.',
-  NOT_IN_SHEET_LIST: 'Du stehst nicht in der Teilnehmerliste im Sheet. Bitte bei Albert melden.',
+  NOT_IN_SHEET_LIST: 'Du stehst nicht in der Teilnehmerliste im Sheet. Bitte beim Organisationsteam melden.',
   SHEET_WRITE_FAILED: 'Die Teilnehmerliste im Sheet hat sich gerade geändert. Nichts wurde gespeichert, bitte noch einmal tippen.',
   NO_GUEST_SLOT: 'In der Teilnehmerliste ist Platz für zwei Gäste, beide sind schon vergeben.',
   INVALID_FEATURE: 'Diesen Schalter gibt es nicht. Bitte die App neu laden.'
@@ -512,7 +512,7 @@ async function callApi(action, data = {}, options = {}) {
 }
 
 // The last durations, to look at in the browser console with bmsTimings() (docs/KI-BEWERTUNG-LADEZEITEN.md).
-// Only action names and milliseconds, never data.
+// Only durations, view names and table sources, never row contents.
 const timings = [];
 function noteTiming(entry) {
   timings.push({ at: new Date().toISOString(), ...entry });
@@ -582,7 +582,16 @@ async function sendApiOnce(action, data) {
     }
     throw unclear(result.code || 'BACKEND_ERROR');
   }
-  noteTiming({ action, ms: Date.now() - started, upstreamMs: result.timing?.upstreamMs, scriptMs: result.timing?.totalMs });
+  const timing = { action, ms: Date.now() - started, upstreamMs: result.timing?.upstreamMs, scriptMs: result.timing?.totalMs };
+  if (action==='getTeamOverview' && result.timing) {
+    timing.view=['days','plan','stats','pairs','manage','partners'].includes(data.view) ? data.view : 'full';
+    timing.delta=!!result.data?.delta;
+    timing.reusedParts=result.data?.parts?.filter(part=>part===null).length || 0;
+    timing.transport=result.timing.transport;
+    timing.tables=result.timing.tables;
+    timing.steps=result.timing.steps;
+  }
+  noteTiming(timing);
   if (result.deviceToken) saveDeviceToken(result.deviceToken);
   if (writing) markWritten();
   return result.data;
@@ -650,6 +659,7 @@ function setRefreshing(change) {
  * apply(data, isOldAnswer, isCurrent) draws a page. isCurrent: no save happened since the request started. With a stored answer it runs at once, and again when the server
  * has something else to say. options.always: also when nothing changed, options.slot: only the newest
  * request of this slot may draw, so a slow older answer cannot replace a newer page.
+ * options.verified(): the latest live response arrived, even when unchanged. Never called on a cache hit alone.
  * options.keep(data): the part of an answer that may be kept in the cache, the rest always comes fresh.
  * options.freshness({ at, stale }) is told how old the shown data is; then a failed refresh stays visible
  * there instead of a short message.
@@ -666,7 +676,7 @@ async function cachedRead(action, data, apply, options = {}) {
   const slot = options.slot || action;
   const ticket = {};
   latestRead.set(slot, ticket);
-  const hit = readCache.get(key);
+  const hit = options.privateView ? null : readCache.get(key);
   if (hit) {
     // Only answers from after the last save are in the cache (markWritten empties it)
     Promise.resolve(apply(hit.data, true, true)).catch(err => console.warn(err));
@@ -683,13 +693,14 @@ async function cachedRead(action, data, apply, options = {}) {
     if (!current && latestRead.get(slot) === ticket && (options.retries || 0) < 2) {
       return cachedRead(action, data, apply, Object.assign({}, options, { retries: (options.retries || 0) + 1 }));
     }
-    if (current) {
+    if (current && !options.privateView) {
       const entry = { data: options.keep ? options.keep(fresh) : fresh, at: Date.now(), stored: STORED_READS.has(action) };
       readCache.set(key, entry);
       if (entry.stored) storeReads();
     }
     const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(fresh);
     if (latestRead.get(slot) === ticket && (changed || options.always)) await apply(fresh, false, current);
+    if (latestRead.get(slot) === ticket && current) options.verified?.();
     if (latestRead.get(slot) === ticket) tell({ at: Date.now(), stale: false });
     return fresh;
   } catch (err) {
@@ -1124,11 +1135,20 @@ function demoArchive(user, data) {
 }
 
 // Mock Engine
+function demoTeamAccess(user) {
+  const level = mockDb.teamLevel || 'all';
+  return level === 'all' || (level !== 'off' && user.role === 'ADMIN') ||
+    (level === 'alpha' && user.alphaTester) || (level === 'trainers' && user.role === 'ORGANIZER');
+}
+
 async function runMockApi(action, data) {
   await new Promise(r => setTimeout(r, 120)); // slight realistic network latency
   const user = mockDb.users[state.persona] || mockDb.users.anna;
   // Mannschaft (web/mannschaft.js) hat ihre eigenen Demo-Daten
-  if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) return teamMockApi(action, data, user);
+  if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) {
+    if (!demoTeamAccess(user)) throw apiError('FEATURE_OFF');
+    return teamMockApi(action, data, user);
+  }
   // Trainer-Abrechnung (web/abrechnung.js) ebenso
   if (typeof CLAIM_ACTIONS !== 'undefined' && CLAIM_ACTIONS.has(action)) return claimMockApi(action, data, user);
   // Problem melden (web/meldung.js) ebenso
@@ -1137,17 +1157,30 @@ async function runMockApi(action, data) {
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: ['mannschaft', 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { sessionView: 'ALL', features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
     // The demo has no switched functions
     case 'listFeatures':
       if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
-      return { levels: ['off', 'admins', 'trainers', 'all'], features: [] };
+      return { levels: ['off', 'admins', 'trainers', 'all'], features: [
+        { name: 'mannschaft', label: 'Mannschaft', levels: Object.keys(FEATURE_LEVEL_LABELS), level: mockDb.teamLevel || 'all' }
+      ] };
 
     case 'setFeature':
-      throw apiError('INVALID_FEATURE');
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      if (data.name !== 'mannschaft' || !Object.keys(FEATURE_LEVEL_LABELS).includes(data.level)) throw apiError('INVALID_FEATURE');
+      mockDb.teamLevel = data.level;
+      return data;
+
+    case 'setAlphaTester': {
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      const target = Object.values(mockDb.users).find(u => u.playerId === data.playerId);
+      if (!target || typeof data.enabled !== 'boolean') throw apiError('INVALID_FEATURE');
+      target.alphaTester = data.enabled;
+      return data;
+    }
 
     case 'syncTeilnehmerliste':
       return { status: 'OFF' };
@@ -1155,7 +1188,7 @@ async function runMockApi(action, data) {
     case 'listRankingMembers': {
       if (user.role === 'PLAYER') throw apiError('FORBIDDEN');
       const seasonYear = berlinToday().substring(0, 4);
-      return { seasonYear, players: Object.values(mockDb.users).filter(u => !u.demoInactive).map(u => ({ ...demoRankingMember(u, seasonYear), ...(user.role === 'ADMIN' ? { email: u.email || '' } : {}) })).sort((a, b) => a.lastName.localeCompare(b.lastName)) };
+      return { seasonYear, players: Object.values(mockDb.users).filter(u => !u.demoInactive).map(u => ({ ...demoRankingMember(u, seasonYear), ...(user.role === 'ADMIN' ? { email: u.email || '', alphaTester: Boolean(u.alphaTester) } : {}) })).sort((a, b) => a.lastName.localeCompare(b.lastName)) };
     }
 
     case 'setPlayerRanking': {
@@ -1708,7 +1741,7 @@ function switchTab(tabName) {
   if (tabName === 'profile') loadProfile();
   if (tabName === 'admin') loadOrgaTab();
   if (tabName === 'knowledge') loadKnowledge();
-  if (tabName === 'team') loadTeam();
+  if (tabName === 'team') showTeamView();
   if (tabName === 'settings') openSettings();
   if (tabName === 'player' && typeof loadPlayerPage === 'function') loadPlayerPage();
 }
@@ -1743,7 +1776,8 @@ function focusPage() {
 window.addEventListener('popstate', event => {
   const target = event.state || { tab: 'sessions', orgaView: 'menu', sessionId: null };
   // Back button of the phone on the settings page with unsent data: stay when the member says so
-  if (target.tab !== state.activeTab && !mayLeaveSettings()) {
+  const leavesTeamPage = state.activeTab === 'team' && typeof team !== 'undefined' && team.page !== (target.teamPage || null);
+  if ((target.tab !== state.activeTab || leavesTeamPage) && !mayLeaveSettings()) {
     history.pushState(navSnapshot(), '');
     return;
   }
@@ -1758,8 +1792,7 @@ window.addEventListener('popstate', event => {
   if (typeof team !== 'undefined' && team.page !== (target.teamPage || null)) {
     team.page = target.teamPage || null;
     team.draft = null;
-    team.warnings = [];
-    if (state.activeTab === 'team') renderTeam();
+    if (state.activeTab === 'team') showTeamView();
   }
   // Abrechnung: back from a document to the list, from signing to the quarter
   const inClaims = state.orgaView === 'claims' || state.orgaView === 'claimReview';
@@ -1775,7 +1808,7 @@ dom.navTabs.forEach(tab => {
     if (!mayLeaveSettings()) return;
     showOrgaView('menu');
     showSessionPage(null);
-    if (typeof team !== 'undefined') team.page = null;
+    if (typeof team !== 'undefined') { team.page = null; team.draft = null; }
     switchTab(tab.dataset.tab);
     history.replaceState(navSnapshot(), '');
     window.scrollTo(0, 0);
@@ -1793,6 +1826,11 @@ document.querySelectorAll('[data-open-tab]').forEach(btn => {
     if (!mayLeaveSettings()) return;
     navigate(() => {
       showOrgaView('menu');
+      if (btn.id==='teamStartPreview' && typeof team!=='undefined') {
+        team.page=null;
+        team.section='days';
+        team.draft=null;
+      }
       switchTab(btn.dataset.openTab);
     });
   });
@@ -2269,7 +2307,19 @@ dom.personaSelect.addEventListener('change', async e => {
 });
 
 // Nobody signed in: no data on screen, a clear message instead
+function resetTeamView() {
+  if (typeof team === 'undefined') return;
+  clearTeamPreview();
+  Object.assign(team, { teams: null, teamId: null, data: null, page: null, section: 'days',
+    fixtureIdx: 0, draft: null, answerDraft:null, answerNotice:null, candidates: null, scope: {}, saving: false, answering: false, editOpen: null, ratingsOpen: false, importTab: '2026/2027', importPreview: null, importNames: {}, canCreate: false });
+  document.getElementById('teamBody').replaceChildren();
+  resetPartnerPanel();
+  document.getElementById('teamNavTab').style.display = 'none';
+  if (state.activeTab === 'team') switchTab('sessions');
+}
+
 function showSignedOut(message) {
+  resetTeamView();
   state.currentUser = null;
   // Also answers still on their way may neither be kept nor drawn (outside review B10)
   markWritten();
@@ -2294,6 +2344,10 @@ function showSignedOut(message) {
 
 // Init User Profile
 function applyUser(me) {
+  if (state.currentUser && (state.currentUser.playerId !== me.playerId || state.currentUser.role !== me.role)) {
+    markWritten();
+    resetTeamView();
+  }
   state.currentUser = me;
   // Switched new functions this person sees (Stufe 5). An older backend sends none.
   state.features = new Set(Array.isArray(me.features) ? me.features : []);
@@ -2324,8 +2378,9 @@ function applyUser(me) {
   // Mannschaft nur mit dem Schalter, der Server prüft ihn bei jeder Aktion selbst
   // Mannschaft nur für Kader und Planer (DECISIONS 34). An older backend sends no inTeam, then as before.
   const teamTab = featureOn('mannschaft') && me.inTeam !== false;
+  document.getElementById('partnerBox').hidden = !teamTab;
   document.getElementById('teamNavTab').style.display = teamTab ? 'flex' : 'none';
-  if (!teamTab && state.activeTab === 'team') switchTab('sessions');
+  if (!teamTab) resetTeamView();
   document.querySelectorAll('.orga-manager-only').forEach(el => { el.hidden = !canManage; });
   // Abrechnung nur mit dem Schalter, für Trainer und Admins
   document.getElementById('meClaimsCard').hidden = !(canManage && featureOn('trainerAbrechnung'));
@@ -2343,14 +2398,19 @@ async function initUser() {
   const week = loadSessions();
   const photos = loadPhotos();
   try {
+    let confirmed;
     await cachedRead('whoami', {}, me => {
       applyUser(me);
+      if (typeof showTeamPreview==='function') showTeamPreview();
       // A week drawn before the person was known gets the hint of the own view now
       if (state.sessionsInfo && !state.detailSessionId) {
         renderSessionViewHint();
         renderSessions(state.sessions);
       }
-    });
+    }, { verified:()=>{ confirmed=state.currentUser; } });
+    if (confirmed && typeof prepareTeamStart==='function') {
+      week.then(()=>prepareTeamStart(confirmed));
+    }
   } catch (err) {
     if (err.code !== 'UNLINKED_ACCOUNT' && err.code !== 'UNAUTHENTICATED') showSignedOut(err.message);
   }
@@ -2483,14 +2543,21 @@ function unsavedWork() {
   if (state.activeTab === 'settings' && profileIsDirty()) return 'Deine Änderung an den Profildaten ist noch nicht gesendet.';
   if (state.activeTab === 'settings' && notificationsDirty()) return 'Deine Benachrichtigungen sind noch nicht gespeichert.';
   if (state.activeTab === 'preferences' && dom.prefDirty && !dom.prefDirty.hidden) return 'Deine automatischen Zusagen sind noch nicht gespeichert.';
+  if (state.activeTab === 'team' && typeof team !== 'undefined' && team.answerDraft) return team.draft?.dirty ? 'Antworten und Aufstellung sind nicht gespeichert.' : 'Die Antworten sind noch nicht gespeichert.';
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
   if (state.orgaView === 'feedback' && typeof feedbackHasDraft === 'function' && feedbackHasDraft()) return 'Deine Meldung ist noch nicht gesendet.';
   return '';
 }
 
 function mayLeaveSettings() {
+  if (state.activeTab === 'team' && typeof team !== 'undefined' && team.saving) {
+    showToast('Speichern läuft noch.');
+    return false;
+  }
   const unsaved = unsavedWork();
-  return !unsaved || confirm(`${unsaved} Verwerfen?`);
+  if (unsaved && !confirm(`${unsaved} Verwerfen?`)) return false;
+  if (unsaved && state.activeTab==='team' && typeof team!=='undefined') team.answerDraft=null;
+  return true;
 }
 
 function germanDate(iso) {
@@ -3397,7 +3464,7 @@ function wireWeekCard(card, session) {
   card.querySelectorAll('[data-player]').forEach(ring => ring.addEventListener('click', () => openPlayerPage(ring.dataset.player)));
 }
 
-// Sign-ups one after the other without waiting (AT-001, Till ticks three trainings in a row). Each click goes into
+// Sign-ups one after the other without waiting (AT-001, a member ticks three trainings in a row). Each click goes into
 // a queue and is sent in turn: the server writes under its lock anyway, and one at a time no request waits there
 // for long. Only the tapped button waits and says "Speichert …", the others stay free. The card only
 // shows "angemeldet" once the server has confirmed it (AGENTS.md, rule 10). One reload of the week when the queue
@@ -3466,7 +3533,7 @@ function afterRegistrations() {
 
 // Leaving the app while a sign-up is still on its way: the browser asks first, where it can
 window.addEventListener('beforeunload', event => {
-  if (state.regPending.size === 0) return;
+  if (state.regPending.size === 0 && !(typeof team !== 'undefined' && (team.draft?.dirty || team.answerDraft || team.saving))) return;
   event.preventDefault();
   event.returnValue = '';
 });
@@ -4312,7 +4379,7 @@ function featureOn(name) {
   return Boolean(state.features && state.features.has(name));
 }
 
-const FEATURE_LEVEL_LABELS = { off: 'Aus', admins: 'Nur Admins', trainers: 'Trainer und Admins', all: 'Alle' };
+const FEATURE_LEVEL_LABELS = { off: 'Aus', admins: 'Nur Admins', alpha: 'Alphatester und Admins', trainers: 'Trainer und Admins', all: 'Alle' };
 
 async function loadFeatures() {
   const box = document.getElementById('featureList');
@@ -4331,7 +4398,7 @@ async function loadFeatures() {
       const select = document.createElement('select');
       select.className = 'demo-selector';
       select.setAttribute('aria-label', `${feature.label}: sichtbar für`);
-      levels.forEach(level => select.append(new Option(FEATURE_LEVEL_LABELS[level] || level, level, false, level === feature.level)));
+      (feature.levels || levels).forEach(level => select.append(new Option(FEATURE_LEVEL_LABELS[level] || level, level, false, level === feature.level)));
       select.addEventListener('change', async () => {
         select.disabled = true;
         try {
@@ -4505,6 +4572,32 @@ function memberFile(member, isAdmin) {
     file.append(h, ...content);
   };
   part('Stammdaten', profileMemberForm(member, isAdmin));
+  if (isAdmin && typeof member.alphaTester === 'boolean') {
+    const label = document.createElement('label');
+    label.className = 'pref-item';
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.checked = member.alphaTester;
+    toggle.addEventListener('change', async () => {
+      toggle.disabled = true;
+      const enabled = toggle.checked;
+      toggle.checked = member.alphaTester;
+      try {
+        const saved = await callApi('setAlphaTester', { playerId: member.playerId, enabled });
+        member.alphaTester = toggle.checked = saved.enabled;
+        showToast(saved.enabled ? 'In der Testgruppe.' : 'Aus der Testgruppe entfernt.');
+      } catch (err) {
+        showToast(err.message, 5000);
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+    label.append('Alphatester', toggle);
+    const note = document.createElement('p');
+    note.className = 'settings-note';
+    note.textContent = 'Gilt für Funktionen mit Freigabe „Alphatester und Admins“. Die Rolle bleibt gleich.';
+    part('Testgruppe', label, note);
+  }
   const ranking = document.createElement('div');
   ranking.className = 'member-file-row';
   const drawRanking = () => ranking.replaceChildren(...rankingMemberControls(member, drawRanking));
