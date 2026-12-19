@@ -96,6 +96,15 @@ globalThis.appPerf = (() => {
     startSave() { saves++; },
     endSave() { saves--; },
     hit() { if (active) active.cacheHits++; },
-    join() { if (active) active.joined++; } };
+    join() {
+      const current = active;
+      if (!current) return;
+      current.joined++;
+      current.pending++;
+      return () => {
+        current.pending--;
+        if (!current.pending) settled(current);
+      };
+    } };
 })();
 globalThis.bmsViews = appPerf.snapshot;

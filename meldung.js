@@ -371,7 +371,7 @@ async function openFeedbackInbox() {
 
 // Für „Das steht an“ und die Zahl im Menü, still im Hintergrund
 async function refreshFeedbackCount() {
-  const isLatest = appPerf.guard('inboxCount');
+  const isLatest = appPerf.guard('inboxCount', true);
   try {
     const inbox = await callApi('listFeedback', {}, { quiet: true });
     if (!isLatest()) return;
@@ -379,6 +379,7 @@ async function refreshFeedbackCount() {
     const count = document.getElementById('orgaMenuFeedbackCount');
     if (count) count.textContent = inbox.open.length > 0 ? `${inbox.open.length} neu` : 'Fehler, Fragen und Ideen der Mitglieder';
     if (typeof renderOrgaTodo === 'function') renderOrgaTodo();
+    return true;
   } catch {
     // Die Zahl ist nur ein Hinweis
   }

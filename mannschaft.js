@@ -268,7 +268,7 @@ function teamRequest(teamId,request,base,allowParts=true) {
     ...(allowParts && ['days','plan','stats'].includes(request.view) && state.persona==='live' ? {partsVersion:1,
       ...(team.scope.parts?.id===teamId && teamId ? {knownParts:team.scope.parts.hashes} : {})} : {}),
     ...(request.view==='days' && !globalThis.navigator?.connection?.saveData ? {withNextPlan:true,batchRead:true} : {}),
-    ...(request.view==='plan' ? {withStats:true} : {}),
+    ...(request.view==='plan' ? {withStats:true,batchRead:true} : {}),
     ...(base?.scheduleKey && ['stats','plan'].includes(request.view) ? {baseKey:base.scheduleKey} : {})};
 }
 

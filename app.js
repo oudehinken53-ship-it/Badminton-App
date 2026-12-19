@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.08';
+const APP_VERSION = '3.09';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -445,6 +445,7 @@ const ERROR_MESSAGES = {
   INVALID_LEGACY_ROWS: 'In der Punkteliste stehen ungültige oder doppelte Zeilen.',
   INVALID_SCORING_RULES: 'Die Wertungsregeln im Sheet sind ungültig. Bitte den Admin informieren.',
   UPSTREAM_UNAVAILABLE: 'Der Server ist gerade nicht erreichbar.',
+  READ_TIMEOUT: 'Die Abfrage dauert zu lange. Bitte öffne die Seite erneut.',
   NETWORK: 'Keine Verbindung zum Server.',
   FEATURE_OFF: 'Diese Funktion ist für dich noch nicht freigegeben.',
   NOT_IN_SHEET: 'Dieser Termin steht noch nicht in der Teilnehmerliste. Zusagen geht, sobald die neue Woche angelegt ist.',
@@ -532,7 +533,10 @@ async function sendApi(action, data) {
   if (!READ_ACTIONS.has(action)) return sendApiOnce(action, data);
   const key = [action, JSON.stringify(data), writeGeneration, state.persona, state.deviceToken || ''].join('|');
   const running = runningReads.get(key);
-  if (running) { globalThis.appPerf?.join(); return running; }
+  if (running) {
+    const done = globalThis.appPerf?.join();
+    try { return await running; } finally { done?.(); }
+  }
   const request = sendApiOnce(action, data).finally(() => {
     if (runningReads.get(key) === request) runningReads.delete(key);
   });
@@ -564,16 +568,23 @@ async function sendApiOnce(action, data) {
   const owner = state.deviceToken;
   let bytes = 0;
   let failed = true;
+  // Include body download. Never abort a write or automatically replay it.
+  const controller = !writing && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeout = controller && setTimeout(() => controller.abort(),
+    ['exportBackup','previewMigration','getSystemHealth','previewTrainerClaim'].includes(action) ? 90000 : 15000);
   try {
     response = await fetch(cfg.gatewayUrl.replace(/\/$/, '') + '/api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, data, deviceToken: state.deviceToken }),
+      ...(controller ? { signal: controller.signal } : {}),
       cache: 'no-store'
     });
   } catch {
+    if (controller) clearTimeout(timeout);
     finish(0, true);
     if (owner === state.deviceToken) noteTiming({ action, ms: Date.now() - started, bytes: 0, failed: true });
+    if (controller?.signal.aborted) throw apiError('READ_TIMEOUT');
     throw unclear('NETWORK');
   }
 
@@ -584,8 +595,10 @@ async function sendApiOnce(action, data) {
     result = JSON.parse(new TextDecoder().decode(payload));
     failed = !response.ok || !result?.ok;
   } catch {
+    if (controller?.signal.aborted) throw apiError('READ_TIMEOUT');
     throw unclear('BACKEND_ERROR');
   } finally {
+    if (controller) clearTimeout(timeout);
     finish(bytes, failed);
     const info = result?.timing;
     const timing = { action, ms: Date.now() - started, bytes, failed,
@@ -634,12 +647,13 @@ let writeGeneration = 0;
 const trainingReads = ['listSessions', 'getSessionDetail', 'getSessionPage'];
 const scoringReads = [...trainingReads, 'getRankings', 'getProgress', 'getLeaderboard'];
 const invalidations = new Map([
+  ['saveKnowledgeArticle', []], ['archiveKnowledgeArticle', []],
   ['setRegistration', trainingReads],
   ['setPreferences', [...trainingReads, 'getPreferences']],
   ['setAttendance', scoringReads], ['setAttendanceBulk', scoringReads],
   ['setPhoto', ['getPhotos']], ['setAvatar', ['getPhotos']],
   ...['setNotificationSettings','savePushSubscription','removePushSubscription',
-    'saveKnowledgeArticle','archiveKnowledgeArticle','sendFeedback','setFeedbackStatus',
+    'sendFeedback','setFeedbackStatus',
     'setMatchAvailability','saveLineup','publishLineup','savePartnerRating',
     'saveTrainerActivity','deleteTrainerActivity','setTrainerSignature'].map(action => [action, []])
 ]);
@@ -716,16 +730,21 @@ async function cachedRead(action, data, apply, options = {}) {
     tell({ at: Date.now(), stale: false });
     return answer;
   }
-  const key = action + JSON.stringify(data);
+  // Ranking snapshots are bound to actor, role and group.
+  const scope = () => options.scoped ? JSON.stringify([state.currentUser?.playerId,state.currentUser?.role,state.currentUser?.rankingGroup]) : '';
+  const ownerScope = scope();
+  const key = action + JSON.stringify(data) + ownerScope;
   const slot = options.slot || action;
   const ticket = {};
   const identity = state.deviceToken;
   latestRead.set(slot, ticket);
-  const hit = options.privateView ? null : readCache.get(key);
+  const candidate = options.privateView ? null : readCache.get(key);
+  const hit = candidate && (!options.scoped || Date.now() - candidate.at < 300000) ? candidate : null;
   if (hit) {
     globalThis.appPerf?.hit();
     Promise.resolve(apply(hit.data, true, true)).catch(err => console.warn(err));
     tell({ at: hit.at, stale: false });
+    if (options.reuseMs && Date.now() - hit.at < options.reuseMs && Date.now() >= hit.at) return hit.data;
   }
 
   setRefreshing(1);
@@ -734,7 +753,7 @@ async function cachedRead(action, data, apply, options = {}) {
     const fresh = await callApi(action, data, { quiet: Boolean(hit) });
     // A save in between: this answer may be from before it, so it is not kept (outside review, M1)
     const current = generation === writeGeneration;
-    if (identity !== state.deviceToken || state.persona !== 'live' || latestRead.get(slot) !== ticket) return;
+    if (ownerScope !== scope() || identity !== state.deviceToken || state.persona !== 'live' || latestRead.get(slot) !== ticket) return;
     // Started before a save: retry at most twice. Never render an obsolete response.
     if (!current && latestRead.get(slot) === ticket && (options.retries || 0) < 2) {
       return cachedRead(action, data, apply, Object.assign({}, options, { retries: (options.retries || 0) + 1 }));
@@ -743,6 +762,8 @@ async function cachedRead(action, data, apply, options = {}) {
     if (!options.privateView) {
       const entry = { data: options.keep ? options.keep(fresh) : fresh, at: Date.now(), stored: STORED_READS.has(action) };
       readCache.set(key, entry);
+      const alias = options.alias?.(fresh);
+      if (alias) readCache.set(action + JSON.stringify(alias) + ownerScope, entry);
       if (entry.stored) storeReads();
     }
     const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(fresh);
@@ -752,10 +773,10 @@ async function cachedRead(action, data, apply, options = {}) {
     if (latestRead.get(slot) === ticket) tell({ at: Date.now(), stale: false });
     return fresh;
   } catch (err) {
-    if (identity !== state.deviceToken || latestRead.get(slot) !== ticket) return;
+    if (ownerScope !== scope() || identity !== state.deviceToken || latestRead.get(slot) !== ticket) return;
     if (generation !== writeGeneration) return;
     if (['FEATURE_OFF','FORBIDDEN'].includes(err.code)) {
-      readCache.delete(key);
+      for (const k of readCache.keys()) if (k.startsWith(action + '{')) readCache.delete(k);
       storeReads();
       throw err;
     }
@@ -1787,7 +1808,7 @@ function switchTab(tabName) {
   });
 
   if (!state.currentUser) return;
-  if (tabName === 'sessions') loadSessions();
+  if (tabName === 'sessions') loadSessions(true);
   if (tabName === 'preferences') loadPreferences();
   if (tabName === 'leaderboard') {
     // Opening the page always starts with the Monatscup
@@ -1856,7 +1877,7 @@ window.addEventListener('popstate', event => {
     claimOpenPage(target.claimPage || (state.orgaView === 'claimReview' ? 'review' : null));
   }
   // Changes made on the session page have to show up in the list
-  if (leavesSessionPage && sameTab && state.currentUser) loadSessions();
+  if (leavesSessionPage && sameTab && state.currentUser) loadSessions(true);
 });
 
 dom.navTabs.forEach(tab => {
@@ -2386,7 +2407,29 @@ function resetTeamView() {
   if (state.activeTab === 'team') switchTab('sessions');
 }
 
+// Only reuse the existing DOM or article list, never a second copy of private data.
+function resetPrivateViews() {
+  state.profileReady = state.knowledgeReady = null;
+  state.orgaReady = {};
+  state.orgaSessions = null;
+  knowledge.articles = [];
+  knowledge.editing = knowledge.conflict = null;
+  knowledge.query = '';
+  document.getElementById('knowledgeBody').replaceChildren();
+  dom.profileBox.hidden = true;
+  clearProfileFields();
+}
+
+function clearProfileFields() {
+  for (const field of [dom.profileFirstName, dom.profileLastName, dom.profileBirthDate, dom.profileEmail]) field.value = '';
+  delete dom.profileBox.dataset.shown;
+  delete dom.emailBox.dataset.shown;
+  dom.profileStatus.textContent = '';
+  dom.profileWithdrawBtn.hidden = true;
+}
+
 function showSignedOut(message) {
+  resetPrivateViews();
   resetTeamView();
   markWritten();
   globalThis.appPerf?.reset();
@@ -2417,6 +2460,7 @@ function applyUser(me) {
   if (previous && (previous.playerId !== me.playerId || previous.role !== me.role ||
       previous.canKnowledge !== me.canKnowledge || previous.inTeam !== me.inTeam ||
       JSON.stringify(previous.features) !== JSON.stringify(me.features))) {
+    resetPrivateViews();
     markWritten();
     globalThis.appPerf?.reset();
     resetTeamView();
@@ -2492,7 +2536,7 @@ async function initUser() {
 }
 
 // Sessions & Personal Rank Rendering
-async function loadSessions() {
+async function loadSessions(returning = false) {
   const freshness = info => {
     state.sessionsInfo = info;
     renderDataState(dom.dataState, info);
@@ -2504,7 +2548,7 @@ async function loadSessions() {
       state.sessionsGeneration = current ? writeGeneration : -1;
       renderSessionViewHint();
       renderSessions(sessions);
-    }, { freshness });
+    }, { freshness, reuseMs: returning && !state.sessionsInfo?.stale ? 10000 : 0 });
   } catch (err) {
     // Signed out: sendApi already shows why, that message stays
     if (err.code === 'UNAUTHENTICATED' || err.code === 'UNLINKED_ACCOUNT') return;
@@ -2881,17 +2925,25 @@ async function loadProfileBox() {
   renderProfilePhoto();
   state.avatarDraft = null;
   renderAvatarBox();
-  dom.profileStatus.textContent = 'Lade …';
+  const reuse = state.profileReady?.() && !profileIsDirty();
+  if (!reuse) clearProfileFields();
+  else appPerf.frame('settings');
+  dom.profileStatus.textContent = reuse ? 'Letzter Stand · wird geprüft …' : 'Lade …';
   setProfileBusy(true);
   try {
     const profile = await callApi('getProfile');
     if (!isLatest()) return;
     renderProfileBox(profile);
+    state.profileReady = appPerf.guard('shownProfile', true);
     setProfileBusy(false);
   } catch (err) {
     if (!isLatest()) return;
     // The app can be newer than the backend, then there is nothing to offer yet
-    if (err.code === 'INVALID_ACTION' || err.code === 'UNKNOWN_ACTION') dom.profileBox.hidden = true;
+    if (['INVALID_ACTION','UNKNOWN_ACTION','FORBIDDEN','FEATURE_OFF'].includes(err.code)) {
+      state.profileReady = null;
+      clearProfileFields();
+      dom.profileBox.hidden = true;
+    }
     else dom.profileStatus.textContent = `Fehler: ${err.message}`;
   }
 }
@@ -3767,8 +3819,21 @@ async function loadLeaderboard() {
     setBoard(state.rankingBoard);
     };
     // The app can be newer than the backend, then the old list stays
-    await cachedRead('getRankings', request, applyRankings).catch(() => (drawn ? null : applyRankings(null)));
+    await cachedRead('getRankings', request, applyRankings, {
+      scoped: true,
+      alias: r => r.active && r.yearMonth && r.rankingGroup ?
+        { seasonYear, yearMonth: r.yearMonth, rankingGroup: r.rankingGroup } : null
+    }).catch(err => {
+      if (!['INVALID_ACTION','UNKNOWN_ACTION'].includes(err.code)) throw err;
+      if (!drawn) return applyRankings(null);
+    });
   } catch (err) {
+    if (['FEATURE_OFF','FORBIDDEN'].includes(err.code)) {
+      state.rankings = null;
+      state.leaderboard = [];
+      dom.rankingMe.textContent = '';
+      syncRankingGroupTabs(false);
+    }
     dom.leaderboardBody.innerHTML = `<tr><td colspan="3" style="color: var(--danger);">Fehler: ${esc(err.message)}</td></tr>`;
   }
 }
@@ -4528,11 +4593,12 @@ function showProfileRequestCount(count) {
 }
 
 async function refreshProfileRequestCount() {
-  const isLatest = appPerf.guard('count');
+  const isLatest = appPerf.guard('count', true);
   try {
     const { requests } = await callApi('listProfileRequests');
     if (!isLatest()) return;
     showProfileRequestCount(requests.length);
+    return true;
   } catch (err) {
     if (!isLatest()) return;
     // The app can be newer than the backend, then there is nothing to offer yet
@@ -5020,6 +5086,16 @@ function sessionLabel(s) {
   return `${formatDate(s.dateLocal)}, ${s.startLocal}–${s.endLocal}, ${s.venue}`;
 }
 
+// Only successful loads may suppress a repeat. Keep the existing UI, no extra member lists.
+async function orgaRefresh(slot, ttl, load) {
+  const ready = state.orgaReady ||= {};
+  const last = ready[slot];
+  const age = Date.now() - last?.at;
+  if (age >= 0 && age < ttl && last.current()) return;
+  const current = appPerf.guard('orga:' + slot, true);
+  if (await load() && current()) ready[slot] = { at: Date.now(), current };
+}
+
 async function loadOrgaTab() {
   const isAdmin = state.currentUser?.role === 'ADMIN';
   const canManage = isAdmin || state.currentUser?.role === 'ORGANIZER';
@@ -5030,27 +5106,27 @@ async function loadOrgaTab() {
   document.getElementById('orgaMenuFeatures').hidden = !isAdmin;
   // Admins keep their inbox also with the switch off: what was sent before stays readable
   document.getElementById('orgaMenuFeedback').hidden = !isAdmin;
-  if (isAdmin && typeof refreshFeedbackCount === 'function') refreshFeedbackCount();
+  if (isAdmin && typeof refreshFeedbackCount === 'function') orgaRefresh('feedback', 30000, refreshFeedbackCount);
   dom.orgaMenuProfiles.hidden = !canManage;
   // The board only gets the group "Verein", nothing to load for that
   if (!canManage) return;
-  if (isAdmin) refreshProfileRequestCount();
+  if (isAdmin) orgaRefresh('profiles', 30000, refreshProfileRequestCount);
 
   // Says that something is coming, the first load can take some seconds
   if (!state.orgaSessions) dom.orgaSessionList.textContent = 'Lade …';
 
   // Trainers manage every session, whatever they chose to see on their own start page
   await Promise.all([
-    cachedRead('listSessions', { allAudiences: true }, sessions => {
+    cachedRead('listSessions', { allAudiences: true, menuOnly: true }, sessions => {
       state.orgaSessions = sessions;
       renderOrgaMenu();
       renderOrgaTodo();
-    }, { slot: 'orgaSessions' }).catch(err => {
+    }, { slot: 'orgaSessions', reuseMs: 10000 }).catch(err => {
       dom.orgaSessionList.textContent = `Fehler: ${err.message}`;
     }),
     // The lists for the selection fields, the session page needs them
-    loadTemplates(),
-    isAdmin ? loadPlayerLinks() : null
+    orgaRefresh('templates', 10000, loadTemplates),
+    isAdmin ? orgaRefresh('links', 10000, loadPlayerLinks) : null
   ]);
   if (state.detailSessionId) await loadSessionPage(state.detailSessionId);
 }
@@ -5163,6 +5239,7 @@ async function loadTemplates() {
     [dom.editVenue, dom.newVenue, dom.templateVenue].forEach(select => fillSelect(select, venueEntries));
     fillSelect(dom.templateTrainer, [['', 'Kein Trainer'], ...trainers.map(t => [t.playerId, t.name])]);
     showTemplate();
+    return true;
   } catch (err) {
     if (!isLatest()) return;
     showToast(`Fehler: ${err.message}`);
@@ -5234,6 +5311,7 @@ async function loadPlayerLinks() {
     });
     if (selected) dom.linkPlayerSelect.value = selected;
     fillSelect(dom.correctPlayer, players.map(p => [p.playerId, `${p.firstName} ${p.lastName}`]));
+    return true;
   } catch (err) {
     if (!isLatest()) return;
     showToast(`Fehler: ${err.message}`);
@@ -5797,16 +5875,33 @@ function startKnowledgeEdit(article) {
 }
 
 async function loadKnowledge() {
-  const isLatest = appPerf.guard('loadKnowledge');
+  const isLatest = appPerf.guard('loadKnowledge', true);
   const body = document.getElementById('knowledgeBody');
-  if (!knowledge.editing) body.innerHTML = '';
+  const reuse = state.currentUser?.canKnowledge && state.knowledgeReady?.();
+  if (!knowledge.editing) {
+    if (reuse) renderKnowledge();
+    else body.innerHTML = '';
+  }
   try {
     const { articles } = await callApi('listKnowledgeArticles');
     if (!isLatest() || knowledge.editing) return;
+    const unchanged = reuse && JSON.stringify(articles) === JSON.stringify(knowledge.articles);
     knowledge.articles = articles;
-    renderKnowledge();
+    state.knowledgeReady = appPerf.guard('shownKnowledge', true);
+    if (unchanged) return;
+    if (reuse && document.getElementById('knowledgeSearch')) {
+      const open = new Set([...body.querySelectorAll('details[open][data-id]')].map(el => el.dataset.id));
+      renderKnowledgeList();
+      body.querySelectorAll('details[data-id]').forEach(el => { el.open = open.has(el.dataset.id); });
+    }
+    else renderKnowledge();
   } catch (err) {
     if (!isLatest() || knowledge.editing) return;
+    if (reuse && ['NETWORK','READ_TIMEOUT'].includes(err.code)) {
+      showToast('Team-Wissen konnte nicht aktualisiert werden. Du siehst den letzten Stand.', 6000);
+      return;
+    }
+    state.knowledgeReady = null;
     knowledge.articles = [];
     body.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
   }

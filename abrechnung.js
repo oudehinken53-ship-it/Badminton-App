@@ -105,14 +105,17 @@ async function loadClaims() {
   if (!claim.year) Object.assign(claim, claimQuarterNow());
   if (!claim.data) body.innerHTML = '<p class="settings-note">Lädt …</p>';
   try {
-    const [profile, data, signature] = await Promise.all([
-      callApi('getTrainerClaimProfile'),
-      callApi('getTrainerClaimQuarter', { year: claim.year, quarter: claim.quarter }),
+    const [data, signature] = await Promise.all([
+      callApi('getTrainerClaimQuarter', { year: claim.year, quarter: claim.quarter, includeProfile: true }),
       callApi('getTrainerSignature')
     ]);
     if (!isLatest()) return;
+    // Older servers and the offline demo still return the profile separately.
+    const { ownProfile, ...quarter } = data;
+    const profile = ownProfile || await callApi('getTrainerClaimProfile');
+    if (!isLatest()) return;
     claim.profile = profile;
-    claim.data = data;
+    claim.data = quarter;
     claim.signature = signature.image || '';
     if (claim.page) await loadClaimPage(isLatest);
     if (!isLatest()) return;
