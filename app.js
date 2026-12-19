@@ -645,7 +645,7 @@ let writeGeneration = 0;
 // Only explicitly reviewed operations may preserve unrelated cache entries.
 // Unknown writes, identity/role changes and unclear outcomes always clear everything.
 const trainingReads = ['listSessions', 'getSessionDetail', 'getSessionPage'];
-const scoringReads = [...trainingReads, 'getRankings', 'getProgress', 'getLeaderboard'];
+const scoringReads = [...trainingReads, 'getRankings', 'getProgress', 'getLeaderboard', 'getPlayerAchievements'];
 const invalidations = new Map([
   ['saveKnowledgeArticle', []], ['archiveKnowledgeArticle', []],
   ['setRegistration', trainingReads],
@@ -4634,6 +4634,8 @@ async function loadProfilesView() {
     loadInactiveMembers();
   }
   try {
+    // Read fresh every time: the member list carries other people's master data (birth dates, ranking)
+    // and must not stay on the device or go stale for an editing admin (tests/web-static.test.mjs).
     const { players } = await callApi('listRankingMembers');
     if (!isLatest()) return;
     state.profileMembers = players;

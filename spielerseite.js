@@ -6,19 +6,23 @@ const PLAYER_CUP_TEXT = { YEAR: 'Platz 1 im Jahrescup', MONTH: 'Platz 1 im Monat
 const PLAYER_STAR_SOON = { TOURNAMENTS: 'Turniere im Jahr: 1, 2 oder 3. Eintragen kommt bald.', HONOR: 'Einsätze für den Verein: 1, 3 oder 5. Vorschlagen kommt bald.' };
 
 async function loadPlayerPage() {
-  const isLatest = appPerf.guard('loadPlayerPage');
   const box = document.getElementById('playerPage');
   if (!box) return;
   const playerId = state.playerPageId || (state.currentUser && state.currentUser.playerId);
   box.innerHTML = '<p class="player-loading">Lade …</p>';
+  const mine = () => (state.playerPageId || (state.currentUser && state.currentUser.playerId)) === playerId;
   try {
-    const page = await callApi('getPlayerAchievements', { playerId });
-    if (!isLatest()) return;
-    // Another person may have been opened in the meantime
-    if ((state.playerPageId || state.currentUser.playerId) !== playerId) return;
-    renderPlayerPage(box, page);
+    // Reuse like the other 3.09 views: the same page draws at once on return, a fresh answer follows.
+    // Scoped to viewer identity and role (visibility differs per actor), kept in memory only, invalidated
+    // by attendance and scoring writes through scoringReads. The slot keeps a newer player's answer on top.
+    await cachedRead('getPlayerAchievements', { playerId }, page => {
+      // Another person may have been opened in the meantime
+      if (!mine()) return;
+      renderPlayerPage(box, page);
+    }, { scoped: true, slot: 'player' });
   } catch (err) {
-    if (!isLatest()) return;
+    // A late failure must not overwrite a more recent player
+    if (!mine()) return;
     box.innerHTML = `<p class="player-error">${esc(err.message)}</p>`;
   }
 }
