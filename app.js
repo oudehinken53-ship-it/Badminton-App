@@ -449,7 +449,7 @@ const ERROR_MESSAGES = {
   NETWORK: 'Keine Verbindung zum Server.',
   FEATURE_OFF: 'Diese Funktion ist für dich noch nicht freigegeben.',
   NOT_IN_SHEET: 'Dieser Termin steht noch nicht in der Teilnehmerliste. Zusagen geht, sobald die neue Woche angelegt ist.',
-  NOT_IN_SHEET_LIST: 'Du stehst nicht in der Teilnehmerliste im Sheet. Bitte bei Albert melden.',
+  NOT_IN_SHEET_LIST: 'Du stehst nicht in der Teilnehmerliste im Sheet. Bitte beim Organisationsteam melden.',
   SHEET_WRITE_FAILED: 'Die Teilnehmerliste im Sheet hat sich gerade geändert. Nichts wurde gespeichert, bitte noch einmal tippen.',
   NO_GUEST_SLOT: 'In der Teilnehmerliste ist Platz für zwei Gäste, beide sind schon vergeben.',
   INVALID_FEATURE: 'Diesen Schalter gibt es nicht. Bitte die App neu laden.'
@@ -3599,7 +3599,7 @@ function wireWeekCard(card, session) {
   card.querySelectorAll('[data-player]').forEach(ring => ring.addEventListener('click', () => openPlayerPage(ring.dataset.player)));
 }
 
-// Sign-ups one after the other without waiting (AT-001, Till ticks three trainings in a row). Each click goes into
+// Sign-ups one after the other without waiting (AT-001, a member ticks three trainings in a row). Each click goes into
 // a queue and is sent in turn: the server writes under its lock anyway, and one at a time no request waits there
 // for long. Only the tapped button waits and says "Speichert …", the others stay free. The card only
 // shows "angemeldet" once the server has confirmed it (AGENTS.md, rule 10). One reload of the week when the queue
