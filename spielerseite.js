@@ -64,6 +64,7 @@ function renderPlayerPage(box, page) {
       <p class="player-points">${esc(page.points)} Punkte in ${esc(page.seasonYear)}</p>
       ${page.probe ? '<p class="profile-note">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
     </div>
+    ${typeof achvActionsHtml === 'function' ? achvActionsHtml(page) : ''}
     <div class="pref-card player-card">${levelBarHtml(page.level)}</div>
     <div class="pref-card player-card">
       <h3 class="player-card-title">Cups</h3>
@@ -78,7 +79,6 @@ function renderPlayerPage(box, page) {
       <h3 class="player-card-title">Sterne</h3>
       <ul class="player-goals">${(page.starOrder || R.STAR_ORDER).map(code => playerStarRow(code, stars.get(code), (page.starLimits || {})[code])).join('')}</ul>
       ${page.firstTraining ? `<p class="profile-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
-      ${typeof achvActionsHtml === 'function' ? achvActionsHtml(page) : ''}
     </div>
     ${typeof achvClaimsHtml === 'function' ? achvClaimsHtml(page) : ''}
     ${page.own ? `<p class="profile-note">Ob andere deine Erfolge sehen, stellst du unter Ich ein. Gerade: ${page.showAchievements ? 'sichtbar für deine Rangliste' : 'nur für dich'}.</p>` : ''}

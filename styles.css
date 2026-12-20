@@ -1981,6 +1981,7 @@ body:has(#tab-team.active) #installBox { display: none; }
 .player-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .player-actions .btn { flex: 1 1 140px; }
 .achv-form-box:not(:empty) { margin-top: 12px; scroll-margin-top: 72px; }
+#playerClaimForm:not(:empty) { margin-bottom: 12px; }
 .achv-form .demo-selector { width: 100%; padding: 10px; font-size: 1rem; box-sizing: border-box; }
 .achv-form .demo-selector, #achvInbox .demo-selector, .profile-season .demo-selector { min-height: 44px; }
 .achv-form .profile-request-actions { margin-top: 12px; }

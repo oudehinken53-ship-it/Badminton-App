@@ -3876,7 +3876,7 @@ function renderLeaderboard(standings, field = 'points') {
   globalThis.appPerf?.frame('leaderboard');
   dom.leaderboardBody.replaceChildren();
   if (standings.length === 0) {
-    dom.leaderboardBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--gray-600);">Noch keine Wertungen.</td></tr>';
+    dom.leaderboardBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--gray-600);">Noch keine Einträge.</td></tr>';
     return;
   }
 
@@ -4275,7 +4275,7 @@ function rankText(rank) {
 
 function renderProgressCard(progress) {
   dom.playerRankSummary.innerHTML = `
-    <div class="progress-card" id="openLeaderboardCard" role="button" tabindex="0" aria-label="Wertungen öffnen">
+    <div class="progress-card" id="openLeaderboardCard" role="button" tabindex="0" aria-label="Ranglisten öffnen">
       <div class="progress-week">
         <span class="progress-week-points">${esc(progress.week.points)}/${esc(progress.week.maxPoints)}</span>
         <span class="progress-week-text"><strong>Punkte diese Woche</strong><br>${esc(progress.week.hint)}</span>
@@ -4287,7 +4287,7 @@ function renderProgressCard(progress) {
       </div>
       ${levelBarHtml(progress.level)}
       ${progress.probe ? '<p class="probe-hint">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
-      <div class="player-rank-cta">Wertungen ${ico('arrow')}</div>
+      <div class="player-rank-cta">Ranglisten ${ico('arrow')}</div>
     </div>
   `;
   const card = dom.playerRankSummary.querySelector('#openLeaderboardCard');

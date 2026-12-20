@@ -39,6 +39,21 @@ function achvReasonHasDraft() {
   return Boolean(box && box.offsetParent !== null && [...box.querySelectorAll('[data-achv-reason]')].some(input => input.value.trim()));
 }
 
+// Ein zweiter Tipp auf einen der Knöpfe darf Getipptes nicht still löschen
+function mayReplaceAchvForm(box, options) {
+  if (achvForm.sending) {
+    showToast('Speichern läuft noch.');
+    return false;
+  }
+  if (!achvFormHasDraft()) return true;
+  if (achvForm.box === box && achvForm.kind === options.kind && achvForm.playerId === (options.playerId || '')) {
+    box.scrollIntoView?.({ block: 'start' });
+    box.querySelector('#achvTitle')?.focus({ preventScroll: true });
+    return false;
+  }
+  return confirm('Dein Eintrag ist noch nicht abgeschickt. Verwerfen?');
+}
+
 function closeAchvForm() {
   if (achvForm.box) achvForm.box.replaceChildren();
   Object.assign(achvForm, { box: null, kind: '', playerId: '', requestId: null, unclear: false, done: null, opener: null });
@@ -48,6 +63,7 @@ function closeAchvForm() {
  * options: kind, playerId (leer: aus der Auswahl members), playerName (leer: für einen selbst), members, done().
  */
 function openAchvForm(box, options) {
+  if (!mayReplaceAchvForm(box, options)) return;
   closeAchvForm();
   Object.assign(achvForm, { box, kind: options.kind, playerId: options.playerId || '', done: options.done, opener: document.activeElement });
   const isAdmin = state.currentUser?.role === 'ADMIN';
