@@ -3,12 +3,15 @@
 'use strict';
 
 const PLAYER_CUP_TEXT = { YEAR: 'Platz 1 im Jahrescup', MONTH: 'Platz 1 im Monatscup', STREAK_CUP: 'Platz 1 im Dauerbrenner-Cup' };
+// Only while the server is older than the app and does not know the claims yet
 const PLAYER_STAR_SOON = { TOURNAMENTS: 'Turniere im Jahr: 1, 2 oder 3. Eintragen kommt bald.', HONOR: 'Einsätze für den Verein: 1, 3 oder 5. Vorschlagen kommt bald.' };
 
 async function loadPlayerPage() {
   const box = document.getElementById('playerPage');
   if (!box) return;
   const playerId = state.playerPageId || (state.currentUser && state.currentUser.playerId);
+  // Opened anew: a form left open on the page before is gone
+  if (typeof closeAchvForm === 'function') closeAchvForm();
   box.innerHTML = '<p class="player-loading">Lade …</p>';
   const mine = () => (state.playerPageId || (state.currentUser && state.currentUser.playerId)) === playerId;
   try {
@@ -73,9 +76,12 @@ function renderPlayerPage(box, page) {
       <h3 class="player-card-title">Ziele</h3>
       <ul class="player-goals">${(page.starOrder || R.STAR_ORDER).map(code => playerStarRow(code, stars.get(code), (page.starLimits || {})[code])).join('')}</ul>
       ${page.firstTraining ? `<p class="profile-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
+      ${typeof achvActionsHtml === 'function' ? achvActionsHtml(page) : ''}
     </div>
+    ${typeof achvClaimsHtml === 'function' ? achvClaimsHtml(page) : ''}
     ${page.own ? `<p class="profile-note">Ob andere deine Erfolge sehen, stellst du unter Ich ein. Gerade: ${page.showAchievements ? 'sichtbar für deine Rangliste' : 'nur für dich'}.</p>` : ''}
   `;
+  if (typeof bindAchvActions === 'function') bindAchvActions(box, page);
 }
 
 // --- Ich: "Meine Erfolge anderen zeigen" ---

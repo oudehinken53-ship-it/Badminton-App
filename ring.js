@@ -4,9 +4,10 @@
 (function (root) {
   'use strict';
 
+  // openStar: on the white ring open stars are light grey, white ones would be invisible (user decision 20.12.2026).
   // Level 1 to 7: white with a thin black edge, grey, bronze, silver, gold, platinum, Union-Rot
   const RINGS = [
-    { name: 'white', bg: '#FFFFFF', rim: ['#FFFFFF', '#E2E8F0'], outline: true },
+    { name: 'white', bg: '#FFFFFF', rim: ['#FFFFFF', '#E2E8F0'], outline: true, openStar: '#CBD5E1' },
     // Grau, Silber und Platin unterscheiden sich in Helligkeit und Glanz, nicht nur im Ton: dunkel und matt,
     // hell mit starkem Glanz, schillernd (Rückmeldung des Nutzers 13.12.2026)
     { name: 'grey', bg: 'conic-gradient(from 210deg, #4B5563, #7B828C, #555D6A, #868D97, #4B5563)', rim: ['#9CA3AF', '#4B5563'] },
@@ -63,9 +64,9 @@
   }
 
   // Reached: gradient with a white edge. Open: pure white, as if punched out of the ring.
-  function ringStar(cx, cy, tier, uid) {
+  function ringStar(cx, cy, tier, uid, open) {
     if (STAR_GRADIENTS[tier]) return '<path d="' + starPath(cx, cy, 7.4) + '" fill="url(#s' + tier + uid + ')" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>';
-    return '<path d="' + starPath(cx, cy, 6.6) + '" fill="#FFFFFF" stroke-linejoin="round"/>';
+    return '<path d="' + starPath(cx, cy, 6.6) + '" fill="' + (open || '#FFFFFF') + '" stroke-linejoin="round"/>';
   }
 
   function flameMarkup(number, step, pale, uid) {
@@ -113,7 +114,7 @@
     const stars = Array.isArray(achv.stars) ? achv.stars : [];
     [330, 30, 150, 210].forEach((deg, i) => {
       const a = deg * Math.PI / 180;
-      svg.push(ringStar(32 + 26 * Math.cos(a), 32 + 26 * Math.sin(a), stars[i], uid));
+      svg.push(ringStar(32 + 26 * Math.cos(a), 32 + 26 * Math.sin(a), stars[i], uid, ring.openStar));
     });
     svg.push('<defs><linearGradient id="rim' + uid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + ring.rim[0] +
       '"/><stop offset="0.5" stop-color="' + ring.rim[1] + '"/><stop offset="1" stop-color="' + ring.rim[0] + '"/></linearGradient></defs>');

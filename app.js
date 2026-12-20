@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.09';
+const APP_VERSION = '3.10';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -651,6 +651,7 @@ const invalidations = new Map([
   ['setRegistration', trainingReads],
   ['setPreferences', [...trainingReads, 'getPreferences']],
   ['setAttendance', scoringReads], ['setAttendanceBulk', scoringReads],
+  ['submitAchievementClaim', scoringReads], ['decideAchievementClaim', scoringReads],
   ['setPhoto', ['getPhotos']], ['setAvatar', ['getPhotos']],
   ...['setNotificationSettings','savePushSubscription','removePushSubscription',
     'sendFeedback','setFeedbackStatus',
@@ -1100,7 +1101,23 @@ function demoAchv(u) {
   const me = mockDb.users[state.persona];
   const own = me && me.playerId === u.playerId;
   if (!own && u.showAchievements === false) return null;
-  return { ...base, levelName: DEMO_LEVELS[base.level - 1] };
+  const stars = base.stars.slice();
+  [['TOURNAMENTS', 2], ['HONOR', 3]].forEach(([code, i]) => { stars[i] = demoStarTier(code, demoStarCount(u.playerId, base, code, i)); });
+  return { ...base, stars, levelName: DEMO_LEVELS[base.level - 1] };
+}
+
+const DEMO_STAR_LIMITS = { DOUBLE_WEEKS: [5, 10, 20], GUESTS: [1, 3, 6], TOURNAMENTS: [1, 2, 3], HONOR: [1, 3, 5] };
+const DEMO_TIERS = ['BRONZE', 'SILVER', 'GOLD'];
+
+function demoStarTier(code, count) {
+  return DEMO_TIERS[DEMO_STAR_LIMITS[code].filter(limit => count >= limit).length - 1] || null;
+}
+
+// The example ring plus what was approved in the demo (web/antraege.js)
+function demoStarCount(playerId, base, code, i) {
+  const start = base.stars[i] ? DEMO_STAR_LIMITS[code][DEMO_TIERS.indexOf(base.stars[i])] : 0;
+  const kind = { TOURNAMENTS: 'TOURNAMENT', HONOR: 'HONOR' }[code];
+  return start + (kind && typeof achvDemoCount === 'function' ? achvDemoCount(playerId, kind) : 0);
 }
 
 function demoPlayerAchievements(user, playerId) {
@@ -1110,13 +1127,13 @@ function demoPlayerAchievements(user, playerId) {
   if (!achv) throw apiError('ACHIEVEMENTS_HIDDEN');
   const points = DEMO_LEVEL_POINTS[achv.level - 1] + 12;
   const next = DEMO_LEVEL_POINTS[achv.level];
-  const limits = { DOUBLE_WEEKS: [5, 10, 20], GUESTS: [1, 3, 6], TOURNAMENTS: [1, 2, 3], HONOR: [1, 3, 5] };
-  const counts = { BRONZE: 0, SILVER: 1, GOLD: 2 };
-  const texts = { DOUBLE_WEEKS: ['Doppelpack', 'Woche mit 2 Trainingstagen', 'Wochen mit 2 Trainingstagen'], GUESTS: ['Gastgeber', 'Gast mitgebracht', 'Gäste mitgebracht'] };
-  const stars = ['DOUBLE_WEEKS', 'GUESTS'].map((code, i) => {
+  const limits = DEMO_STAR_LIMITS;
+  const texts = { DOUBLE_WEEKS: ['Doppelpack', 'Woche mit 2 Trainingstagen', 'Wochen mit 2 Trainingstagen'], GUESTS: ['Gastgeber', 'Gast mitgebracht', 'Gäste mitgebracht'],
+    TOURNAMENTS: ['Turnier', 'Turnier gespielt', 'Turniere gespielt'], HONOR: ['Ehrenstern', 'Einsatz für den Verein', 'Einsätze für den Verein'] };
+  const stars = ['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR'].map((code, i) => {
     const tier = achv.stars[i];
-    const count = tier ? limits[code][counts[tier]] : 0;
-    const nextIndex = tier ? counts[tier] + 1 : 0;
+    const count = demoStarCount(target.playerId, DEMO_ACHV[target.playerId], code, i);
+    const nextIndex = tier ? DEMO_TIERS.indexOf(tier) + 1 : 0;
     const nextLimit = limits[code][nextIndex] || null;
     const names = { BRONZE: 'Bronze', SILVER: 'Silber', GOLD: 'Gold' };
     return { star: code, tier, count, next: nextLimit, title: texts[code][0] + (tier ? ` · ${names[tier]}` : ''),
@@ -1136,7 +1153,8 @@ function demoPlayerAchievements(user, playerId) {
     streak: { current: achv.streak, longest: Math.max(achv.streak, 9), jokers: 2, jokersLeft: achv.pale ? 1 : 2, jokerJustUsed: achv.pale },
     flameSteps: [3, 5, 8, 12, 16, 24, 32],
     stars, starOrder: ['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR'], starLimits: limits,
-    firstTraining: '2027-01-05'
+    firstTraining: '2027-01-05',
+    claims: own && typeof achvDemoOwn === 'function' ? achvDemoOwn(target.playerId) : undefined
   };
 }
 
@@ -1229,6 +1247,8 @@ async function runMockApi(action, data) {
   if (typeof CLAIM_ACTIONS !== 'undefined' && CLAIM_ACTIONS.has(action)) return claimMockApi(action, data, user);
   // Problem melden (web/meldung.js) ebenso
   if (typeof FEEDBACK_ACTIONS !== 'undefined' && FEEDBACK_ACTIONS.has(action)) return feedbackMockApi(action, data, user);
+  // Turniere und Einsätze (web/antraege.js) ebenso
+  if (typeof ACHV_CLAIM_ACTIONS !== 'undefined' && ACHV_CLAIM_ACTIONS.has(action)) return achvClaimMockApi(action, data, user);
 
   switch (action) {
     case 'whoami':
@@ -2665,6 +2685,7 @@ function unsavedWork() {
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.answerDraft) return team.draft?.dirty ? 'Antworten und Aufstellung sind nicht gespeichert.' : 'Die Antworten sind noch nicht gespeichert.';
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
   if (state.orgaView === 'feedback' && typeof feedbackHasDraft === 'function' && feedbackHasDraft()) return 'Deine Meldung ist noch nicht gesendet.';
+  if (typeof achvFormHasDraft === 'function' && achvFormHasDraft()) return 'Dein Eintrag ist noch nicht abgeschickt.';
   return '';
 }
 
@@ -4530,6 +4551,7 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
     if (btn.dataset.orgaView === 'claimReview' && typeof openClaimReview === 'function') openClaimReview();
     if (btn.dataset.orgaView === 'feedback' && typeof openFeedback === 'function') openFeedback();
     if (btn.dataset.orgaView === 'feedbackInbox' && typeof openFeedbackInbox === 'function') openFeedbackInbox();
+    if (btn.dataset.orgaView === 'achvClaims' && typeof openAchvInbox === 'function') openAchvInbox();
   });
 });
 
@@ -5109,6 +5131,9 @@ async function loadOrgaTab() {
   // Admins keep their inbox also with the switch off: what was sent before stays readable
   document.getElementById('orgaMenuFeedback').hidden = !isAdmin;
   if (isAdmin && typeof refreshFeedbackCount === 'function') orgaRefresh('feedback', 30000, refreshFeedbackCount);
+  const achvClaims = isAdmin && featureOn('erfolge');
+  document.getElementById('orgaMenuAchv').hidden = !achvClaims;
+  if (achvClaims && typeof refreshAchvClaimCount === 'function') orgaRefresh('achvClaims', 30000, refreshAchvClaimCount);
   dom.orgaMenuProfiles.hidden = !canManage;
   // The board only gets the group "Verein", nothing to load for that
   if (!canManage) return;
@@ -5151,6 +5176,8 @@ function renderOrgaTodo() {
   const items = orgaTodoItems(state.orgaSessions, berlinToday(), state.profileRequestCount || 0, isAdmin);
   const reports = state.feedbackOpenCount || 0;
   if (isAdmin && reports > 0) items.push({ view: 'feedbackInbox', count: reports, text: reports === 1 ? 'neue Meldung von Mitgliedern' : 'neue Meldungen von Mitgliedern' });
+  const claims = state.achvClaimCount || 0;
+  if (isAdmin && claims > 0) items.push({ view: 'achvClaims', count: claims, text: claims === 1 ? 'Turnier oder Einsatz wartet auf Freigabe' : 'Turniere und Einsätze warten auf Freigabe' });
   const box = document.getElementById('orgaTodo');
   const list = document.getElementById('orgaTodoList');
   box.hidden = items.length === 0;

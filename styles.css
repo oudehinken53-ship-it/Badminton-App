@@ -1976,3 +1976,18 @@ body:has(#tab-team.active) #installBox { display: none; }
 #tab-team .team-switch button { flex:1 1 8rem; }
 #tab-team .team-switch small { display:block; }
 #tab-team .team-sections { margin-bottom:0; }
+
+/* Turniere und Einsätze für die Sterne (web/antraege.js) */
+.player-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.player-actions .btn { flex: 1 1 140px; }
+.achv-form-box:not(:empty) { margin-top: 12px; scroll-margin-top: 72px; }
+.achv-form .demo-selector { width: 100%; padding: 10px; font-size: 1rem; box-sizing: border-box; }
+.achv-form .profile-request-actions { margin-top: 12px; }
+.achv-claims { list-style: none; margin: 0; padding: 0; }
+.achv-claims li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--gray-100); overflow-wrap: anywhere; }
+.achv-claims li:last-child { border-bottom: 0; }
+.achv-claims span { color: var(--gray-600); font-size: 0.9rem; }
+.achv-claims .achv-status-APPROVED, .achv-status-APPROVED { color: #166534; font-weight: 700; }
+.achv-claims .achv-status-REJECTED, .achv-status-REJECTED { color: var(--union-red-dark); font-weight: 700; }
+.achv-undo summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.9rem; }
+.achv-undo .btn { width: 100%; margin-top: 8px; }
