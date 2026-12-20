@@ -108,6 +108,25 @@ function openAchvForm(box, options) {
   (document.getElementById('achvMember') || document.getElementById('achvTitle')).focus({ preventScroll: true });
 }
 
+// After an unclear outcome the entry may already be stored under this number: the fields stay as they
+// were sent until the server has answered, so a resend can never confirm other details (Pruefbericht 3.12, P1.4)
+function lockAchvFields(form, locked) {
+  form.querySelectorAll('input, select, textarea').forEach(field => {
+    if (field.tagName === 'SELECT') field.disabled = locked;
+    else field.readOnly = locked;
+  });
+  let note = form.querySelector('[data-achv-unclear]');
+  if (locked && !note) {
+    note = document.createElement('p');
+    note.className = 'settings-note';
+    note.dataset.achvUnclear = '';
+    note.setAttribute('role', 'status');
+    note.textContent = 'Noch unklar, ob der Eintrag angekommen ist. Schick ihn unverändert noch einmal ab, er kommt nur einmal an. Ändern kannst du ihn danach.';
+    form.querySelector('.profile-request-actions')?.before(note);
+  }
+  if (!locked) note?.remove();
+}
+
 async function sendAchvForm(form) {
   if (achvForm.sending) return;
   const value = id => (form.querySelector('#' + id)?.value || '').trim();
@@ -136,6 +155,7 @@ async function sendAchvForm(form) {
   } catch (err) {
     achvForm.unclear = Boolean(err.unclear);
     if (!err.unclear) achvForm.requestId = null;
+    if (form.isConnected) lockAchvFields(form, achvForm.unclear);
     showToast(err.unclear ? 'Keine Antwort vom Server. Bitte gleich noch einmal abschicken, der Eintrag kommt nur einmal an.' : err.message, 6000);
   } finally {
     achvForm.sending = false;
@@ -222,7 +242,7 @@ function achvEntryHtml(c) {
   let actions = '';
   if (c.status === 'SUBMITTED') {
     actions = `${reason('Grund, falls du ablehnst')}<div class="profile-request-actions">
-        <button class="btn btn-primary" type="button" data-achv-decide="APPROVE" aria-label="Freigeben: ${label}">Freigeben</button>
+        <button class="btn btn-confirm" type="button" data-achv-decide="APPROVE" aria-label="Freigeben: ${label}">Freigeben</button>
         <button class="btn btn-decline" type="button" data-achv-decide="REJECT" aria-label="Ablehnen: ${label}">Ablehnen</button></div>`;
   } else if (c.status === 'APPROVED') {
     actions = `<details class="achv-undo"><summary>Zurücknehmen</summary>${reason('Grund, warum es nicht zählt')}

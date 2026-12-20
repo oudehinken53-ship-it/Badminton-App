@@ -14,6 +14,8 @@ async function loadPlayerPage() {
   if (typeof closeAchvForm === 'function') closeAchvForm();
   box.innerHTML = '<p class="player-loading">Lade …</p>';
   const mine = () => (state.playerPageId || (state.currentUser && state.currentUser.playerId)) === playerId;
+  // Another person's page only after the server has checked again that it may be seen (Pruefbericht 3.12, P0.2)
+  const foreign = playerId !== (state.currentUser && state.currentUser.playerId);
   try {
     // Reuse like the other 3.09 views: the same page draws at once on return, a fresh answer follows.
     // Scoped to viewer identity and role (visibility differs per actor), kept in memory only, invalidated
@@ -22,10 +24,15 @@ async function loadPlayerPage() {
       // Another person may have been opened in the meantime
       if (!mine()) return;
       renderPlayerPage(box, page);
-    }, { scoped: true, slot: 'player' });
+    }, { scoped: true, slot: 'player', privateView: foreign });
   } catch (err) {
     // A late failure must not overwrite a more recent player
     if (!mine()) return;
+    // Hidden on purpose is no fault: an explanation, no retry button
+    if (err.code === 'ACHIEVEMENTS_HIDDEN') {
+      box.innerHTML = `<p class="player-error">${esc(err.message)}</p>`;
+      return;
+    }
     box.innerHTML = `<p class="player-error">${esc(err.message)}</p>
       <div class="player-actions"><button class="btn btn-secondary" type="button" data-player-retry>Erneut laden</button></div>`;
     box.querySelector('[data-player-retry]').addEventListener('click', loadPlayerPage);
@@ -55,7 +62,9 @@ function renderPlayerPage(box, page) {
   const streak = page.streak || {};
   const flame = streak.current > 0 && page.achv.flameStep >= 0
     ? R.flameIcon(streak.current, page.achv.flameStep, streak.jokerJustUsed === true, 34) : '';
-  const jokers = `${streak.jokersLeft} von ${streak.jokers} Jokern übrig${streak.jokerJustUsed ? ', letzte Woche hat ein Joker die Serie gerettet' : ''}`;
+  // Only the own page gets the jokers from the server
+  const jokers = typeof streak.jokersLeft === 'number'
+    ? `${streak.jokersLeft} von ${streak.jokers} Jokern übrig${streak.jokerJustUsed ? ', letzte Woche hat ein Joker die Serie gerettet' : ''}` : '';
   const cups = (page.cups || []).map(c => `<li>${esc(PLAYER_CUP_TEXT[c] || c)}</li>`).join('');
   box.innerHTML = `
     <div class="player-head">
@@ -73,7 +82,7 @@ function renderPlayerPage(box, page) {
     <div class="pref-card player-card">
       <h3 class="player-card-title">Serie</h3>
       <div class="player-streak">${flame}<div><strong>${esc(streak.current || 0)} ${streak.current === 1 ? 'Woche' : 'Wochen'} in Folge</strong>
-        <span>${esc(jokers)}</span><span>Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}</span></div></div>
+        ${jokers ? `<span>${esc(jokers)}</span>` : ''}<span>Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}</span></div></div>
     </div>
     <div class="pref-card player-card">
       <h3 class="player-card-title">Sterne</h3>
@@ -81,7 +90,7 @@ function renderPlayerPage(box, page) {
       ${page.firstTraining ? `<p class="profile-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
     </div>
     ${typeof achvClaimsHtml === 'function' ? achvClaimsHtml(page) : ''}
-    ${page.own ? `<p class="profile-note">Ob andere deine Erfolge sehen, stellst du unter Ich ein. Gerade: ${page.showAchievements ? 'sichtbar für deine Rangliste' : 'nur für dich'}.</p>` : ''}
+    ${page.own ? `<p class="profile-note">Ob andere deine Erfolge sehen, stellst du unter Ich ein. Gerade: ${page.showAchievements ? 'sichtbar für deine Rangliste' : 'nur für dich'}. Die Ranglisten zeigen deinen Platz in jedem Fall.</p>` : ''}
   `;
   if (typeof bindAchvActions === 'function') bindAchvActions(box, page);
 }
@@ -109,7 +118,7 @@ document.getElementById('achvShowInput')?.addEventListener('change', async event
     // Shows what the server stored, never the guess
     const saved = await callApi('setShowAchievements', { show: wanted });
     renderAchvSwitch({ showAchievements: saved.showAchievements });
-    showToast(saved.showAchievements ? 'Deine Rangliste sieht jetzt deine Erfolge.' : 'Deine Erfolge siehst jetzt nur du.');
+    showToast(saved.showAchievements ? 'Deine Rangliste sieht jetzt deinen Ring.' : 'Deinen Ring und deine Erfolgsseite siehst jetzt nur du. In den Ranglisten stehst du weiter.', 6000);
   } catch (err) {
     input.checked = !wanted;
     input.disabled = false;

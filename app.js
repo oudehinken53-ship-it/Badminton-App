@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.13';
+const APP_VERSION = '3.14';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -634,7 +634,9 @@ const STORED_READS = new Set(['whoami', 'listSessions', 'listTemplates', 'getPre
 const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail', 'getSessionPage', 'getPhotos']);
 const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'listGuests', 'listTeams', 'listTeamCandidates', 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
   'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures', 'getPlayerAchievements']);
-const READ_CACHE_KEY = 'bms_read_cache';
+// v2 since 3.14: older copies may hold other people's rings (Pruefbericht 3.12, P0.2) and are dropped
+const READ_CACHE_KEY = 'bms_read_cache_v2';
+const OLD_READ_CACHE_KEYS = ['bms_read_cache'];
 const READ_CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const readCache = new Map();
 const latestRead = new Map();
@@ -678,6 +680,7 @@ function markWritten(action) {
 }
 
 function loadStoredReads() {
+  try { OLD_READ_CACHE_KEYS.forEach(k => localStorage.removeItem(k)); } catch {}
   try {
     const stored = JSON.parse(localStorage.getItem(READ_CACHE_KEY) || '{}');
     Object.entries(stored).forEach(([key, entry]) => {
@@ -692,12 +695,26 @@ function storeReads() {
   try {
     const stored = {};
     readCache.forEach((entry, key) => {
-      if (entry.stored) stored[key] = entry;
+      if (entry.stored) stored[key] = key.startsWith('listSessions{') ? { ...entry, data: withoutOthersRings(entry.data) } : entry;
     });
     localStorage.setItem(READ_CACHE_KEY, JSON.stringify(stored));
   } catch {
     // Without storage the app just loads as before
   }
+}
+
+// Other people's rings stay in memory only: on the device a hidden ring must not outlive a restart
+function withoutOthersRings(sessions) {
+  if (!Array.isArray(sessions)) return sessions;
+  const own = state.currentUser && state.currentUser.playerId;
+  return sessions.map(s => !s || !Array.isArray(s.signups) ? s : {
+    ...s,
+    signups: s.signups.map(p => {
+      if (!p || !p.achv || p.playerId === own) return p;
+      const { achv, ...rest } = p;
+      return rest;
+    })
+  });
 }
 
 function clearReadCache() {
@@ -776,7 +793,8 @@ async function cachedRead(action, data, apply, options = {}) {
   } catch (err) {
     if (ownerScope !== scope() || identity !== state.deviceToken || latestRead.get(slot) !== ticket) return;
     if (generation !== writeGeneration) return;
-    if (['FEATURE_OFF','FORBIDDEN'].includes(err.code)) {
+    // A refusal is final: the old answer goes, it is never shown as "the last state"
+    if (['FEATURE_OFF','FORBIDDEN','ACHIEVEMENTS_HIDDEN'].includes(err.code)) {
       for (const k of readCache.keys()) if (k.startsWith(action + '{')) readCache.delete(k);
       storeReads();
       throw err;
@@ -1162,10 +1180,11 @@ function demoPlayerAchievements(user, playerId) {
       nextMinPoints: next === undefined ? null : next, pointsToNext: next === undefined ? 0 : next - points,
       fraction: next === undefined ? 1 : (points - DEMO_LEVEL_POINTS[achv.level - 1]) / (next - DEMO_LEVEL_POINTS[achv.level - 1]) },
     cups: achv.cup ? [achv.cup] : [],
-    streak: { current: achv.streak, longest: own ? progress.records.streak.longest : Math.max(achv.streak, 9), jokers: 2, jokersLeft: own ? progress.records.streak.jokersLeft : achv.pale ? 1 : 2, jokerJustUsed: achv.pale },
+    streak: own ? { current: achv.streak, longest: progress.records.streak.longest, jokers: 2, jokersLeft: progress.records.streak.jokersLeft, jokerJustUsed: achv.pale }
+      : { current: achv.streak, longest: Math.max(achv.streak, 9) },
     flameSteps: [3, 5, 8, 12, 16, 24, 32],
     stars, starOrder: ['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR'], starLimits: limits,
-    firstTraining: own ? (progress.badges.find(b => b.code === 'FIRST_TRAINING')?.earnedOn || '') : `${berlinToday().substring(0, 4)}-01-05`,
+    firstTraining: own ? (progress.badges.find(b => b.code === 'FIRST_TRAINING')?.earnedOn || '') : '',
     claims: own && typeof achvDemoOwn === 'function' ? achvDemoOwn(target.playerId) : undefined
   };
 }
@@ -1886,7 +1905,10 @@ window.addEventListener('popstate', event => {
   const target = event.state || { tab: 'sessions', orgaView: 'menu', sessionId: null };
   // Back button of the phone on the settings page with unsent data: stay when the member says so
   const leavesTeamPage = state.activeTab === 'team' && typeof team !== 'undefined' && team.page !== (target.teamPage || null);
-  if ((target.tab !== state.activeTab || leavesTeamPage) && !mayLeaveSettings()) {
+  // Within Orga (a reason for a rejection) and from one person's page to another's (an entry) too (Pruefbericht 3.12, P1.9)
+  const leavesOrgaView = state.activeTab === 'admin' && (target.orgaView || 'menu') !== state.orgaView;
+  const leavesPlayer = state.activeTab === 'player' && (target.playerId || null) !== state.playerPageId;
+  if ((target.tab !== state.activeTab || leavesTeamPage || leavesOrgaView || leavesPlayer) && !mayLeaveSettings()) {
     history.pushState(navSnapshot(), '');
     return;
   }

@@ -63,9 +63,16 @@
     }).join('') + '</defs>';
   }
 
-  // Reached: gradient with a white edge. Open: pure white, as if punched out of the ring.
+  // Dark slate, the same on every metal: the edge that tells a reached star from the ring behind it
+  const STAR_CONTOUR = '#334155';
+  // Reached: gradient with a dark contour inside a white edge, so a silver star stands out on the silver
+  // ring and every star on any ring colour (Pruefbericht 3.12, P1.10). Open: pure white, as if punched out of the ring.
   function ringStar(cx, cy, tier, uid, open) {
-    if (STAR_GRADIENTS[tier]) return '<path d="' + starPath(cx, cy, 7.4) + '" fill="url(#s' + tier + uid + ')" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>';
+    if (STAR_GRADIENTS[tier]) {
+      const d = starPath(cx, cy, 7.4);
+      return '<path d="' + d + '" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round"/>' +
+        '<path d="' + d + '" fill="url(#s' + tier + uid + ')" stroke="' + STAR_CONTOUR + '" stroke-width="1" stroke-linejoin="round"/>';
+    }
     return '<path d="' + starPath(cx, cy, 6.6) + '" fill="' + (open || '#FFFFFF') + '" stroke-linejoin="round"/>';
   }
 
@@ -146,7 +153,7 @@
   function starIcon(tier, size) {
     const uid = 'g' + (++counter);
     const body = STAR_GRADIENTS[tier]
-      ? starDefs(uid) + '<path d="' + starPath(24, 24, 19) + '" fill="url(#s' + tier + uid + ')" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>'
+      ? starDefs(uid) + '<path d="' + starPath(24, 24, 19) + '" fill="url(#s' + tier + uid + ')" stroke="' + STAR_CONTOUR + '" stroke-width="1.6" stroke-linejoin="round"/>'
       : '<path d="' + starPath(24, 24, 18) + '" fill="#E2E8F0" stroke-linejoin="round"/>';
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 48 48" aria-hidden="true" focusable="false">' + body + '</svg>';
   }
