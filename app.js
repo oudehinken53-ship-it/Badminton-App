@@ -955,7 +955,7 @@ function demoProgress(user, seasonYear) {
     level: scoringLevel_(points, DEMO_RULES),
     badges: scoringBadges_(events, user.playerId, year, DEMO_RULES, today),
     records: scoringRecords_(events, user.playerId, offered, DEMO_RULES, today),
-    goal: scoringMonthlyGoal_(events, user.playerId, yearMonth, offered, '')
+    goal: scoringMonthlyGoal_(events, user.playerId, yearMonth, offered, '', DEMO_RULES)
   };
 }
 
@@ -5449,7 +5449,9 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
 const thisYear = new Date().getFullYear();
 fillSelect(dom.correctYear, [thisYear, thisYear - 1].map(year => [String(year), String(year)]));
 dom.correctYear.value = String(thisYear);
-fillSelect(dom.archiveYear, [thisYear - 1, thisYear - 2].map(year => [String(year), String(year)]));
+// In December the running season too: 2026 can be archived from 30.12. on, the server decides
+const lastArchiveYear = new Date().getMonth() === 11 ? thisYear : thisYear - 1;
+fillSelect(dom.archiveYear, [lastArchiveYear, lastArchiveYear - 1].map(year => [String(year), String(year)]));
 
 function archiveSummary(res) {
   const lines = [`${res.participants} Teilnehmer, ${res.totalPoints} ${res.oldRules ? 'Teilnahmen (alte Regeln)' : 'Punkte'}, Quelle: ${res.source}.`];

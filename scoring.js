@@ -8,6 +8,17 @@
  * apps-script/Scoring.gs, src/BMS2_Scoring.js, web/scoring.js (demo mode only).
  */
 
+// Monthly goal: among the last `weeks` offered weeks, whoever trained in at least `from` of them gets
+// `goal` weeks for the month. A rule row sets its own in badges.monthlyGoal, without the key this counts.
+const BMS_MONTHLY_GOAL = Object.freeze({
+  weeks: 8,
+  steps: Object.freeze([
+    Object.freeze({ from: 0, goal: 1 }),
+    Object.freeze({ from: 2, goal: 2 }),
+    Object.freeze({ from: 4, goal: 3 })
+  ])
+});
+
 // Rules of 2027 as decided on 12.12.2026 (DECISIONS 38, docs/ERFOLGE-AM-AVATAR.md): seven levels, four
 // stars in bronze, silver and gold, a streak with two jokers. A rule row with badges.activeWeeks keeps the
 // badges of version 2027-v1, so old rows count as before.
@@ -35,7 +46,8 @@ const BMS_SCORING_DEFAULT_RULES = Object.freeze({
       HONOR: Object.freeze([1, 3, 5])
     }),
     jokers: 2,
-    flameSteps: Object.freeze([3, 5, 8, 12, 16, 24, 32])
+    flameSteps: Object.freeze([3, 5, 8, 12, 16, 24, 32]),
+    monthlyGoal: BMS_MONTHLY_GOAL
   })
 });
 
@@ -118,6 +130,7 @@ function scoringRulesProblem_(rules) {
   if (sorted[0].minPoints !== 0) return 'the first level must start at 0 points';
   if (sorted.some((l, i) => !Number.isFinite(l.minPoints) || !l.name || (i > 0 && l.minPoints === sorted[i - 1].minPoints))) return 'level limits must differ';
   const badges = rules.badges || {};
+  if (badges.monthlyGoal !== undefined && !scoringGoalStepsValid_(badges.monthlyGoal)) return 'monthly goal needs weeks and rising steps from 0';
   if (badges.stars) {
     const bad = BMS_STAR_ORDER.filter(code => badges.stars[code] !== undefined &&
       !(scoringAscending_(badges.stars[code]) && badges.stars[code].length === BMS_STAR_TIERS.length));
@@ -128,6 +141,13 @@ function scoringRulesProblem_(rules) {
   }
   if (!scoringAscending_(badges.activeWeeks) || !Number.isInteger(badges.doubleWeeks) || badges.doubleWeeks < 1) return 'badges missing';
   return '';
+}
+
+function scoringGoalStepsValid_(config) {
+  const steps = config && config.steps;
+  if (!config || !Number.isInteger(config.weeks) || config.weeks < 1 || !Array.isArray(steps) || steps.length === 0) return false;
+  if (!steps.every(s => s && Number.isInteger(s.from) && Number.isInteger(s.goal) && s.goal >= 1 && s.from <= config.weeks)) return false;
+  return steps[0].from === 0 && steps.every((s, i) => i === 0 || (s.from > steps[i - 1].from && s.goal > steps[i - 1].goal));
 }
 
 function scoringEarliestStart_(rulesList) {
@@ -554,26 +574,23 @@ function scoringRecords_(events, playerId, offeredDates, rules, today) {
 }
 
 /**
- * A goal is recognition only and never adds points. Based on the last eight offered weeks before the
- * month, limited to the weeks offered in the month since the player joined. So cancellations can only
+ * A goal is recognition only and never adds points. Based on the last offered weeks before the month
+ * (eight, and the steps 1, 2 and 3, unless the rules set badges.monthlyGoal), limited to the weeks offered in the month since the player joined. So cancellations can only
  * lower a goal, and somebody who can only come once a week reaches the highest goal as well.
  */
-function scoringMonthlyGoal_(events, playerId, yearMonth, offeredDates, memberSince) {
+function scoringMonthlyGoal_(events, playerId, yearMonth, offeredDates, memberSince, rules) {
+  const config = (rules && rules.badges && rules.badges.monthlyGoal) || BMS_MONTHLY_GOAL;
   const monthStart = yearMonth + '-01';
   const monthEnd = scoringMonthEnd_(yearMonth);
   const playerEvents = events.filter(e => e.playerId === playerId);
 
-  const pastWeeks = Array.from(new Set(offeredDates.filter(d => d < monthStart).map(scoringWeekStart_))).sort().slice(-8);
+  const pastWeeks = Array.from(new Set(offeredDates.filter(d => d < monthStart).map(scoringWeekStart_))).sort().slice(-config.weeks);
   const activeBefore = new Set(playerEvents.filter(e => e.dateLocal < monthStart).map(e => e.weekStart));
   const activeInWindow = pastWeeks.filter(w => activeBefore.has(w)).length;
 
-  let target = 1;
-  if (activeInWindow >= 4) target = 3;
-  else if (activeInWindow >= 2) target = 2;
-
   const from = memberSince && memberSince > monthStart ? memberSince : monthStart;
   const availableWeeks = new Set(offeredDates.filter(d => d >= from && d <= monthEnd).map(scoringWeekStart_)).size;
-  target = Math.min(target, availableWeeks);
+  const target = Math.min(config.steps.filter(s => activeInWindow >= s.from).pop().goal, availableWeeks);
 
   const inMonth = playerEvents.filter(e => e.yearMonth === yearMonth);
   const perWeek = new Map();
