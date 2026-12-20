@@ -579,7 +579,7 @@ h2.section-title {
   gap: 4px;
   font-size: 0.8rem;
   font-weight: 800;
-  color: var(--union-red);
+  color: var(--union-red-dark);
   background: var(--union-red-light);
   border: 1px solid rgba(225, 3, 31, 0.25);
   padding: 6px 10px;
@@ -1982,6 +1982,7 @@ body:has(#tab-team.active) #installBox { display: none; }
 .player-actions .btn { flex: 1 1 140px; }
 .achv-form-box:not(:empty) { margin-top: 12px; scroll-margin-top: 72px; }
 .achv-form .demo-selector { width: 100%; padding: 10px; font-size: 1rem; box-sizing: border-box; }
+.achv-form .demo-selector, #achvInbox .demo-selector, .profile-season .demo-selector { min-height: 44px; }
 .achv-form .profile-request-actions { margin-top: 12px; }
 .achv-claims { list-style: none; margin: 0; padding: 0; }
 .achv-claims li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--gray-100); overflow-wrap: anywhere; }

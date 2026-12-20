@@ -25,17 +25,23 @@ const ACHV_KIND_LABELS = { TOURNAMENT: 'Turnier', HONOR: 'Einsatz' };
 const ACHV_STATUS_LABELS = { SUBMITTED: 'wartet auf Freigabe', APPROVED: 'zählt', REJECTED: 'abgelehnt' };
 
 // Ein offenes Formular. box: wo es steht. Die Felder leben nur im Formular, ein Fehler lässt sie stehen.
-const achvForm = { box: null, kind: '', playerId: '', requestId: null, unclear: false, sending: false, done: null };
+const achvForm = { box: null, kind: '', playerId: '', requestId: null, unclear: false, sending: false, done: null, opener: null };
 const achvInbox = { data: null };
 
 function achvFormHasDraft() {
   return Boolean(achvForm.box && achvForm.box.isConnected && achvForm.box.offsetParent !== null &&
-    [...achvForm.box.querySelectorAll('input[type="text"], input[type="url"]')].some(input => input.value.trim()));
+    [...achvForm.box.querySelectorAll('input, select')].some(input => input.value.trim()));
+}
+
+// Ein getippter, noch nicht abgeschickter Grund unter Orga → Turniere & Einsätze
+function achvReasonHasDraft() {
+  const box = document.getElementById('achvInbox');
+  return Boolean(box && box.offsetParent !== null && [...box.querySelectorAll('[data-achv-reason]')].some(input => input.value.trim()));
 }
 
 function closeAchvForm() {
   if (achvForm.box) achvForm.box.replaceChildren();
-  Object.assign(achvForm, { box: null, kind: '', playerId: '', requestId: null, unclear: false, done: null });
+  Object.assign(achvForm, { box: null, kind: '', playerId: '', requestId: null, unclear: false, done: null, opener: null });
 }
 
 /**
@@ -43,7 +49,7 @@ function closeAchvForm() {
  */
 function openAchvForm(box, options) {
   closeAchvForm();
-  Object.assign(achvForm, { box, kind: options.kind, playerId: options.playerId || '', done: options.done });
+  Object.assign(achvForm, { box, kind: options.kind, playerId: options.playerId || '', done: options.done, opener: document.activeElement });
   const isAdmin = state.currentUser?.role === 'ADMIN';
   const tournament = options.kind === 'TOURNAMENT';
   const today = berlinToday();
@@ -77,7 +83,11 @@ function openAchvForm(box, options) {
     event.preventDefault();
     sendAchvForm(form);
   });
-  box.querySelector('[data-achv-cancel]').addEventListener('click', closeAchvForm);
+  box.querySelector('[data-achv-cancel]').addEventListener('click', () => {
+    const opener = achvForm.opener;
+    closeAchvForm();
+    if (opener?.isConnected) opener.focus();
+  });
   box.scrollIntoView?.({ block: 'start' });
   (document.getElementById('achvMember') || document.getElementById('achvTitle')).focus({ preventScroll: true });
 }
@@ -216,10 +226,23 @@ function renderAchvInbox(inbox) {
   globalThis.appPerf?.frame('achvClaims');
   showAchvClaimCount(inbox.open.length);
   const box = document.getElementById('achvInbox');
+  // Nach einer Entscheidung wird die Liste neu gezeichnet: Gründe, die bei anderen Einträgen stehen, bleiben
+  const typed = new Map([...box.querySelectorAll('[data-claim]')]
+    .map(row => [`${row.dataset.claim}|${row.dataset.status}`, row.querySelector('[data-achv-reason]')?.value || '']));
+  const wasOpen = box.querySelector('.orga-details')?.open;
   box.innerHTML = `
     <h3 class="profile-subtitle">Wartet auf Freigabe</h3>
     ${inbox.open.length ? inbox.open.map(achvEntryHtml).join('') : '<p class="settings-note">Kein offener Eintrag.</p>'}
     ${inbox.decided.length ? `<details class="orga-details"><summary>Zuletzt entschieden (${inbox.decided.length})</summary>${inbox.decided.map(achvEntryHtml).join('')}</details>` : ''}`;
+  if (wasOpen && box.querySelector('.orga-details')) box.querySelector('.orga-details').open = true;
+  box.querySelectorAll('[data-claim]').forEach(row => {
+    const value = typed.get(`${row.dataset.claim}|${row.dataset.status}`);
+    const input = row.querySelector('[data-achv-reason]');
+    if (!value || !input) return;
+    input.value = value;
+    const undo = input.closest('details');
+    if (undo) undo.open = true;
+  });
   box.querySelectorAll('[data-achv-decide]').forEach(btn => btn.addEventListener('click', () => decideAchvClaim(btn)));
 }
 
@@ -234,10 +257,13 @@ async function decideAchvClaim(btn) {
   }
   const buttons = row.querySelectorAll('button');
   buttons.forEach(b => { b.disabled = true; });
+  // Eine Liste, die noch vom Stand davor unterwegs ist, darf diese Entscheidung nicht überschreiben
+  const isLatest = appPerf.guard('achvInbox');
   try {
     const inbox = await callApi('decideAchievementClaim', { claimId: row.dataset.claim, decision, expected: row.dataset.status, reason: decision === 'REJECT' ? reason : '' });
     showToast(decision === 'APPROVE' ? 'Freigegeben, zählt jetzt.' : row.dataset.status === 'APPROVED' ? 'Eintrag zurückgenommen.' : 'Abgelehnt.');
-    renderAchvInbox(inbox);
+    if (isLatest()) renderAchvInbox(inbox);
+    else openAchvInbox();
   } catch (err) {
     buttons.forEach(b => { b.disabled = false; });
     showToast(err.message, 6000);

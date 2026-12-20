@@ -26,7 +26,9 @@ async function loadPlayerPage() {
   } catch (err) {
     // A late failure must not overwrite a more recent player
     if (!mine()) return;
-    box.innerHTML = `<p class="player-error">${esc(err.message)}</p>`;
+    box.innerHTML = `<p class="player-error">${esc(err.message)}</p>
+      <div class="player-actions"><button class="btn btn-secondary" type="button" data-player-retry>Erneut laden</button></div>`;
+    box.querySelector('[data-player-retry]').addEventListener('click', loadPlayerPage);
   }
 }
 
@@ -73,7 +75,7 @@ function renderPlayerPage(box, page) {
         <span>${esc(jokers)}</span><span>Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}</span></div></div>
     </div>
     <div class="pref-card player-card">
-      <h3 class="player-card-title">Ziele</h3>
+      <h3 class="player-card-title">Sterne</h3>
       <ul class="player-goals">${(page.starOrder || R.STAR_ORDER).map(code => playerStarRow(code, stars.get(code), (page.starLimits || {})[code])).join('')}</ul>
       ${page.firstTraining ? `<p class="profile-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
       ${typeof achvActionsHtml === 'function' ? achvActionsHtml(page) : ''}
@@ -111,6 +113,9 @@ document.getElementById('achvShowInput')?.addEventListener('change', async event
   } catch (err) {
     input.checked = !wanted;
     input.disabled = false;
+    showToast(err.message, 6000);
+    // No answer does not mean nothing was stored: show what the server has
+    if (err.unclear) callApi('getProfile', {}, { quiet: true }).then(renderAchvSwitch, () => {});
   }
 });
 

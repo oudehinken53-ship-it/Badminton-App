@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.10';
+const APP_VERSION = '3.11';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1103,6 +1103,16 @@ function demoAchv(u) {
   if (!own && u.showAchievements === false) return null;
   const stars = base.stars.slice();
   [['TOURNAMENTS', 2], ['HONOR', 3]].forEach(([code, i]) => { stars[i] = demoStarTier(code, demoStarCount(u.playerId, base, code, i)); });
+  if (own) {
+    // The own ring shows the same as "Mein Fortschritt", the others stay examples
+    const { level, records, badges, annual, monthly, consistency } = demoProgress(u);
+    stars[0] = badges.find(b => b.star === 'DOUBLE_WEEKS')?.tier || null;
+    const cup = annual.rank === 1 ? 'YEAR' : monthly.rank === 1 ? 'MONTH' : consistency.rank === 1 ? 'STREAK_CUP' : null;
+    const steps = DEMO_RULES.badges.flameSteps;
+    const { current, jokerJustUsed } = records.streak;
+    return { ...base, stars, cup, level: level.level, levelName: level.name, streak: current,
+      flameStep: steps.filter(step => current >= step).length - 1, pale: jokerJustUsed === true };
+  }
   return { ...base, stars, levelName: DEMO_LEVELS[base.level - 1] };
 }
 
@@ -1125,21 +1135,23 @@ function demoPlayerAchievements(user, playerId) {
   if (!target) throw apiError('PLAYER_NOT_FOUND');
   const achv = demoAchv(target);
   if (!achv) throw apiError('ACHIEVEMENTS_HIDDEN');
-  const points = DEMO_LEVEL_POINTS[achv.level - 1] + 12;
+  const own = target.playerId === user.playerId;
+  const progress = own ? demoProgress(target) : null;
+  const points = own ? progress.annual.points : DEMO_LEVEL_POINTS[achv.level - 1] + 12;
   const next = DEMO_LEVEL_POINTS[achv.level];
   const limits = DEMO_STAR_LIMITS;
   const texts = { DOUBLE_WEEKS: ['Doppelpack', 'Woche mit 2 Trainingstagen', 'Wochen mit 2 Trainingstagen'], GUESTS: ['Gastgeber', 'Gast mitgebracht', 'Gäste mitgebracht'],
     TOURNAMENTS: ['Turnier', 'Turnier gespielt', 'Turniere gespielt'], HONOR: ['Ehrenstern', 'Einsatz für den Verein', 'Einsätze für den Verein'] };
   const stars = ['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR'].map((code, i) => {
     const tier = achv.stars[i];
-    const count = demoStarCount(target.playerId, DEMO_ACHV[target.playerId], code, i);
+    const count = own && code === 'DOUBLE_WEEKS' ? progress.badges.find(b => b.star === code)?.count || 0
+      : demoStarCount(target.playerId, DEMO_ACHV[target.playerId], code, i);
     const nextIndex = tier ? DEMO_TIERS.indexOf(tier) + 1 : 0;
     const nextLimit = limits[code][nextIndex] || null;
     const names = { BRONZE: 'Bronze', SILVER: 'Silber', GOLD: 'Gold' };
     return { star: code, tier, count, next: nextLimit, title: texts[code][0] + (tier ? ` · ${names[tier]}` : ''),
       description: `${count} ${count === 1 ? texts[code][1] : texts[code][2]} · ${nextLimit ? `${['Bronze', 'Silber', 'Gold'][nextIndex]} ab ${nextLimit}` : 'höchste Stufe'}` };
   });
-  const own = target.playerId === user.playerId;
   return {
     playerId: target.playerId, own, firstName: target.firstName, lastName: target.lastName,
     initials: `${target.firstName.charAt(0)}${target.lastName.charAt(0)}`.toUpperCase(),
@@ -1150,10 +1162,10 @@ function demoPlayerAchievements(user, playerId) {
       nextMinPoints: next === undefined ? null : next, pointsToNext: next === undefined ? 0 : next - points,
       fraction: next === undefined ? 1 : (points - DEMO_LEVEL_POINTS[achv.level - 1]) / (next - DEMO_LEVEL_POINTS[achv.level - 1]) },
     cups: achv.cup ? [achv.cup] : [],
-    streak: { current: achv.streak, longest: Math.max(achv.streak, 9), jokers: 2, jokersLeft: achv.pale ? 1 : 2, jokerJustUsed: achv.pale },
+    streak: { current: achv.streak, longest: own ? progress.records.streak.longest : Math.max(achv.streak, 9), jokers: 2, jokersLeft: own ? progress.records.streak.jokersLeft : achv.pale ? 1 : 2, jokerJustUsed: achv.pale },
     flameSteps: [3, 5, 8, 12, 16, 24, 32],
     stars, starOrder: ['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR'], starLimits: limits,
-    firstTraining: '2027-01-05',
+    firstTraining: own ? (progress.badges.find(b => b.code === 'FIRST_TRAINING')?.earnedOn || '') : `${berlinToday().substring(0, 4)}-01-05`,
     claims: own && typeof achvDemoOwn === 'function' ? achvDemoOwn(target.playerId) : undefined
   };
 }
@@ -2686,6 +2698,7 @@ function unsavedWork() {
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
   if (state.orgaView === 'feedback' && typeof feedbackHasDraft === 'function' && feedbackHasDraft()) return 'Deine Meldung ist noch nicht gesendet.';
   if (typeof achvFormHasDraft === 'function' && achvFormHasDraft()) return 'Dein Eintrag ist noch nicht abgeschickt.';
+  if (typeof achvReasonHasDraft === 'function' && achvReasonHasDraft()) return 'Dein Grund ist noch nicht abgeschickt.';
   return '';
 }
 
