@@ -165,5 +165,7 @@
   }
 
   root.BmsRing = Object.freeze({ html: html, describe: describe, starIcon: starIcon, flameIcon: flameIcon, levelOf: levelOf,
-    CUPS: CUPS, STAR_ORDER: STAR_ORDER, STAR_NAMES: STAR_NAMES, TIER_NAMES: TIER_NAMES, RINGS: RINGS });
+    CUPS: CUPS, STAR_ORDER: STAR_ORDER, STAR_NAMES: STAR_NAMES, TIER_NAMES: TIER_NAMES, RINGS: RINGS,
+    // For pictures drawn on a canvas (web/urkunden.js): the same colours and shapes, no markup
+    STAR_GRADIENTS: STAR_GRADIENTS, STAR_CONTOUR: STAR_CONTOUR, FLAMES: FLAMES, FLAME_PATH: FLAME_PATH, starPath: starPath });
 })(typeof window !== 'undefined' ? window : globalThis);

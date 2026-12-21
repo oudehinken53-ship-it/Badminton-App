@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.16';
+const APP_VERSION = '3.17';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1288,11 +1288,13 @@ async function runMockApi(action, data) {
   if (typeof FEEDBACK_ACTIONS !== 'undefined' && FEEDBACK_ACTIONS.has(action)) return feedbackMockApi(action, data, user);
   // Turniere und Einsätze (web/antraege.js) ebenso
   if (typeof ACHV_CLAIM_ACTIONS !== 'undefined' && ACHV_CLAIM_ACTIONS.has(action)) return achvClaimMockApi(action, data, user);
+  // Urkunden (web/urkunden.js) ebenso
+  if (typeof CERT_ACTIONS !== 'undefined' && CERT_ACTIONS.has(action)) return certMockApi(action, data, user);
 
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { sessionView: 'ALL', features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge', 'urkunden'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
@@ -2717,6 +2719,7 @@ function openSettings() {
   syncSettingsDialog();
   loadProfileBox();
   loadNotificationBox();
+  if (typeof loadCertificatesBox === 'function') loadCertificatesBox();
 }
 
 // Typed into "Meine Daten" but not sent: leaving asks first
@@ -2736,6 +2739,7 @@ function unsavedWork() {
   if (state.orgaView === 'feedback' && typeof feedbackHasDraft === 'function' && feedbackHasDraft()) return 'Deine Meldung ist noch nicht gesendet.';
   if (typeof achvFormHasDraft === 'function' && achvFormHasDraft()) return 'Dein Eintrag ist noch nicht abgeschickt.';
   if (typeof achvReasonHasDraft === 'function' && achvReasonHasDraft()) return 'Dein Grund ist noch nicht abgeschickt.';
+  if (state.orgaView === 'certificates' && typeof certVolunteersDirty === 'function' && certVolunteersDirty()) return 'Das Ehrenamt ist noch nicht gespeichert.';
   return '';
 }
 
@@ -4605,6 +4609,7 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
     if (btn.dataset.orgaView === 'feedback' && typeof openFeedback === 'function') openFeedback();
     if (btn.dataset.orgaView === 'feedbackInbox' && typeof openFeedbackInbox === 'function') openFeedbackInbox();
     if (btn.dataset.orgaView === 'achvClaims' && typeof openAchvInbox === 'function') openAchvInbox();
+    if (btn.dataset.orgaView === 'certificates' && typeof openCertAdmin === 'function') openCertAdmin();
   });
 });
 
@@ -5186,6 +5191,7 @@ async function loadOrgaTab() {
   if (isAdmin && typeof refreshFeedbackCount === 'function') orgaRefresh('feedback', 30000, refreshFeedbackCount);
   const achvClaims = isAdmin && featureOn('erfolge');
   document.getElementById('orgaMenuAchv').hidden = !achvClaims;
+  document.getElementById('orgaMenuCerts').hidden = !(isAdmin && featureOn('urkunden'));
   if (achvClaims && typeof refreshAchvClaimCount === 'function') orgaRefresh('achvClaims', 30000, refreshAchvClaimCount);
   dom.orgaMenuProfiles.hidden = !canManage;
   // The board only gets the group "Verein", nothing to load for that

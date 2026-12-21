@@ -432,6 +432,10 @@
         <p class="settings-note">Der Schalter gilt nicht für die Ranglisten: Dein Platz und deine Punkte stehen dort weiter. Admins sehen auch die Turniere und Einsätze, die zur Freigabe eingereicht werden.</p>
         </div>
       </details>
+      <details id="certBox" class="settings-section" hidden>
+        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-trophy"/></svg></span>Meine Urkunden<span id="certValue" class="settings-section-value"></span></summary>
+        <div id="certBody" class="settings-section-body" aria-live="polite"></div>
+      </details>
       <button id="meClaimsCard" class="link-card" type="button" data-orga-view="claims" hidden>
         <svg class="i link-card-icon" aria-hidden="true"><use href="#i-euro"/></svg>
         <span class="link-card-text"><strong>Meine Abrechnung</strong><span>Trainerstunden im Quartal, Beleg unterschreiben</span></span>
@@ -546,6 +550,7 @@
         <div class="orga-group">
           <h3 class="orga-group-title">Administration</h3>
           <button id="orgaMenuSystem" class="orga-menu-item" type="button" data-orga-view="system" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-sliders"/></svg> Wertung &amp; Punkte<span>Punktkorrektur, Saison archivieren</span></button>
+          <button id="orgaMenuCerts" class="orga-menu-item" type="button" data-orga-view="certificates" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-trophy"/></svg> Urkunden &amp; Gesamtbild<span>Ehrenamt, Bild für Social Media, alte Saison</span></button>
           <button id="orgaMenuHealth" class="orga-menu-item" type="button" data-orga-view="health" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-warn"/></svg> Systemprüfung<span>Tabellen, Abschlüsse, Automatik</span></button>
           <button id="orgaMenuFeedback" class="orga-menu-item" type="button" data-orga-view="feedbackInbox" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-mega"/></svg> Meldungen<span id="orgaMenuFeedbackCount">Fehler, Fragen und Ideen der Mitglieder</span></button>
           <button id="orgaMenuFeatures" class="orga-menu-item" type="button" data-orga-view="features" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-flask"/></svg> Funktionsfreigaben<span>Neue Funktionen erst für Admins, dann für alle</span></button>
@@ -785,6 +790,11 @@
           </div>
         </div>
       </div>
+      <div id="orga-certificates" class="orga-view" hidden>
+        <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
+        <h2 class="section-title">Urkunden &amp; Gesamtbild</h2>
+        <div id="certAdmin" aria-live="polite"></div>
+      </div>
       <div id="orga-health" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Systemprüfung</h2>
@@ -834,5 +844,6 @@
   <script src="meldung.js"></script>
   <script src="spielerseite.js"></script>
   <script src="antraege.js"></script>
+  <script src="urkunden.js"></script>
 </body>
 </html>
