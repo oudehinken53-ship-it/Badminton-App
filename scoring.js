@@ -433,10 +433,10 @@ const BMS_ACHV_CUP_ORDER = Object.freeze(['YEAR', 'MONTH', 'STREAK_CUP']);
  * Ring, cup, stars and flame for everybody of one ranking group, computed once per request. Only for rules
  * with stars. players: Map of the members of the group (as for scoringStandings_). offeredOf(playerId): the
  * offered dates of the view of that person. extraOf(playerId): guests and claims for the stars.
- * A cup goes to every rank 1 with real points; a month without points yet shows no month cup.
+ * unsettledDates: see scoringStreak_. A cup goes to every rank 1 with real points; a month without points yet shows no month cup.
  * Returns a Map of playerId to { level, levelName, points, cup, cups, stars, streak, flameStep, pale, jokersLeft }.
  */
-function scoringAchievements_(events, players, seasonYear, yearMonth, rules, today, offeredOf, extraOf) {
+function scoringAchievements_(events, players, seasonYear, yearMonth, rules, today, offeredOf, extraOf, unsettledDates) {
   const result = new Map();
   if (!rules || !rules.badges || !rules.badges.stars) return result;
   const season = String(seasonYear);
@@ -458,7 +458,7 @@ function scoringAchievements_(events, players, seasonYear, yearMonth, rules, tod
     scoringStarBadges_(mine, season, rules, extraOf ? extraOf(playerId) || {} : {})
       .filter(b => b.star)
       .forEach(b => { stars[b.star] = b.tier; });
-    const streak = scoringStreak_(mine, playerId, offeredOf ? offeredOf(playerId) || [] : [], rules, today);
+    const streak = scoringStreak_(mine, playerId, offeredOf ? offeredOf(playerId) || [] : [], rules, today, unsettledDates);
     const cups = BMS_ACHV_CUP_ORDER.filter(cup => winners[cup].has(playerId));
     result.set(playerId, {
       level: level.level,
@@ -480,11 +480,13 @@ function scoringAchievements_(events, players, seasonYear, yearMonth, rules, tod
  * Weeks in a row of the season of today with at least one visit. Weeks without an offer neither count
  * nor break the streak. A missed week uses up one of the jokers of the season while a streak runs: the
  * streak goes on, the week itself does not count. The running week only counts once it has a visit.
+ * unsettledDates: dates whose attendance is not final yet. Their week is treated like the running one, so
+ * a Sunday training costs no joker on Monday morning before it is closed (Pruefbericht 3.12, P1.6).
  */
-function scoringStreak_(events, playerId, offeredDates, rules, today) {
+function scoringStreak_(events, playerId, offeredDates, rules, today, unsettledDates) {
   const seasonYear = today.substring(0, 4);
   const jokers = rules.badges && Number.isInteger(rules.badges.jokers) ? rules.badges.jokers : 0;
-  const thisWeek = scoringWeekStart_(today);
+  const undecided = new Set((unsettledDates || []).filter(d => d <= today).map(scoringWeekStart_).concat([scoringWeekStart_(today)]));
   const active = new Set(events.filter(e => e.playerId === playerId && e.seasonYear === seasonYear && e.dateLocal <= today).map(e => e.weekStart));
   const offered = offeredDates.filter(d => d.substring(0, 4) === seasonYear && d <= today).map(scoringWeekStart_);
   const weeks = Array.from(new Set(offered.concat(Array.from(active)))).sort();
@@ -497,8 +499,8 @@ function scoringStreak_(events, playerId, offeredDates, rules, today) {
     if (active.has(week)) {
       current++;
       longest = Math.max(longest, current);
-    } else if (week === thisWeek) {
-      // still running, ends nothing
+    } else if (undecided.has(week)) {
+      // still running or not closed yet, ends nothing and uses no joker
     } else if (current > 0 && jokersLeft > 0) {
       jokersLeft--;
       jokerWeek = week;
@@ -507,7 +509,7 @@ function scoringStreak_(events, playerId, offeredDates, rules, today) {
       jokerWeek = '';
     }
   });
-  const lastDecided = weeks.filter(w => w !== thisWeek || active.has(w)).pop() || '';
+  const lastDecided = weeks.filter(w => !undecided.has(w) || active.has(w)).pop() || '';
   return {
     current: current,
     longest: longest,
@@ -522,8 +524,9 @@ function scoringStreak_(events, playerId, offeredDates, rules, today) {
 /**
  * offeredDates: local dates of sessions that took place or are planned, without canceled ones and
  * without sessions that do not count. Weeks without any offer never break a streak.
+ * unsettledDates: see scoringStreak_.
  */
-function scoringRecords_(events, playerId, offeredDates, rules, today) {
+function scoringRecords_(events, playerId, offeredDates, rules, today, unsettledDates) {
   const playerEvents = events.filter(e => e.playerId === playerId);
   const months = scoringPlayerMonths_(playerEvents);
   const closed = months.filter(m => scoringMonthIsClosed_(m.yearMonth, today, rules.editWindowHours));
@@ -558,7 +561,7 @@ function scoringRecords_(events, playerId, offeredDates, rules, today) {
   });
 
   const withStars = Boolean(rules.badges && rules.badges.stars);
-  const run = withStars ? scoringStreak_(events, playerId, offeredDates, rules, today) : null;
+  const run = withStars ? scoringStreak_(events, playerId, offeredDates, rules, today, unsettledDates) : null;
 
   const records = {
     bestMonth: bestMonth,
