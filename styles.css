@@ -2113,3 +2113,7 @@ body:has(#tab-team.active) #installBox { display: none; }
 #certAdmin .demo-selector { display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px; font-size: 0.9rem; }
 .cert-group-title { margin: 14px 0 2px; font-size: 0.95rem; color: var(--text, #0F172A); }
 .cert-role { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #FDE8EA; color: #9B0215; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+.ask-dialog { margin: auto; }
+.ask-dialog p { margin: 0 0 16px; line-height: 1.45; }
+.ask-actions { display: flex; gap: 10px; }
+.ask-actions .btn { flex: 1 1 0; width: auto; }

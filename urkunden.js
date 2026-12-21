@@ -1022,13 +1022,15 @@ function renderCertAdmin() {
 }
 
 function bindCertAdmin() {
-  document.getElementById('certSeason')?.addEventListener('change', event => {
-    if (certVolunteersDirty() && !confirm('Das Ehrenamt ist noch nicht gespeichert. Verwerfen?')) {
+  document.getElementById('certSeason')?.addEventListener('change', async event => {
+    const wanted = event.target.value;
+    if (certVolunteersDirty() && !(await askInPage('Das Ehrenamt ist noch nicht gespeichert. Verwerfen?', 'Verwerfen'))) {
       event.target.value = certAdmin.seasonYear;
       return;
     }
+    event.target.value = wanted;
     certAdmin.photos = [null, null, null];
-    openCertAdmin(event.target.value);
+    openCertAdmin(wanted);
   });
   document.querySelectorAll('#certVolunteerBox input[type=checkbox]').forEach(input => input.addEventListener('change', () => {
     if (input.checked) certAdmin.volunteers.add(input.value);
@@ -1123,6 +1125,17 @@ const CERT_BLOCKERS = {
 };
 
 async function runCertImport(apply) {
+  // A second tap while the question or the request is open does nothing
+  if (certAdmin.importing) return;
+  certAdmin.importing = true;
+  try {
+    await certImport(apply);
+  } finally {
+    certAdmin.importing = false;
+  }
+}
+
+async function certImport(apply) {
   const info = document.getElementById('certImportInfo');
   const applyBtn = document.getElementById('certImportApply');
   const seasonYear = document.getElementById('certImportYear').value.trim();
@@ -1131,7 +1144,7 @@ async function runCertImport(apply) {
     info.textContent = 'Bitte das Jahr mit vier Ziffern eintragen.';
     return;
   }
-  if (apply && !confirm(`Saison ${seasonYear} endgültig übernehmen? Das lässt sich in der App nicht rückgängig machen.`)) return;
+  if (apply && !(await askInPage(`Saison ${seasonYear} endgültig übernehmen? Das lässt sich in der App nicht rückgängig machen.`, 'Endgültig übernehmen'))) return;
   applyBtn.disabled = true;
   try {
     const res = await callApi('importSeasonResults', { seasonYear, text, apply }, apply ? {} : { quiet: true });

@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.17';
+const APP_VERSION = '3.18';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -352,6 +352,46 @@ const dom = {
 
 // Toast Notification. An error message of the server just now gets a button "Melden" (web/meldung.js).
 let toastTimer = null;
+// A question inside the page instead of confirm(): some browsers answer confirm() on their own with
+// "Abbrechen", among them the browser built into the Claude app. Resolves true only after a tap on okLabel.
+function askInPage(question, okLabel = 'OK', cancelLabel = 'Abbrechen') {
+  const dialog = document.createElement('dialog');
+  if (typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(question));
+  dialog.className = 'settings-dialog ask-dialog';
+  const text = document.createElement('p');
+  text.textContent = question;
+  const actions = document.createElement('div');
+  actions.className = 'ask-actions';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn btn-secondary';
+  cancel.textContent = cancelLabel;
+  const ok = document.createElement('button');
+  ok.type = 'button';
+  ok.className = 'btn btn-primary';
+  ok.textContent = okLabel;
+  actions.append(cancel, ok);
+  dialog.append(text, actions);
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    let done = false;
+    // Answers at once on a tap, the close event of the browser may come later
+    const finish = answer => {
+      if (done) return;
+      done = true;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(answer);
+    };
+    ok.addEventListener('click', () => finish(true));
+    cancel.addEventListener('click', () => finish(false));
+    // Escape and the back gesture close it as "no"
+    dialog.addEventListener('close', () => finish(false));
+    dialog.showModal();
+    cancel.focus();
+  });
+}
+
 function showToast(message, duration = 3000) {
   const report = Boolean(lastProblem) && Date.now() - lastProblem.atMs < 2000 && String(message).includes(lastProblem.message) &&
     Boolean(state.currentUser) && featureOn('meldungen') && typeof openFeedbackFromError === 'function';
