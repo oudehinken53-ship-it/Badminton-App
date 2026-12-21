@@ -940,6 +940,20 @@ function certVolunteersDirty() {
   return stored !== Array.from(certAdmin.volunteers).sort().join('|');
 }
 
+// Trainer and board from the server; OTHER is somebody added by hand
+function certRoleGroup(entry) {
+  return Boolean(entry.volunteerKind) && entry.volunteerKind !== 'OTHER';
+}
+
+function certRoleText(kind) {
+  return String(kind || '').split(',').map(k => ({ TRAINER: 'Trainer', BOARD: 'Vorstand' })[k]).filter(Boolean).join(', ');
+}
+
+// A list from today's roles is saved once even without a change, so that it stays for the season
+function certVolunteersCanSave() {
+  return !certAdmin.saving && (certVolunteersDirty() || certAdmin.data?.volunteersSaved === false);
+}
+
 // Adults only: no names of children and young people on public pictures (docs/CORPORATE_DESIGN.md)
 function certOverviewEntries() {
   return (certAdmin.data?.entries || []).filter(e => e.rankingGroup !== 'YOUTH' && !e.youth);
@@ -956,13 +970,23 @@ function renderCertAdmin() {
        <select id="certSeason" class="demo-selector">${seasons.map(s => `<option value="${esc(s.seasonYear)}"${s.seasonYear === data.seasonYear ? ' selected' : ''}>${esc(s.seasonYear)}${s.oldRules ? ' · Teilnahmen' : ' · Punkte'}</option>`).join('')}</select>
        <p class="settings-note">${data.entries.length} ${certPlural(data.entries.length, 'Person hat', 'Personen haben')} eine Urkunde. Jeder sieht seine eigene unter Ich → Meine Urkunden.</p>`
     : '<p class="settings-note">Noch keine Saison abgeschlossen. Erst nach dem Archivieren gibt es Urkunden.</p>';
+  const check = e => `<label class="cert-check"><input type="checkbox" value="${esc(e.playerId)}"${certAdmin.volunteers.has(e.playerId) ? ' checked' : ''}> <span>${esc(e.firstName)} ${esc(e.lastName)}${certRoleGroup(e) ? ` <small class="cert-role">${esc(certRoleText(e.volunteerKind))}</small>` : ''}</span></label>`;
+  const roleEntries = data.entries.filter(certRoleGroup);
+  const otherEntries = data.entries.filter(e => !certRoleGroup(e));
   const volunteers = !data.entries.length ? '' : `<details class="orga-details" id="certVolunteerBox">
       <summary>Ehrenamt <span class="settings-section-value">${certAdmin.volunteers.size}</span></summary>
       <p class="settings-note">Wer angehakt ist, bekommt auf der Urkunde einen eigenen Dank fürs Ehrenamt.</p>
       ${data.volunteersReady === false ? '<p class="settings-note"><strong>Für das Speichern fehlt noch die Tabelle im Sheet</strong> (setupAllTables).</p>' : ''}
-      <div class="cert-checks">${data.entries.map(e => `<label class="cert-check"><input type="checkbox" value="${esc(e.playerId)}"${certAdmin.volunteers.has(e.playerId) ? ' checked' : ''}> <span>${esc(e.firstName)} ${esc(e.lastName)}</span></label>`).join('')}</div>
+      <h4 class="cert-group-title">Trainer und Vorstand</h4>
+      <p class="settings-note">${data.volunteersSaved
+        ? 'So für diese Saison gespeichert. Spätere Wechsel in den Rollen ändern daran nichts.'
+        : 'Kommt von selbst aus der Trainerrolle, den Trainereinsätzen der Saison und „Vorstand“ in der Teilnehmerliste, nach dem heutigen Stand. War jemand in dieser Saison noch nicht dabei, nimm den Haken weg. Mit dem Speichern gilt die Liste fest für diese Saison, beim Saisonabschluss passiert das von selbst.'}</p>
+      ${roleEntries.length ? `<div class="cert-checks">${roleEntries.map(check).join('')}</div>` : '<p class="settings-note">Niemand mit Trainerrolle oder im Vorstand hat in dieser Saison teilgenommen.</p>'}
+      ${otherEntries.length ? `<h4 class="cert-group-title">Sonstige Freiwillige</h4>
+      <p class="settings-note">Wer sonst geholfen hat, etwa beim Turnier, beim Fest oder mit Fahrdiensten.</p>
+      <div class="cert-checks">${otherEntries.map(check).join('')}</div>` : ''}
       <p id="certVolunteerDirty" class="pref-dirty" role="status"${certVolunteersDirty() ? '' : ' hidden'}>Noch nicht gespeichert.</p>
-      <button id="certVolunteerSave" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;"${certVolunteersDirty() ? '' : ' disabled'}>Ehrenamt speichern</button>
+      <button id="certVolunteerSave" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;"${certVolunteersCanSave() ? '' : ' disabled'}>Ehrenamt speichern</button>
     </details>`;
   const overview = !adults.length ? '' : `<details class="orga-details" id="certOverviewBox">
       <summary>Gesamtbild für Social Media</summary>
@@ -1011,7 +1035,7 @@ function bindCertAdmin() {
     else certAdmin.volunteers.delete(input.value);
     const dirty = certVolunteersDirty();
     document.getElementById('certVolunteerDirty').hidden = !dirty;
-    document.getElementById('certVolunteerSave').disabled = !dirty || certAdmin.saving;
+    document.getElementById('certVolunteerSave').disabled = !certVolunteersCanSave();
     document.querySelector('#certVolunteerBox .settings-section-value').textContent = String(certAdmin.volunteers.size);
   }));
   document.getElementById('certVolunteerSave')?.addEventListener('click', saveCertVolunteers);
@@ -1042,7 +1066,12 @@ async function saveCertVolunteers() {
     const saved = await callApi('setSeasonVolunteers', { seasonYear: certAdmin.seasonYear, playerIds: Array.from(certAdmin.volunteers) });
     // Shows what the server stored, never the guess
     const stored = new Set(saved.playerIds);
-    certAdmin.data.entries.forEach(e => { e.volunteer = stored.has(e.playerId); });
+    // Like the server: a ticked person without a role is a volunteer by hand, the list is now fixed
+    certAdmin.data.entries.forEach(e => {
+      e.volunteer = stored.has(e.playerId);
+      if (e.volunteer && !e.volunteerKind) e.volunteerKind = 'OTHER';
+    });
+    certAdmin.data.volunteersSaved = true;
     certAdmin.volunteers = new Set(stored);
     showToast('Ehrenamt gespeichert.');
     renderCertAdmin();
@@ -1128,7 +1157,9 @@ async function runCertImport(apply) {
 const CERT_DEMO_NAMES = ['Clara Klein', 'David Dorn', 'Erik Ems', 'Frieda Feld', 'Gustav Garten', 'Hanna Hof', 'Ida Insel', 'Jonas Jäger',
   'Karla Kamp', 'Lena Lindner', 'Moritz Moor', 'Nora Nest', 'Oskar Ort', 'Paula Pohl', 'Quentin Quast', 'Rita Rose', 'Sven Sand', 'Tina Tal',
   'Udo Ufer', 'Vera Vogt', 'Willi Weide', 'Xenia Xylo', 'Yara Yuma', 'Zoe Zaun', 'Maximiliane Musterfrau-Beispiel', 'Bernd Bach', 'Carla Ceder'];
-const certDemo = { volunteers: { }, imported: new Set() };
+const certDemo = { saved: {}, imported: new Set() };
+// In the demo Olaf is trainer and Ada on the board
+const CERT_DEMO_ROLES = { 'p-orga': 'TRAINER', 'p-admin': 'TRAINER,BOARD' };
 
 function certDemoSeasons() {
   const year = Number(berlinToday().substring(0, 4));
@@ -1140,12 +1171,14 @@ function certDemoEntries(seasonYear) {
   const visits = [72, 58, 53, 52, 48, 46, 43, 41, 39, 35, 31, 29, 25, 22, 20, 18, 17, 14, 12, 11, 11, 11, 10, 9, 7, 6, 6, 6, 5, 4, 3, 2];
   const people = users.map(u => ({ playerId: u.playerId, firstName: u.firstName, lastName: u.lastName }))
     .concat(CERT_DEMO_NAMES.map((name, i) => ({ playerId: 'demo-' + i, firstName: name.split(' ')[0], lastName: name.split(' ').slice(1).join(' ') })));
-  const set = certDemo.volunteers[seasonYear] || new Set(['p-anna', 'p-admin']);
-  certDemo.volunteers[seasonYear] = set;
+  const saved = certDemo.saved[seasonYear];
   let rank = 0;
   return people.slice(0, visits.length).map((p, i) => {
     if (i === 0 || visits[i] !== visits[i - 1]) rank = i + 1;
-    return { ...p, points: visits[i] * 5, visits: visits[i], rank, rankingGroup: 'ADULT', volunteer: set.has(p.playerId) };
+    const row = saved && saved.get(p.playerId);
+    const volunteer = saved ? Boolean(row && row.active) : Boolean(CERT_DEMO_ROLES[p.playerId]);
+    const volunteerKind = saved ? (row ? row.kind : '') : (CERT_DEMO_ROLES[p.playerId] || '');
+    return { ...p, points: visits[i] * 5, visits: visits[i], rank, rankingGroup: 'ADULT', volunteer, volunteerKind };
   });
 }
 
@@ -1166,11 +1199,18 @@ function certMockApi(action, data, user) {
   if (action === 'getSeasonCertificates') {
     const seasonYear = [last, before].includes(String(data.seasonYear)) ? String(data.seasonYear) : last;
     return { seasons: [{ seasonYear: last, oldRules: false, source: 'Beispieldaten' }, { seasonYear: before, oldRules: true, source: 'Beispieldaten' }],
-      seasonYear, oldRules: seasonYear === before, entries: certDemoEntries(seasonYear), volunteersReady: true };
+      seasonYear, oldRules: seasonYear === before, entries: certDemoEntries(seasonYear), volunteersSaved: Boolean(certDemo.saved[seasonYear]), volunteersReady: true };
   }
   if (action === 'setSeasonVolunteers') {
-    certDemo.volunteers[data.seasonYear] = new Set(data.playerIds);
-    return { seasonYear: data.seasonYear, playerIds: Array.from(certDemo.volunteers[data.seasonYear]).sort() };
+    const wanted = new Set(data.playerIds);
+    const before = certDemo.saved[data.seasonYear] || new Map();
+    const saved = new Map();
+    certDemoEntries(data.seasonYear).forEach(e => {
+      const kind = before.get(e.playerId)?.kind || CERT_DEMO_ROLES[e.playerId] || 'OTHER';
+      if (wanted.has(e.playerId) || before.has(e.playerId) || CERT_DEMO_ROLES[e.playerId]) saved.set(e.playerId, { active: wanted.has(e.playerId), kind });
+    });
+    certDemo.saved[data.seasonYear] = saved;
+    return { seasonYear: data.seasonYear, playerIds: Array.from(wanted).sort() };
   }
   if (action === 'importSeasonResults') {
     const lines = String(data.text || '').split(/\r?\n/).filter(l => l.trim());
