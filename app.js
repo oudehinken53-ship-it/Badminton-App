@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.14';
+const APP_VERSION = '3.15';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1098,6 +1098,7 @@ function demoSignups(session) {
 }
 
 // Example rings for the demo (Erfolge am Avatar): one of each kind. David is young and keeps his to himself.
+const DEMO_ACHV_START = { level: 1, cup: null, stars: [null, null, null, null], streak: 0, flameStep: -1, pale: false };
 const DEMO_ACHV = {
   'p-anna': { level: 4, cup: 'STREAK_CUP', stars: ['SILVER', 'BRONZE', null, null], streak: 6, flameStep: 1, pale: false },
   'p-ben': { level: 5, cup: 'YEAR', stars: ['GOLD', 'SILVER', 'SILVER', 'BRONZE'], streak: 26, flameStep: 5, pale: false },
@@ -1114,10 +1115,11 @@ const DEMO_LEVELS = ['Erster Aufschlag', 'Federball-Rookie', 'Hallen-Stammgast',
 const DEMO_LEVEL_POINTS = [0, 30, 80, 150, 240, 350, 480];
 
 function demoAchv(u) {
-  const base = DEMO_ACHV[u.playerId];
-  if (!base) return null;
   const me = mockDb.users[state.persona];
   const own = me && me.playerId === u.playerId;
+  // Like the server, the own page is always there, also without an example ring
+  const base = DEMO_ACHV[u.playerId] || (own ? DEMO_ACHV_START : null);
+  if (!base) return null;
   if (!own && u.showAchievements === false) return null;
   const stars = base.stars.slice();
   [['TOURNAMENTS', 2], ['HONOR', 3]].forEach(([code, i]) => { stars[i] = demoStarTier(code, demoStarCount(u.playerId, base, code, i)); });
@@ -1163,7 +1165,7 @@ function demoPlayerAchievements(user, playerId) {
   const stars = ['DOUBLE_WEEKS', 'GUESTS', 'TOURNAMENTS', 'HONOR'].map((code, i) => {
     const tier = achv.stars[i];
     const count = own && code === 'DOUBLE_WEEKS' ? progress.badges.find(b => b.star === code)?.count || 0
-      : demoStarCount(target.playerId, DEMO_ACHV[target.playerId], code, i);
+      : demoStarCount(target.playerId, DEMO_ACHV[target.playerId] || DEMO_ACHV_START, code, i);
     const nextIndex = tier ? DEMO_TIERS.indexOf(tier) + 1 : 0;
     const nextLimit = limits[code][nextIndex] || null;
     const names = { BRONZE: 'Bronze', SILVER: 'Silber', GOLD: 'Gold' };
@@ -1232,6 +1234,12 @@ function demoRankings(user, data) {
   const yearMonth = /^\d{4}-\d{2}$/.test(String(data.yearMonth || '')) ? data.yearMonth : today.substring(0, 7);
   const months = scoringMonthsOfSeason_(events, seasonYear);
   if (!months.includes(today.substring(0, 7))) months.push(today.substring(0, 7));
+  const standings = scoringStandings_(events, scoringPlayersOfGroup_(demoMembers(), group, seasonYear), seasonYear, yearMonth);
+  // Like markOpenablePages_ of the server: a name opens the page, if its ring may be seen
+  const openable = id => id === user.playerId || (mockDb.users[Object.keys(mockDb.users).find(k => mockDb.users[k].playerId === id)] || {}).showAchievements !== false;
+  ['annual', 'monthly', 'consistency'].forEach(list => (standings[list] || []).forEach(entry => {
+    if (openable(entry.playerId)) entry.canOpen = true;
+  }));
   return {
     active: true,
     seasonYear,
@@ -1243,7 +1251,7 @@ function demoRankings(user, data) {
     rankingGroup: group,
     canViewAllLists,
     myRankingGroup: scoringRankingGroup_(user, seasonYear),
-    ...scoringStandings_(events, scoringPlayersOfGroup_(demoMembers(), group, seasonYear), seasonYear, yearMonth)
+    ...standings
   };
 }
 
@@ -1862,8 +1870,9 @@ function switchTab(tabName) {
   if (tabName === 'sessions') loadSessions(true);
   if (tabName === 'preferences') loadPreferences();
   if (tabName === 'leaderboard') {
-    // Opening the page always starts with the Monatscup
-    state.rankingBoard = 'MONTHLY';
+    // Opening the page starts with the Monatscup, unless a place asked for its own list
+    state.rankingBoard = state.nextRankingBoard || 'MONTHLY';
+    state.nextRankingBoard = null;
     loadLeaderboard();
   }
   if (tabName === 'profile') loadProfile();
@@ -1947,7 +1956,9 @@ dom.navTabs.forEach(tab => {
   });
 });
 
-function openLeaderboard() {
+// board: open this ranking list instead of the Monatscup, e.g. from a place on Mein Fortschritt
+function openLeaderboard(board) {
+  state.nextRankingBoard = typeof board === 'string' ? board : null;
   navigate(() => switchTab('leaderboard'));
 }
 
@@ -1980,6 +1991,11 @@ document.querySelectorAll('[data-erfolge]').forEach(btn => {
 // The page of a person with their achievements, from a ring on the card or from Erfolge
 function openPlayerPage(playerId) {
   if (!playerId) return;
+  // The own ring leads to the own page of achievements, the page of a person is for the others
+  if (playerId === state.currentUser?.playerId) {
+    navigate(() => switchTab('profile'));
+    return;
+  }
   navigate(() => {
     state.playerPageId = playerId;
     switchTab('player');
@@ -2556,7 +2572,6 @@ function applyUser(me) {
   // Abrechnung nur mit dem Schalter, für Trainer und Admins
   document.getElementById('meClaimsCard').hidden = !(canManage && featureOn('trainerAbrechnung'));
   document.getElementById('feedbackCard').hidden = !featureOn('meldungen');
-  document.getElementById('myRingCard').hidden = !featureOn('erfolge');
   document.getElementById('orgaMenuClaimReview').hidden = !(me.role === 'ADMIN' && featureOn('trainerAbrechnung'));
   document.getElementById('orgaMenuKnowledge').hidden = !me.canKnowledge;
   // Same group as Team-Wissen: trainers, board and admins. The tournament app has its own club key for writing.
@@ -3365,7 +3380,8 @@ async function loadPlayerRank() {
     let active = false;
     await cachedRead('getProgress', {}, progress => {
       active = Boolean(progress && progress.active);
-      if (active) renderProgressCard(progress);
+      // With the new scoring Mein Fortschritt shows everything itself, the old card goes
+      if (active) dom.playerRankSummary.innerHTML = '';
     }).catch(() => null);
     if (active) return;
     const currentYear = String(new Date().getFullYear());
@@ -3912,13 +3928,18 @@ function renderLeaderboard(standings, field = 'points') {
     const rankDisplay = (rewarded && medalFor(item.rank)) || item.rank;
     const rankClass = rewarded && item.rank <= 3 ? `rank-${item.rank}` : '';
 
+    // A name opens the page of the person, where the server allows it (markOpenablePages_)
+    const name = `${esc(item.firstName)} ${esc(item.lastName)} ${isMe ? '<strong>(Du)</strong>' : ''}`;
     tr.innerHTML = `
       <td><span class="rank-badge ${rankClass}">${rankDisplay}</span></td>
-      <td>${esc(item.firstName)} ${esc(item.lastName)} ${isMe ? '<strong>(Du)</strong>' : ''}</td>
+      <td>${item.canOpen && featureOn('erfolge')
+        ? `<button class="ranking-name" type="button" data-open-player="${esc(item.playerId)}">${name}${ico('chev')}</button>`
+        : name}</td>
       <td style="text-align: right; font-weight: 700;">${esc(item[field])}</td>
     `;
     dom.leaderboardBody.append(tr);
   });
+  dom.leaderboardBody.querySelectorAll('[data-open-player]').forEach(btn => btn.addEventListener('click', () => openPlayerPage(btn.dataset.openPlayer)));
 }
 
 dom.refreshLeaderboardBtn.addEventListener('click', () => loadLeaderboard());
@@ -4295,33 +4316,6 @@ function rankText(rank) {
   return rank ? `Platz ${esc(rank)}` : '–';
 }
 
-function renderProgressCard(progress) {
-  dom.playerRankSummary.innerHTML = `
-    <div class="progress-card" id="openLeaderboardCard" role="button" tabindex="0" aria-label="Ranglisten öffnen">
-      <div class="progress-week">
-        <span class="progress-week-points">${esc(progress.week.points)}/${esc(progress.week.maxPoints)}</span>
-        <span class="progress-week-text"><strong>Punkte diese Woche</strong><br>${esc(progress.week.hint)}</span>
-      </div>
-      <div class="progress-stats">
-        <div><span>Monatscup</span><strong>${rankText(progress.monthly.rank)}</strong><small>${esc(progress.monthly.points)} Punkte</small></div>
-        <div><span>Jahrescup</span><strong>${rankText(progress.annual.rank)}</strong><small>${esc(progress.annual.points)} Punkte</small></div>
-        <div><span>Dauerbrenner-Cup</span><strong>${rankText(progress.consistency.rank)}</strong><small>${esc(progress.consistency.activeWeeks)} ${progress.consistency.activeWeeks === 1 ? 'Woche' : 'Wochen'}</small></div>
-      </div>
-      ${levelBarHtml(progress.level)}
-      ${progress.probe ? '<p class="probe-hint">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
-      <div class="player-rank-cta">Ranglisten ${ico('arrow')}</div>
-    </div>
-  `;
-  const card = dom.playerRankSummary.querySelector('#openLeaderboardCard');
-  card.addEventListener('click', openLeaderboard);
-  card.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      openLeaderboard();
-    }
-  });
-}
-
 // Profile: level, goal, badges and records
 function formatMonth(yearMonth) {
   return new Date(`${yearMonth}-15T12:00:00Z`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -4381,7 +4375,6 @@ function badgesHtml(badges) {
 
 async function loadProfile(seasonYear) {
   dom.profileBody.textContent = 'Lade …';
-  if (!seasonYear) loadPlayerRank();
   try {
     await cachedRead('getProgress', seasonYear ? { seasonYear } : {}, renderProfile, { slot: 'profile' });
   } catch (err) {
@@ -4391,6 +4384,9 @@ async function loadProfile(seasonYear) {
 
 function renderProfile(progress) {
   globalThis.appPerf?.frame('profile');
+  // The old card above only while the new scoring has not started (it shows the old ranking then)
+  if (!progress.active) loadPlayerRank();
+  else dom.playerRankSummary.innerHTML = '';
   if (!progress.active) {
     dom.profileBody.innerHTML = `
       <div class="pref-card">
@@ -4402,13 +4398,34 @@ function renderProfile(progress) {
   }
   const thisYear = String(new Date().getFullYear());
   const isCurrent = progress.seasonYear === thisYear;
-  dom.profileBody.innerHTML = `
-    <label class="profile-season">Saison: <select id="profileSeason" class="demo-selector"></select></label>
-    ${isCurrent ? '' : `<div class="pref-card profile-card">${levelBarHtml(progress.level)}<p class="profile-note">${esc(progress.annual.points)} Punkte in ${esc(progress.seasonYear)}, Level gelten pro Saison.</p></div>`}
-    ${isCurrent ? `<div class="pref-card profile-card"><h3>Dein ${esc(formatMonth(progress.yearMonth))}</h3>${goalHtml(progress.goal)}</div>` : ''}
+  const season = `<label class="profile-season">${isCurrent ? 'Frühere Saison ansehen' : 'Saison'}: <select id="profileSeason" class="demo-selector"></select></label>`;
+  // One page for the own achievements (Design-Review 3.12, decision 21.12.2026): first what one can be
+  // proud of, then what comes next, then the comparison with others
+  dom.profileBody.innerHTML = isCurrent ? `
+    <div id="erfNews"></div>
+    <div id="erfHero">${typeof erfHeroHtml === 'function' ? erfHeroHtml(progress, null) : levelBarHtml(progress.level)}</div>
+    ${typeof erfWeekHtml === 'function' ? erfWeekHtml(progress.week) : ''}
+    <div id="erfStreak"></div>
+    ${typeof erfGoalHtml === 'function' ? erfGoalHtml(progress.goal, progress.yearMonth) : `<div class="pref-card profile-card">${goalHtml(progress.goal)}</div>`}
+    <div id="erfClaimForm" class="achv-form-box"></div>
+    <div id="erfStars"></div>
+    ${typeof erfPlacesHtml === 'function' ? erfPlacesHtml(progress) : ''}
+    <div id="erfClaims"></div>
+    <details class="pref-card profile-card erf-more"><summary>Bestwerte und Abzeichen</summary>
+      <h3>Bestwerte</h3>${recordsHtml(progress)}
+      <h3>Abzeichen</h3>${badgeSectionsHtml(progress.badges)}
+    </details>
+    ${season}
+  ` : `
+    ${season}
+    <div class="pref-card profile-card">${levelBarHtml(progress.level)}<p class="profile-note">${esc(progress.annual.points)} Punkte in ${esc(progress.seasonYear)}, Level gelten pro Saison.</p></div>
     <div class="pref-card profile-card"><h3>Abzeichen</h3>${badgeSectionsHtml(progress.badges)}</div>
     <div class="pref-card profile-card"><h3>Bestwerte</h3>${recordsHtml(progress)}</div>
   `;
+  if (isCurrent && typeof bindErfolgeLinks === 'function') {
+    bindErfolgeLinks(dom.profileBody);
+    loadMyAchievements(progress);
+  }
   const select = dom.profileBody.querySelector('#profileSeason');
   fillSelect(select, progress.seasons.map(year => [year, year]));
   select.value = progress.seasonYear;
@@ -4487,12 +4504,13 @@ function renderBoard() {
   }
   if (!r || !r.active) return;
 
+  // Visible right away, not behind the i (Design-Review 3.12, 10)
   const hints = {
-    ANNUAL: 'Summe aller Wochenpunkte im Jahr: 10 für die erste, 5 für die zweite Teilnahme einer Woche.',
-    CONSISTENCY: 'Zählt die Wochen mit mindestens einer Teilnahme. Ein zweiter Besuch ändert daran nichts.',
-    MONTHLY: 'Jeden Monat neue Chancen: Hier zählt nur dieser Monat.'
+    ANNUAL: 'Alle Wochenpunkte der Saison: 10 für das erste, 5 für das zweite Training einer Woche.',
+    CONSISTENCY: 'Wochen mit mindestens einem Training. Ein zweites Training in derselben Woche zählt hier nicht extra.',
+    MONTHLY: 'Nur die Punkte dieses Monats. Jeden Monat beginnt der Cup neu.'
   };
-  setInfoText(dom.rankingInfo, hints[board]);
+  dom.rankingHint.textContent = hints[board];
   const rows = { ANNUAL: r.annual, CONSISTENCY: r.consistency, MONTHLY: r.monthly }[board];
   const field = board === 'CONSISTENCY' ? 'activeWeeks' : 'points';
   renderStandings(rows, field, r.myPlayerId);

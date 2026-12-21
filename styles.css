@@ -1406,7 +1406,7 @@ a.hall-chip { text-decoration: none; }
 #rankingTabs button[hidden] + button { border-left: 0; }
 /* Own place first, as a card */
 .ranking-me:not(:empty) { margin: 4px 0 12px; padding: 12px 14px; font-size: 1.05rem; font-weight: 900; color: var(--gray-900); background: var(--union-red-subtle); border: 1px solid var(--union-red-light); border-radius: var(--radius-md); }
-.ranking-archive-link { display: block; width: 100%; min-height: 44px; margin-top: 8px; background: none; border: 0; font: inherit; font-weight: 800; color: var(--union-red-dark); text-align: left; cursor: pointer; }
+.ranking-archive-link { display: block; width: 100%; min-height: 44px; margin: 0 0 4px; background: none; border: 0; font: inherit; font-weight: 800; color: var(--union-red-dark); text-align: left; cursor: pointer; }
 .ranking-archive-link.active { text-decoration: underline; }
 .ranking-archive-link[hidden] { display: none; }
 /* Profile: open badges folded, tools for the club at the end */
@@ -1993,3 +1993,93 @@ body:has(#tab-team.active) #installBox { display: none; }
 .achv-claims .achv-status-REJECTED, .achv-status-REJECTED { color: var(--union-red-dark); font-weight: 700; }
 .achv-undo summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 0.9rem; }
 .achv-undo .btn { width: 100%; margin-top: 8px; }
+
+/* Erfolge → Mein Fortschritt as one page (Design-Review 3.12, decision 21.12.2026): the own ring on top,
+   then this week, the streak, the month, the stars, the places and the entries. Three levels: the hero
+   area, cards for what one can reach, plain lines for the details. */
+#profileBody { display: flex; flex-direction: column; gap: 12px; }
+#profileBody > div:empty { display: none; }
+.erf-hero { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: var(--radius-lg); background: linear-gradient(160deg, var(--union-white) 0%, var(--gray-50) 100%); border: 1px solid var(--gray-200); }
+.erf-hero-top { display: flex; align-items: center; gap: 16px; }
+.erf-ring { flex: none; }
+.erf-plain .avatar { width: 96px; height: 96px; font-size: 2rem; }
+.erf-hero-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--gray-700); overflow-wrap: anywhere; }
+.erf-name { font-size: 1.25rem; font-weight: 800; color: var(--gray-900); }
+.erf-points { color: var(--gray-700); }
+.erf-points strong { font-size: 1.7rem; font-weight: 900; color: var(--gray-900); line-height: 1.2; margin-right: 2px; }
+.erf-visibility { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 0; border: 0; background: none; text-align: left; color: var(--gray-700); font: inherit; font-size: 0.9rem; cursor: pointer; }
+.erf-visibility svg.i { width: 18px; height: 18px; flex: none; }
+.erf-visibility span { flex: 1; }
+.erf-visibility u { color: var(--union-red-dark); font-weight: 700; }
+.erf-legend summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--gray-800); }
+.erf-legend summary svg.i { width: 18px; height: 18px; }
+.erf-legend dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 4px 0 0; font-size: 0.9rem; }
+.erf-legend dt { font-weight: 700; }
+.erf-legend dd { margin: 0; color: var(--gray-700); }
+.erf-card { display: flex; flex-direction: column; gap: 10px; }
+.erf-done { margin: 0; font-weight: 800; color: #166534; }
+.erf-done::before { content: '✓ '; }
+.erf-lead { margin: 0; font-weight: 700; color: var(--gray-800); }
+.erf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.erf-steps li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: var(--radius-sm); border: 1px solid var(--gray-200); }
+.erf-steps li svg.i { width: 20px; height: 20px; flex: none; color: var(--gray-300); }
+.erf-steps li.is-done { border-color: var(--success-green-border); background: var(--success-green-light); }
+.erf-steps li.is-done svg.i { color: #166534; }
+.erf-steps span { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.erf-steps small, .erf-star small, .erf-place small { color: var(--gray-600); font-size: 0.85rem; }
+.erf-count { margin: 0; }
+.erf-boxes { display: flex; gap: 8px; }
+.erf-box { width: 40px; height: 40px; border-radius: var(--radius-sm); border: 2px solid var(--gray-300); display: flex; align-items: center; justify-content: center; }
+.erf-box.is-done { border-color: #166534; background: var(--success-green-light); color: #166534; }
+.erf-box svg.i { width: 22px; height: 22px; }
+.erf-jokers { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.9rem; color: var(--gray-700); }
+.erf-joker-row { display: flex; gap: 6px; }
+.erf-joker { width: 18px; height: 22px; border-radius: 9px 9px 11px 11px; background: var(--info-blue); }
+.erf-joker.is-used { background: transparent; border: 2px solid var(--gray-300); }
+.erf-stars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.erf-star { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius-md); border: 1px solid var(--gray-200); min-width: 0; overflow-wrap: anywhere; }
+.erf-star.is-gold { border-color: #C2850A; background: #FFFBEB; }
+.erf-gold { font-weight: 800; color: #92400E; }
+.erf-gold::before { content: '★ '; }
+.erf-tiers { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 0.8rem; color: var(--gray-600); }
+.erf-tiers .is-done { color: #166534; font-weight: 700; }
+.erf-tiers .is-done:first-child::before { content: '✓ '; }
+.erf-star-action { margin-top: auto; min-height: 44px; padding: 8px 10px; font-size: 0.85rem; font-weight: 700; line-height: 1.2; }
+.erf-tiers span + span::before { content: '· '; color: var(--gray-300); font-weight: 400; }
+.erf-tiers .is-done + span::before { color: var(--gray-300); }
+.erf-places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.erf-place { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; padding: 10px; border-radius: var(--radius-sm); border: 1px solid var(--gray-200); background: var(--union-white); font: inherit; text-align: left; cursor: pointer; }
+.erf-place span { font-size: 0.8rem; color: var(--gray-600); }
+.erf-place strong { font-size: 1.05rem; }
+.erf-place:hover, .erf-place:focus-visible { border-color: var(--union-red); }
+.erf-news { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: var(--radius-md); border: 1px solid var(--info-blue-border); background: var(--info-blue-light); color: var(--gray-900); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.erf-news span { flex: 1; }
+.erf-news svg.i { width: 20px; height: 20px; flex: none; }
+.erf-more summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 800; }
+.erf-more h3 { margin: 12px 0 4px; font-size: 1rem; }
+.achv-claim.is-new { background: var(--info-blue-light); margin: 0 -8px; padding-left: 8px; padding-right: 8px; border-radius: var(--radius-sm); }
+.achv-new { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--info-blue); color: var(--union-white); font-size: 0.75rem; vertical-align: middle; }
+.achv-claims .achv-status { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.achv-claims .achv-status svg.i { width: 16px; height: 16px; }
+.achv-claims .achv-status-SUBMITTED { color: #92400E; }
+.achv-claims small { color: var(--gray-600); font-size: 0.85rem; }
+/* The page of another person: what they reached, nothing about what is still open */
+.player-level { margin: 0; font-weight: 700; color: var(--gray-700); }
+.honour-stars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.honour-star { display: flex; align-items: center; gap: 8px; }
+.honour-star span { display: flex; flex-direction: column; }
+.honour-star small { color: var(--gray-600); }
+.player-actions-quiet .btn { flex: 0 1 auto; }
+@media (max-width: 360px) {
+  .erf-stars, .erf-steps, .honour-stars { grid-template-columns: 1fr; }
+  .erf-places { grid-template-columns: 1fr; }
+  .erf-hero-top { flex-direction: column; text-align: center; }
+  .erf-hero-text { align-items: center; }
+}
+
+/* A name in a ranking list opens the page of the person (Design-Review 3.12, 10) */
+.ranking-name { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ranking-name svg.i { width: 16px; height: 16px; flex: none; color: var(--gray-600); }
+.ranking-name:hover, .ranking-name:focus-visible { text-decoration: underline; }
+.achv-search { width: 100%; margin: 8px 0; }
+.achv-reject-reason[hidden], [data-achv-decided] [data-claim][hidden] { display: none; }
