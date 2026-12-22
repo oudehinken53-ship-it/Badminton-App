@@ -1569,6 +1569,11 @@ header.app-header .user-info-text { display: flex; align-items: center; gap: 2px
 header.app-header #userName { max-width: 7.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header.app-header #loginBox, header.app-header #personaWrap { flex: 1 1 100%; }
 header.app-header #personaWrap { margin-top: 4px; }
+/* Demo and test app only: "Fehler melden" next to the person picker (web/meldung.js) */
+.page-report-btn { margin-left: 6px; min-height: 32px; padding: 5px 10px; font-size: 0.8rem; font-weight: 700; color: var(--union-white);
+  background: transparent; border: 1px solid var(--union-white); border-radius: var(--radius-sm); cursor: pointer; }
+.page-report-btn[hidden] { display: none; }
+.feedback-json { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 0.72rem; background: var(--gray-100); padding: 8px; border-radius: var(--radius-sm); }
 /* Demo only: the person picker gets its own row instead of pushing logo and name together */
 header.app-header .user-bar:has(#personaWrap[style*="block"]) { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
 @media (max-width: 359px) { header.app-header #userName { max-width: 5em; } }

@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.18';
+const APP_VERSION = '3.19';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -422,6 +422,8 @@ function esc(value) {
 
 // The last error message of the server, for "Melden" (web/meldung.js). Code, text and time only.
 let lastProblem = null;
+// The last ten error codes with their time, for "Fehler melden" in the test app (web/meldung.js). No text.
+const recentProblems = [];
 
 const ERROR_MESSAGES = {
   UNAUTHENTICATED: 'Bitte melde dich mit deinem Einladungscode an.',
@@ -506,6 +508,8 @@ function apiError(code, writing = false) {
   err.code = code;
   err.unclear = unclear;
   lastProblem = { code, message: err.message, at: new Date().toISOString(), atMs: Date.now() };
+  recentProblems.push({ code, at: lastProblem.at });
+  if (recentProblems.length > 10) recentProblems.shift();
   return err;
 }
 
@@ -587,7 +591,16 @@ async function sendApi(action, data) {
 async function sendApiOnce(action, data) {
   // Demo Mode: run local mock backend
   if (state.persona !== 'live') {
-    return runMockApi(action, data);
+    // The demo notes its calls too, so that "Fehler melden" shows them like in the test app
+    const started = Date.now();
+    try {
+      const result = await runMockApi(action, data);
+      noteTiming({ action, ms: Date.now() - started, bytes: 0, failed: false, transport: 'demo' });
+      return result;
+    } catch (err) {
+      noteTiming({ action, ms: Date.now() - started, bytes: 0, failed: true, code: err.code, transport: 'demo' });
+      throw err;
+    }
   }
 
   // Live Gateway Mode
@@ -623,7 +636,7 @@ async function sendApiOnce(action, data) {
   } catch {
     if (controller) clearTimeout(timeout);
     finish(0, true);
-    if (owner === state.deviceToken) noteTiming({ action, ms: Date.now() - started, bytes: 0, failed: true });
+    if (owner === state.deviceToken) noteTiming({ action, ms: Date.now() - started, bytes: 0, failed: true, code: controller?.signal.aborted ? 'READ_TIMEOUT' : 'NETWORK' });
     if (controller?.signal.aborted) throw apiError('READ_TIMEOUT');
     throw unclear('NETWORK');
   }
@@ -642,6 +655,8 @@ async function sendApiOnce(action, data) {
     finish(bytes, failed);
     const info = result?.timing;
     const timing = { action, ms: Date.now() - started, bytes, failed,
+      // Only the code of a refusal, never the answer itself
+      code: failed ? String(result?.code || (result ? '' : 'BACKEND_ERROR')) : undefined,
       upstreamMs: info?.upstreamMs, scriptMs: info?.totalMs,
       transport: info?.transport, tables: info?.tables, steps: info?.steps };
     if (action === 'getTeamOverview' && info) {

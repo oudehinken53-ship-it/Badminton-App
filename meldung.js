@@ -4,6 +4,8 @@
 // Nur mit dem Schalter "meldungen". Der Server prüft Schalter, Rechte, Jugend und Größe selbst (BMS2_Meldungen.js).
 // Läuft nach app.js und nutzt dessen Helfer: callApi, esc, showToast, navigate, showOrgaView, switchTab, state,
 // featureOn, isYouthMember, ERROR_MESSAGES, APP_VERSION, lastProblem, bmsTimings, mayLeaveSettings.
+// In der Demo und in der Test-App gibt es dazu „Fehler melden“ neben der Rollenauswahl (pageReportAllowed):
+// Er öffnet das Formular für die Seite, die gerade offen ist, und hängt mehr Technik an (fb.pageInfo).
 
 ['listFeedback', 'getFeedbackAudio'].forEach(action => READ_ACTIONS.add(action));
 
@@ -31,8 +33,9 @@ const FEEDBACK_TEXT_MAX = 2000;
 const FEEDBACK_ERROR_RECENT_MS = 30 * 60 * 1000;
 
 // page: wo man war, als man das Formular geöffnet hat. error: der Fehler, der mitgehen kann.
+// pageInfo: was „Fehler melden“ in der Test-App von der Seite mitnimmt, sonst null.
 const fb = { kind: 'BUG', text: '', recording: null, recorder: null, startedAt: 0, timer: null, size: 0, chunks: [],
-  sending: false, requestId: null, page: '', error: null, withError: false, sent: false, inbox: null, audioUrls: {} };
+  sending: false, requestId: null, page: '', error: null, withError: false, sent: false, inbox: null, audioUrls: {}, pageInfo: null };
 
 function feedbackAudioSupported() {
   return typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -73,6 +76,7 @@ function feedbackContext() {
     timings: bmsTimings().slice(-10).map(t => ({ action: t.action, ms: t.ms }))
   };
   if (fb.withError && fb.error) context.lastError = { code: fb.error.code, at: fb.error.at, message: fb.error.message };
+  if (fb.pageInfo) context.test = fb.pageInfo;
   return context;
 }
 
@@ -90,6 +94,7 @@ function openFeedback() {
   fb.page = fb.page || 'Ich';
   fb.error = feedbackRecentError();
   fb.withError = false;
+  fb.pageInfo = null;
   renderFeedback();
 }
 
@@ -107,6 +112,7 @@ function openFeedbackFromError() {
   fb.error = error;
   fb.withError = Boolean(error);
   fb.kind = 'BUG';
+  fb.pageInfo = null;
   renderFeedback();
 }
 
@@ -137,8 +143,10 @@ function renderFeedback() {
     `Seite: ${esc(context.page || 'Ich')}`,
     `Gerät und Browser: ${esc(context.device)}`,
     `Bildschirm ${esc(context.screen)}, ${context.installed ? 'als App installiert' : 'im Browser'}`,
-    `Die letzten ${context.timings.length} Ladezeiten (nur Dauer, keine Inhalte)`
+    `Die letzten ${context.timings.length} Ladezeiten (nur Dauer, keine Inhalte)`,
+    ...pageReportFacts(context.test)
   ].map(text => `<li>${text}</li>`).join('');
+  const raw = context.test ? `<details class="feedback-context"><summary>Alles ansehen (Technik)</summary><pre class="feedback-json">${esc(JSON.stringify(context.test, null, 1))}</pre></details>` : '';
   const errorBox = fb.error ? `<label class="feedback-error"><input id="fbWithError" type="checkbox"${fb.withError ? ' checked' : ''}>
     <span>Letzte Fehlermeldung mitschicken: „${esc(fb.error.message)}“</span></label>` : '';
   body.innerHTML = `
@@ -152,6 +160,7 @@ function renderFeedback() {
       ${errorBox}
       <details class="feedback-context"><summary>Wird automatisch mitgeschickt</summary><ul>${facts}</ul>
         <p class="settings-note">Damit finden die Admins einen Fehler schneller. Namen anderer und Zugangsdaten gehen nie mit.</p></details>
+      ${raw}
       <button id="fbSend" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;">Senden</button>
     </div>`;
   const text = document.getElementById('fbText');
@@ -167,6 +176,25 @@ function renderFeedback() {
   if (withError) withError.addEventListener('change', () => { fb.withError = withError.checked; });
   document.getElementById('fbSend').addEventListener('click', sendFeedback);
   renderFeedbackVoice();
+}
+
+// Die Zeilen zu „Fehler melden“ aus der Test-App, im Formular und im Eingang der Admins
+function pageReportFacts(t) {
+  if (!t || typeof t !== 'object') return [];
+  const view = t.view || {};
+  const where = ['tab', 'orgaView', 'teamPage', 'teamSection', 'claimPage'].map(key => view[key]).filter(Boolean).join(' / ');
+  const ids = [view.sessionId ? `Termin ${view.sessionId}` : '', view.playerId ? `Person ${view.playerId}` : ''].filter(Boolean).join(', ');
+  const calls = Array.isArray(t.calls) ? t.calls : [];
+  const failed = calls.filter(c => c.failed);
+  const errors = Array.isArray(t.errors) ? t.errors : [];
+  const jsErrors = Array.isArray(t.jsErrors) ? t.jsErrors : [];
+  return [
+    `Gemeldet aus der ${t.env === 'demo' ? 'Demo' : 'Test-App'}, Rolle ${esc(t.role || '?')}${t.youth ? ', Jugend' : ''}${t.serverVersion ? `, Server ${esc(t.serverVersion)}` : ''}`,
+    `Ansicht: ${esc(where || '?')}${ids ? ` (${esc(ids)})` : ''}, Fenster ${esc(t.viewport || '?')}`,
+    `Die letzten ${calls.length} Aufrufe${failed.length ? `, davon ${failed.length} mit Fehler: ${failed.map(c => `${esc(c.action)} ${esc(c.code || '')}`).join(', ')}` : ', alle ohne Fehler'}`,
+    errors.length ? `Fehlercodes: ${errors.map(e => esc(e.code)).join(', ')}` : 'Keine Fehlercodes',
+    jsErrors.length ? `Skriptfehler: ${jsErrors.map(e => `„${esc(e.message)}“ ${esc(e.file || '')}:${esc(e.line || 0)}`).join('; ')}` : 'Keine Skriptfehler'
+  ];
 }
 
 // Nach einer klaren Ablehnung ist die Meldung nicht da: eine geänderte Meldung bekommt eine neue Nummer.
@@ -308,6 +336,7 @@ async function sendFeedback() {
     fb.text = '';
     fb.requestId = null;
     fb.page = '';
+    fb.pageInfo = null;
     renderFeedback();
   } catch (err) {
     fb.requestUnclear = Boolean(err.unclear);
@@ -400,8 +429,10 @@ function feedbackEntryHtml(entry) {
     c.device ? `Gerät: ${esc(c.device)}` : '',
     c.screen ? `Bildschirm ${esc(c.screen)}, ${c.installed ? 'installiert' : 'im Browser'}${c.online === false ? ', offline' : ''}` : '',
     c.lastError ? `Letzter Fehler: ${esc(c.lastError.code)}, „${esc(c.lastError.message || '')}“, ${esc(feedbackWhen(c.lastError.at))}` : '',
-    Array.isArray(c.timings) && c.timings.length ? `Ladezeiten: ${c.timings.map(t => `${esc(t.action)} ${esc((t.ms / 1000).toFixed(1))} s`).join(', ')}` : ''
+    Array.isArray(c.timings) && c.timings.length ? `Ladezeiten: ${c.timings.map(t => `${esc(t.action)} ${esc((t.ms / 1000).toFixed(1))} s`).join(', ')}` : '',
+    ...pageReportFacts(c.test)
   ].filter(Boolean).map(text => `<li>${text}</li>`).join('');
+  const raw = c.test ? `<pre class="feedback-json">${esc(JSON.stringify(c.test, null, 1))}</pre>` : '';
   const audio = entry.hasAudio
     ? `<div class="feedback-audio" data-audio="${esc(entry.feedbackId)}"><button class="btn btn-secondary" type="button" data-play="${esc(entry.feedbackId)}" style="width: 100%;">
         <svg class="i" aria-hidden="true"><use href="#i-mic"/></svg> Sprachnachricht anhören (${feedbackTime(entry.audioSeconds)})</button></div>`
@@ -415,7 +446,7 @@ function feedbackEntryHtml(entry) {
       <span class="feedback-date">${esc(feedbackWhen(entry.createdAt))}</span></p>
     ${entry.text ? `<p class="feedback-message">${esc(entry.text)}</p>` : ''}
     ${audio}
-    ${facts ? `<details class="feedback-context"><summary>Technik</summary><ul>${facts}</ul></details>` : ''}
+    ${facts ? `<details class="feedback-context"><summary>Technik${c.test ? ' (Testmeldung)' : ''}</summary><ul>${facts}</ul>${raw}</details>` : ''}
     ${done && entry.doneAt ? `<p class="settings-note">Erledigt ${esc(feedbackWhen(entry.doneAt))}${entry.doneBy ? ' von ' + esc(entry.doneBy) : ''}</p>` : ''}
     ${action}
   </div>`;
@@ -472,4 +503,111 @@ async function setFeedbackStatus(btn) {
     btn.disabled = false;
     showToast(err.message, 5000);
   }
+}
+
+// --- „Fehler melden“ in der Demo und in der Test-App (Wunsch vom 22.12.2026) ---
+// Nur dort: die Test-App setzt testApp in ihrer config.js (test-env/app.mjs), die Live-App nie.
+// Mit dabei ist nur Technik: Ansicht mit IDs, Rolle, Schalter, Fehlercodes, Aufrufe mit Dauer und Code,
+// Skriptfehler. Nie Namen, Texte der Seite, Antworten des Servers oder der Geräteschlüssel.
+const PAGE_REPORT_CALLS = 15;
+const PAGE_REPORT_ERRORS = 5;
+// Zeichen JSON, der Server nimmt höchstens 4000 (BMS_FEEDBACK.TEST_CONTEXT_MAX)
+const PAGE_REPORT_MAX = 3500;
+const pageReportJsErrors = [];
+
+function pageReportAllowed() {
+  return demoMode || cfg.testApp === true;
+}
+
+// IDs, Codes und Zeiten: nur Buchstaben, Ziffern und _ : . -
+const reportId = (value, max = 60) => String(value === undefined || value === null || typeof value === 'object' ? '' : value).replace(/[^A-Za-z0-9_:.\-]/g, '').slice(0, max);
+// Namen der Aufrufe, z. B. „Termin angezeigt“
+const reportWord = value => String(value === undefined || value === null || typeof value === 'object' ? '' : value).replace(/[^A-Za-z0-9ÄÖÜäöüß _:.\-]/g, '').slice(0, 40);
+const reportNumber = value => Math.max(0, Math.round(Number(value) || 0));
+// Lange Zeichenketten sehen aus wie Schlüssel, Adressen mit @ wie E-Mails: beides fällt weg
+const reportRedact = value => String(value === undefined || value === null ? '' : value)
+  .replace(/\S+@\S+/g, '…').replace(/[A-Za-z0-9+/_=-]{32,}/g, '…').slice(0, 160);
+
+function pageReportSnapshot() {
+  const nav = navSnapshot();
+  const user = state.currentUser || {};
+  const view = {};
+  // Das Menü von Orga ist keine eigene Ansicht
+  [['tab', nav.tab], ['orgaView', nav.orgaView === 'menu' ? '' : nav.orgaView], ['sessionId', nav.sessionId], ['playerId', nav.playerId], ['teamPage', nav.teamPage],
+    ['teamSection', typeof team !== 'undefined' && nav.tab === 'team' ? team.section : ''], ['claimPage', nav.claimPage]]
+    .forEach(([key, value]) => { if (reportId(value)) view[key] = reportId(value); });
+  return {
+    env: demoMode ? 'demo' : 'test',
+    view,
+    role: reportId(user.role, 20),
+    youth: isYouthMember(),
+    serverVersion: reportId(state.serverVersion, 20),
+    features: state.features ? [...state.features].map(name => reportId(name, 30)).filter(Boolean).slice(0, 30) : [],
+    viewport: `${window.innerWidth}x${window.innerHeight}@${Math.round((window.devicePixelRatio || 1) * 100) / 100}`,
+    scrollY: reportNumber(window.scrollY),
+    language: reportId(navigator.language, 20),
+    visible: reportId(document.visibilityState, 10),
+    uptimeS: reportNumber(performance.now() / 1000),
+    takenAt: new Date().toISOString(),
+    errors: recentProblems.slice(-PAGE_REPORT_ERRORS).map(p => ({ code: reportId(p.code, 40), at: reportId(p.at, 30) })),
+    jsErrors: pageReportJsErrors.slice(-PAGE_REPORT_ERRORS),
+    calls: bmsTimings().slice(-PAGE_REPORT_CALLS).map(t => {
+      const call = { action: reportWord(t.action), ms: reportNumber(t.ms), failed: t.failed === true, at: reportId(t.at, 30) };
+      if (t.code) call.code = reportId(t.code, 40);
+      if (t.upstreamMs !== undefined) call.upstreamMs = reportNumber(t.upstreamMs);
+      if (t.scriptMs !== undefined) call.scriptMs = reportNumber(t.scriptMs);
+      if (t.bytes) call.bytes = reportNumber(t.bytes);
+      if (reportId(t.transport, 20)) call.transport = reportId(t.transport, 20);
+      return call;
+    })
+  };
+}
+
+// Zu groß: zuerst die ältesten Aufrufe, dann Skriptfehler und Schalter weglassen
+function pageReportFit(info) {
+  const size = () => JSON.stringify(info).length;
+  while (size() > PAGE_REPORT_MAX && info.calls.length) info.calls.shift();
+  if (size() > PAGE_REPORT_MAX) info.jsErrors = [];
+  if (size() > PAGE_REPORT_MAX) info.features = [];
+  return info;
+}
+
+function pageReportNoteJsError(message, file, line) {
+  pageReportJsErrors.push({ message: reportRedact(message), file: reportId(String(file || '').split('/').pop().split('?')[0], 40),
+    line: reportNumber(line), at: new Date().toISOString() });
+  if (pageReportJsErrors.length > PAGE_REPORT_ERRORS) pageReportJsErrors.shift();
+}
+
+// Vom Knopf neben der Rollenauswahl: die Seite wird festgehalten, bevor das Formular sie verdeckt
+function openPageReport() {
+  if (!pageReportAllowed()) return;
+  if (!state.currentUser) {
+    showToast('Bitte zuerst oben eine Testperson wählen.');
+    return;
+  }
+  if (!mayLeaveSettings()) return;
+  const info = pageReportFit(pageReportSnapshot());
+  const page = feedbackCurrentPage();
+  const error = feedbackRecentError();
+  navigate(() => {
+    switchTab('settings');
+    showOrgaView('feedback');
+  });
+  if (fb.sent) feedbackResetDraft();
+  fb.page = page;
+  fb.error = error;
+  fb.withError = Boolean(error);
+  fb.kind = 'BUG';
+  fb.pageInfo = info;
+  renderFeedback();
+  if (!featureOn('meldungen')) showToast('Der Schalter „meldungen“ ist für diese Rolle aus. Senden klappt erst, wenn er an ist.', 6000);
+}
+
+if (pageReportAllowed()) {
+  document.querySelectorAll('[data-page-report]').forEach(btn => {
+    btn.hidden = false;
+    btn.addEventListener('click', openPageReport);
+  });
+  window.addEventListener('error', event => pageReportNoteJsError(event.message, event.filename, event.lineno));
+  window.addEventListener('unhandledrejection', event => pageReportNoteJsError(event.reason && event.reason.message ? event.reason.message : 'Promise abgelehnt', '', 0));
 }
