@@ -457,6 +457,7 @@ const CLAIM_STEP4_ERRORS = {
   NOTHING_TO_CLAIM: 'In diesem Quartal gibt es nichts abzurechnen.',
   CLAIM_CHANGED: 'Seit dem Öffnen hat sich am Beleg etwas geändert. Bitte noch einmal ansehen und dann unterschreiben.',
   CLAIM_LOCKED: 'Der Beleg für dieses Quartal ist eingereicht. Ändern geht erst nach dem Zurückziehen.',
+  CLAIM_INCOMPLETE: 'Beim Einreichen fehlt noch ein Beleg dieses Quartals. Gegenzeichnen geht, sobald der Trainer das Einreichen abgeschlossen hat.',
   CLAIM_APPROVED: 'Der Beleg ist schon gegengezeichnet. Ändern geht nur, wenn die Abteilungsleitung ihn zurückschickt.',
   CLAIM_NOT_SUBMITTED: 'Dieser Beleg ist nicht eingereicht.',
   CLAIM_NOT_FOUND: 'Diesen Beleg gibt es nicht.',
@@ -519,12 +520,13 @@ function renderClaimStatus(d) {
   const claims = d.claims || [];
   const frozen = claims.filter(c => CLAIM_FROZEN.includes(c.status));
   const returned = claims.find(c => c.status === 'DRAFT' && c.returnReason);
+  const incomplete = frozen.some(c => c.incomplete);
   let inner;
   if (frozen.length) {
-    inner = frozen.map(c => `
+    inner = (incomplete ? '<p class="claim-hint" role="status">Das Einreichen wurde unterbrochen, ein Beleg fehlt noch. Bitte noch einmal unterschreiben.</p>' : '') + frozen.map(c => `
       <div class="claim-sum-row"><span>${frozen.length > 1 ? esc(CLAIM_FORM_TITLES[c.form] || c.form) + ': ' : ''}${esc(CLAIM_STATUS_TEXT[c.status])}</span><strong>${esc(c.amountText)} €</strong></div>
       <p class="settings-note">${esc(c.totalHours)} Std. · eingereicht am ${esc(claimWhen(c.submittedAt))}${c.approvedAt ? ` · gegengezeichnet am ${esc(claimWhen(c.approvedAt))}` : ''}</p>`).join('') +
-      '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="sign">Beleg ansehen</button>' +
+      '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="sign">' + (incomplete ? 'Einreichen abschließen' : 'Beleg ansehen') + '</button>' +
       (frozen.every(c => c.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') +
       claimPdfButtons(frozen);
   } else if (d.quarterOver) {
@@ -621,6 +623,7 @@ function renderClaimSignPage() {
   return `
     <button type="button" class="btn btn-secondary claim-small" data-claim-overview>${ico('back')} Übersicht</button>
     <h3 class="team-sub">Beleg ${pv.quarter.quarter}. Quartal ${pv.quarter.year}</h3>
+    ${pv.incomplete ? `<p class="claim-hint" role="status">Das Einreichen wurde unterbrochen, ein Beleg fehlt noch. ${pv.canSubmit ? 'Bitte noch einmal unterschreiben, es wird nur ergänzt.' : pv.frozen ? 'Bitte zurückziehen und neu einreichen.' : ''}</p>` : ''}
     ${problems}
     ${forms || '<p class="settings-note">Kein Beleg für dieses Quartal.</p>'}
     ${sign}${frozen}`;
@@ -631,7 +634,7 @@ function renderClaimReviewPage() {
   const row = c => `
     <button type="button" class="team-row claim-review-row" data-claim-page="doc:${esc(c.claimId)}">
       <span><strong>${esc(c.name)}</strong>${c.outsideApp ? ' <span class="team-chip">eigene Abrechnung</span>' : ''}<br>
-        <span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)}, ${esc(c.amountText)} €<br>${claimReviewNote(c)}</span></span>
+        <span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)}, ${esc(c.amountText)} €<br>${claimReviewNote(c)}${c.incomplete ? ' · unvollständig' : ''}</span></span>
       ${ico('chev')}
     </button>`;
   const sendRow = (c, sent) => `<div class="claim-sent-row">${row(c)}
@@ -670,12 +673,13 @@ function claimReviewNote(c) {
 
 function renderClaimDocPage() {
   const doc = claim.doc;
-  const canApprove = doc.status === 'SUBMITTED';
+  const canApprove = doc.status === 'SUBMITTED' && !doc.incomplete;
   const canReturn = doc.status === 'SUBMITTED' || doc.status === 'APPROVED';
   return `
     <button type="button" class="btn btn-secondary claim-small" data-claim-page="review">${ico('back')} Prüfliste</button>
     <h3 class="team-sub">${esc(doc.name || '')} · ${esc(CLAIM_FORM_TITLES[doc.form] || doc.form)}</h3>
     <p class="settings-note">${esc(CLAIM_STATUS_TEXT[doc.status] || doc.status)} · ${esc(doc.totalHours)} Std. · ${esc(doc.amountText)} €</p>
+    ${doc.incomplete ? `<p class="claim-hint" role="status">${esc(CLAIM_STEP4_ERRORS.CLAIM_INCOMPLETE)}</p>` : ''}
     ${claimFrame(doc.html)}
     ${canApprove ? `
     <article class="session-card claim-form">
@@ -1140,7 +1144,7 @@ function claimMockStep4(action, data, user, today) {
 function claimDemoOpenQuarters() {
   claimDemoBuild();
   const quarters = new Map();
-  Object.values(claimDemo.claims).filter(c => c.status === 'SUBMITTED' || c.status === 'APPROVED').forEach(c => {
+  Object.values(claimDemo.claims).filter(c => c.status === 'APPROVED' || (c.status === 'SUBMITTED' && !c.incomplete)).forEach(c => {
     const key = `${c.year}-${c.quarter}`;
     if (!quarters.has(key)) quarters.set(key, { year: c.year, quarter: c.quarter, deadline: trainerClaimDeadlines_(c.year, c.quarter).departmentHead, toReview: 0, toSend: 0 });
     quarters.get(key)[c.status === 'SUBMITTED' ? 'toReview' : 'toSend'] += 1;

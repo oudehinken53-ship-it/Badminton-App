@@ -33,17 +33,17 @@
 
     <section id="zweck">
       <h2>Wofür die App Daten verarbeitet</h2>
-      <p>Für die Organisation des Vereinstrainings: Anmeldung zu Terminen, Anwesenheit, eine vereinsinterne Rangliste, die Planung der Mannschaftsspieltage und die Abrechnung der Trainerstunden. Die Nutzung ist freiwillig. Das Training geht auch ohne App.</p>
+      <p>Für die Organisation des Vereinstrainings: Anmeldung zu Terminen, Anwesenheit, vereinsinterne Ranglisten, die Planung der Mannschaftsspieltage und die Abrechnung der Trainerstunden. Die Nutzung ist freiwillig. Das Training geht auch ohne App.</p>
     </section>
 
     <section id="daten">
       <h2>Welche Daten gespeichert werden</h2>
       <ul>
-        <li><strong>Alle Mitglieder:</strong> Vor- und Nachname, Geburtsdatum, Zu- und Absagen, Anwesenheit, Punkte der Rangliste, feste Trainingstage, Einstellungen für Benachrichtigungen. Freiwillig: E-Mail-Adresse, Profilbild (nur ab 18) oder Maskottchen.</li>
+        <li><strong>Alle Mitglieder:</strong> Vor- und Nachname, Geburtsdatum, Zu- und Absagen, Anwesenheit, Punkte der Rangliste, feste Trainingstage, Einstellungen für Benachrichtigungen. Freiwillig: E-Mail-Adresse, Profilbild (nur in der Erwachsenenwertung) oder Maskottchen (Jugend).</li>
         <li><strong>Mannschaftsspieler:</strong> Verfügbarkeit für Spieltage, Kaderzuordnung und eine Spielstärke, die nur die Planer der Mannschaft sehen.</li>
         <li><strong>Trainer:</strong> geleistete Stunden, freiwillig Anschrift und Bankverbindung, Unterschrift und Beleg für die Abrechnung. Diese Daten sehen nur der Trainer selbst und die Abteilungsleitung.</li>
         <li><strong>Gäste:</strong> nur Vorname und Anfangsbuchstabe des Nachnamens sowie die Zahl der Besuche. Nach 90 Tagen ohne Besuch wird der Name entfernt.</li>
-        <li><strong>Meldungen an die Admins:</strong> Text oder Sprachnachricht, wenn jemand über „Problem melden“ etwas schickt.</li>
+        <li><strong>Meldungen an die Admins:</strong> Text oder Sprachnachricht, wenn jemand über „Problem melden“ etwas schickt. In der Jugend geht nur Text.</li>
         <li><strong>Turniere und Einsätze:</strong> Titel, Datum, Ort und Link, wenn jemand für die Sterne ein Turnier einträgt oder einen Einsatz für den Verein vorschlägt, und wer es vorgeschlagen und freigegeben hat.</li>
         <li><strong>Technisch:</strong> ein zufälliger Geräteschlüssel für die Anmeldung (gespeichert wird nur sein Hashwert) und, wenn eingeschaltet, die Adresse für Benachrichtigungen des Geräts.</li>
       </ul>
@@ -51,13 +51,14 @@
 
     <section id="sichtbarkeit">
       <h2>Wer was sieht</h2>
-      <p>Name, Profilbild oder Maskottchen, Zusagen und Rangliste sehen alle angemeldeten Mitglieder der Abteilung. Das Geburtsdatum sehen nur die Person selbst, die Trainer und die Admins. Die E-Mail-Adresse sehen nur die Person selbst und die Admins. Außerhalb des Vereins ist nichts sichtbar. Ohne Einladungscode oder freigeschaltetes Google-Konto zeigt die App keine Daten.</p>
+      <p>Name, Profilbild oder Maskottchen, Zusagen und Anwesenheit sehen alle angemeldeten Mitglieder der Abteilung. Jugend und Erwachsene haben getrennte Ranglisten. Platz und Punkte sehen die Mitglieder derselben Rangliste, die Trainer und die Admins. Das Geburtsdatum sehen nur die Person selbst, die Trainer und die Admins. Die E-Mail-Adresse sehen nur die Person selbst und die Admins. Außerhalb des Vereins ist nichts sichtbar. Ohne Einladungscode zeigt die App keine Daten.</p>
+      <p>Zur Jugend zählt, wer im laufenden Jahr noch nicht 18 wird. Entscheidend ist der Jahrgang, nicht der Geburtstag: Ab dem 1. Januar des Jahres, in dem jemand 18 wird, gilt die Erwachsenenwertung, und Profilbild und Sprachnachricht sind möglich. Trainer und Admins können die Gruppe von Hand anders festlegen. Ohne Geburtsdatum und ohne Einteilung gilt die Erwachsenenwertung.</p>
     </section>
 
     <section id="dienste">
       <h2>Wo die Daten liegen</h2>
       <ul>
-        <li><strong>Google:</strong> Die Daten liegen in Google Tabellen und Google Drive eines Kontos der Abteilung und werden von einem Google-Apps-Script verarbeitet. Wer sich mit einem Google-Konto anmeldet, nutzt dafür die Anmeldung von Google.</li>
+        <li><strong>Google:</strong> Die Daten liegen in Google Tabellen und Google Drive eines Kontos der Abteilung und werden von einem Google-Apps-Script verarbeitet. Für die Anmeldung in der App brauchst du kein Google-Konto.</li>
         <li><strong>Cloudflare:</strong> Ein Cloudflare Worker leitet die Anfragen der App an das Script weiter, prüft die Anmeldung und verschickt Benachrichtigungen. Er speichert Antworten der App nur kurz zwischen, damit sie schneller lädt.</li>
         <li><strong>GitHub:</strong> Die App selbst wird über GitHub Pages ausgeliefert. Dabei verarbeitet GitHub technische Verbindungsdaten wie die IP-Adresse.</li>
         <li><strong>Benachrichtigungen:</strong> Laufen über den Dienst des Browsers oder Handys (zum Beispiel Google, Mozilla oder Apple).</li>
@@ -73,10 +74,10 @@
     <section id="rechte">
       <h2>Deine Rechte</h2>
       <p>Du kannst jederzeit Auskunft über deine Daten verlangen, falsche Angaben berichtigen lassen und die Löschung beantragen. Name und Geburtsdatum änderst du in der App unter „Ich“ → „Profildaten“. Für alles andere wende dich an die Abteilungsleitung. Bei Kindern und Jugendlichen können die Eltern diese Rechte wahrnehmen. Außerdem kannst du dich bei der Datenschutz-Aufsichtsbehörde beschweren, in Niedersachsen bei der Landesbeauftragten für den Datenschutz.</p>
-      <p>Wer sich mit einem Google-Konto angemeldet hat, kann den Zugriff der App in den <a href="https://myaccount.google.com/connections">Google-Kontoeinstellungen</a> widerrufen.</p>
+      <p>Nur wer die App technisch betreut, meldet sich dafür bei Google an. Diesen Zugriff kann die Person in den <a href="https://myaccount.google.com/connections">Google-Kontoeinstellungen</a> widerrufen.</p>
     </section>
 
-    <p>Stand: 11. Dezember 2026 · <a href="hilfe.html">Hilfe</a></p>
+    <p>Stand: 24. Dezember 2026 · <a href="hilfe.html">Hilfe</a></p>
   </main>
 </body>
 </html>
