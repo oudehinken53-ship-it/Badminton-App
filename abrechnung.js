@@ -6,7 +6,7 @@
 
 const CLAIM_ACTIONS = new Set(['getTrainerClaimProfile', 'setTrainerClaimProfile', 'getTrainerClaimQuarter',
   'saveTrainerActivity', 'deleteTrainerActivity', 'setTrainerSessionAdjustment', 'setTrainerLicense',
-  'getTrainerSignature', 'setTrainerSignature', 'previewTrainerClaim', 'submitTrainerClaim', 'withdrawTrainerClaim', 'listTrainerClaims', 'getTrainerClaimDocument', 'approveTrainerClaim', 'returnTrainerClaim', 'getTrainerClaimPdf']);
+  'getTrainerSignature', 'setTrainerSignature', 'previewTrainerClaim', 'submitTrainerClaim', 'withdrawTrainerClaim', 'listTrainerClaims', 'getTrainerClaimDocument', 'approveTrainerClaim', 'markTrainerClaimSent', 'returnTrainerClaim', 'getTrainerClaimPdf']);
 // Lesen zeigt keinen Federball (Wunsch vom 09.11.2026), nur Speichern
 ['getTrainerClaimProfile', 'getTrainerClaimQuarter', 'getTrainerSignature', 'previewTrainerClaim', 'listTrainerClaims',
   'getTrainerClaimDocument', 'getTrainerClaimPdf'].forEach(action => READ_ACTIONS.add(action));
@@ -51,6 +51,12 @@ function claimQuarterNow() {
   return trainerClaimQuarterOf_(today);
 }
 
+// The last finished quarter: only finished ones can be handed in, so in January it is the fourth of last year
+function claimQuarterDue() {
+  const { year, quarter } = claimQuarterNow();
+  return quarter === 1 ? { year: year - 1, quarter: 4 } : { year, quarter: quarter - 1 };
+}
+
 function claimDay(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   return `${CLAIM_WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${germanDate(iso).substring(0, 6)}`;
@@ -90,7 +96,10 @@ function claimBodyEl() {
 
 function openClaimReview() {
   Object.assign(claim, { page: null, adjust: null, activity: null, drawing: false, preview: null, review: null, doc: null });
-  if (!claim.year) Object.assign(claim, claimQuarterNow());
+  // From "Das steht an" the quarter of the task, otherwise the oldest one with something to do
+  const target = state.claimTarget || state.orgaOverview?.claims?.[0] || claimQuarterDue();
+  state.claimTarget = null;
+  Object.assign(claim, { year: target.year, quarter: target.quarter });
   claimOpenPage('review');
 }
 
@@ -337,6 +346,7 @@ function bindClaims(body) {
   body.querySelectorAll('[data-claim-withdraw]').forEach(btn => btn.addEventListener('click', claimWithdraw));
   body.querySelectorAll('[data-claim-pdf]').forEach(btn => btn.addEventListener('click', () => claimDownloadPdf(btn.dataset.claimPdf, btn)));
   body.querySelectorAll('[data-claim-approve]').forEach(btn => btn.addEventListener('click', () => claimApprove(btn.dataset.claimApprove)));
+  body.querySelectorAll('[data-claim-sent]').forEach(btn => btn.addEventListener('click', () => claimMarkSent(btn.dataset.claimSent, btn.dataset.sent === 'true')));
   body.querySelectorAll('[data-claim-return]').forEach(btn => btn.addEventListener('click', () => claimReturn(btn.dataset.claimReturn)));
   body.querySelectorAll('[data-claim-review-shift]').forEach(btn => btn.addEventListener('click', () => {
     claimShiftQuarterOnly(Number(btn.dataset.claimReviewShift));
@@ -450,6 +460,8 @@ const CLAIM_STEP4_ERRORS = {
   CLAIM_APPROVED: 'Der Beleg ist schon gegengezeichnet. Ändern geht nur, wenn die Abteilungsleitung ihn zurückschickt.',
   CLAIM_NOT_SUBMITTED: 'Dieser Beleg ist nicht eingereicht.',
   CLAIM_NOT_FOUND: 'Diesen Beleg gibt es nicht.',
+  CLAIM_NOT_APPROVED: 'Erst gegenzeichnen, dann als verschickt markieren.',
+  INVALID_SENT: 'Bitte die App neu laden.',
   CLAIM_SENT: 'Dieser Beleg ist schon an die Geschäftsstelle gegangen.',
   CLAIM_DAMAGED: 'Der Beleg wurde nach dem Unterschreiben in der Tabelle verändert. Bitte zurückschicken.',
   CLAIM_FOLDER_NOT_CONFIGURED: 'Der Ablageordner für die PDFs ist noch nicht eingerichtet (TRAINER_CLAIM_FOLDER_ID).',
@@ -570,7 +582,13 @@ async function loadClaimPage(isLatest) {
     value = await callApi('listTrainerClaims', q);
   } else if (page?.startsWith('doc:')) {
     key = 'doc';
-    value = await callApi('getTrainerClaimDocument', { claimId: page.substring(4) });
+    // The own signature is needed to countersign, also when "Meine Abrechnung" was not open before
+    const [doc, signature] = await Promise.all([
+      callApi('getTrainerClaimDocument', { claimId: page.substring(4) }),
+      claim.signature ? null : callApi('getTrainerSignature')
+    ]);
+    value = doc;
+    if (signature && isLatest()) claim.signature = signature.image || '';
   }
   if (key && isLatest() && page === claim.page) claim[key] = value;
 }
@@ -610,14 +628,26 @@ function renderClaimSignPage() {
 
 function renderClaimReviewPage() {
   const rv = claim.review;
-  const rowsHtml = rv.claims.map(c => `
+  const row = c => `
     <button type="button" class="team-row claim-review-row" data-claim-page="doc:${esc(c.claimId)}">
       <span><strong>${esc(c.name)}</strong>${c.outsideApp ? ' <span class="team-chip">eigene Abrechnung</span>' : ''}<br>
-        <span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)} · ${esc(CLAIM_STATUS_TEXT[c.status] || c.status)}${c.returnReason ? ' · zurückgeschickt' : ''}</span></span>
-      <span>${esc(c.amountText)} €</span>${ico('chev')}
-    </button>`).join('') || '<p class="settings-note">Noch kein Beleg für dieses Quartal.</p>';
+        <span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)}, ${esc(c.amountText)} €<br>${claimReviewNote(c)}</span></span>
+      ${ico('chev')}
+    </button>`;
+  const sendRow = (c, sent) => `<div class="claim-sent-row">${row(c)}
+      <button type="button" class="btn btn-secondary" data-claim-sent="${esc(c.claimId)}" data-sent="${sent}" aria-label="${esc(c.name)}, ${esc(CLAIM_FORM_TITLES[c.form] || c.form)}: ${sent ? 'als verschickt markieren' : 'doch nicht verschickt'}">${sent ? 'Verschickt' : 'Zurück'}</button></div>`;
+  // The three steps handed in, countersigned, sent stay apart (H12)
+  const group = (title, statuses, draw) => {
+    const list = rv.claims.filter(c => statuses.includes(c.status));
+    return list.length ? `<h3 class="orga-group-title">${title} (${list.length})</h3><div class="orga-rows">${list.map(draw).join('')}</div>` : '';
+  };
+  const rowsHtml = group('Zu prüfen', ['SUBMITTED'], row) +
+    group('Versand offen', ['APPROVED'], c => sendRow(c, true)) +
+    group('Verschickt', ['SENT'], c => sendRow(c, false)) +
+    group('Beim Trainer', ['DRAFT', 'NEW'], c => `<div class="team-row claim-review-row"><span><strong>${esc(c.name)}</strong><br><span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)}${c.returnReason ? ' · zurückgeschickt' : ' · noch nicht eingereicht'}</span></span></div>`) ||
+    '<p class="settings-note">Noch kein Beleg für dieses Quartal.</p>';
   const missing = rv.missing.length
-    ? `<h3 class="team-sub">Noch nicht eingereicht</h3><p class="settings-note">${rv.missing.map(m => esc(m.name) + (m.outsideApp ? ' (eigene Abrechnung)' : '')).join(', ')}</p>` : '';
+    ? `<h3 class="orga-group-title">Noch nicht eingereicht (${rv.missing.length})</h3><p class="settings-note">${rv.missing.map(m => esc(m.name) + (m.outsideApp ? ' (eigene Abrechnung)' : '')).join(', ')}</p>` : '';
   // Under Orga → Abrechnungen prüfen the list is the page itself, the own claim is under Ich
   const back = state.orgaView === 'claimReview' ? '' : `<button type="button" class="btn btn-secondary claim-small" data-claim-overview>${ico('back')} Übersicht</button>`;
   return `
@@ -628,8 +658,14 @@ function renderClaimReviewPage() {
         <span>Gegenzeichnen bis ${esc(germanDate(rv.deadlines.departmentHead))}</span></div>
       <button type="button" class="btn btn-secondary claim-nav" data-claim-review-shift="1" aria-label="Nächstes Quartal">${ico('chev')}</button>
     </div>
-    <div class="claim-list">${rowsHtml}</div>
+    ${rowsHtml}
     ${missing}`;
+}
+
+function claimReviewNote(c) {
+  if (c.status === 'SENT') return `Verschickt am ${esc(claimWhen(c.sentAt).substring(0, 6))}`;
+  if (c.status === 'APPROVED') return `Gegengezeichnet am ${esc(claimWhen(c.approvedAt).substring(0, 6))}`;
+  return `Eingereicht am ${esc(claimWhen(c.submittedAt).substring(0, 6))}`;
 }
 
 function renderClaimDocPage() {
@@ -643,7 +679,7 @@ function renderClaimDocPage() {
     ${claimFrame(doc.html)}
     ${canApprove ? `
     <article class="session-card claim-form">
-      ${claim.signature ? claimSignatureImg(claim.signature) : '<p class="claim-hint">Bitte erst in der Übersicht unter „Meine Unterschrift“ eine Unterschrift speichern.</p>'}
+      ${claim.signature ? claimSignatureImg(claim.signature) : '<p class="claim-hint">Bitte erst unter Ich → Meine Abrechnung bei „Meine Unterschrift“ eine Unterschrift speichern.</p>'}
       <label class="claim-label" for="claimHeadPlace">Ort</label>
       <input id="claimHeadPlace" class="demo-selector" type="text" maxlength="60" value="Wietmarschen">
       <button type="button" class="btn btn-primary claim-wide" data-claim-approve="${esc(doc.claimId)}"${claim.signature ? '' : ' disabled'}>Sachlich richtig: gegenzeichnen</button>
@@ -655,14 +691,16 @@ function renderClaimDocPage() {
       <input id="claimReturnReason" class="demo-selector" type="text" maxlength="300" autocomplete="off" placeholder="z. B. Heimspiel am 14.03. fehlt">
       <button type="button" class="btn btn-secondary claim-wide" data-claim-return="${esc(doc.claimId)}">An den Trainer zurückschicken</button>
     </details>` : ''}
-    ${claimPdfButtons([doc])}`;
+    ${claimPdfButtons([doc])}
+    ${doc.status === 'APPROVED' ? `<p class="claim-hint" role="status">Versand offen: PDF herunterladen, per Mail an die Geschäftsstelle schicken, dann hier bestätigen.</p>
+    <button type="button" class="btn btn-primary claim-wide" data-claim-sent="${esc(doc.claimId)}" data-sent="true">Als verschickt markieren</button>` : ''}`;
 }
 
 // Erst nach der Antwort des Servers zeigt die Seite den neuen Stand
 async function claimAct(action, data, done, nextPage) {
   if (claim.busy) return;
   claim.busy = true;
-  const controls = Array.from(document.querySelectorAll('#claimBody button, #claimBody input')).filter(el => !el.disabled);
+  const controls = Array.from(claimBodyEl().querySelectorAll('button, input')).filter(el => !el.disabled);
   controls.forEach(el => { el.disabled = true; });
   try {
     await callApi(action, data);
@@ -680,6 +718,7 @@ async function claimAct(action, data, done, nextPage) {
   }
   claim.busy = false;
   claimOpenPage(nextPage);
+  return true;
 }
 
 function claimSubmit() {
@@ -697,15 +736,26 @@ function claimWithdraw() {
   claimAct('withdrawTrainerClaim', { year: claim.year, quarter: claim.quarter }, 'Zurückgezogen ✓', null);
 }
 
+// After a step of the review "Das steht an" has to know it too
+async function claimReviewAct(...args) {
+  if (await claimAct(...args) && typeof refreshProfileRequestCount === 'function') refreshProfileRequestCount();
+}
+
+function claimMarkSent(claimId, sent) {
+  const row = claim.page === 'review' ? claim.review.claims.find(c => c.claimId === claimId) : claim.doc;
+  if (!sent && !confirm(`Beleg von ${row.name} wieder auf „Versand offen“ setzen?`)) return;
+  claimReviewAct('markTrainerClaimSent', { claimId, snapshotHash: row.snapshotHash, sent }, sent ? 'Als verschickt vermerkt ✓' : 'Wieder auf „Versand offen“ ✓', 'review');
+}
+
 function claimApprove(claimId) {
-  claimAct('approveTrainerClaim', {
+  claimReviewAct('approveTrainerClaim', {
     claimId, snapshotHash: claim.doc.snapshotHash, place: document.getElementById('claimHeadPlace').value
   }, 'Gegengezeichnet, PDF liegt im Archiv ✓', 'doc:' + claimId);
 }
 
 function claimReturn(claimId) {
   const reason = document.getElementById('claimReturnReason').value;
-  claimAct('returnTrainerClaim', { claimId, reason }, 'Zurückgeschickt ✓', 'review');
+  claimReviewAct('returnTrainerClaim', { claimId, reason }, 'Zurückgeschickt ✓', 'review');
 }
 
 async function claimDownloadPdf(claimId, btn) {
@@ -827,6 +877,8 @@ function claimSignatureExport(pad) {
 
 const claimDemo = { profiles: {}, adjustments: [], activities: [], sessions: null, signups: null, seq: 0, signatures: {}, claims: {} };
 
+const CLAIM_DEMO_OTHERS = { 'p-demo-tina': ['Tina', 'Test'], 'p-demo-timo': ['Timo', 'Trainer'] };
+
 function claimDemoBuild() {
   if (claimDemo.sessions) return;
   const today = berlinToday();
@@ -852,6 +904,17 @@ function claimDemoBuild() {
   // Ein Heimspieltag im vorigen Quartal, damit die Übersicht auch einen manuellen Eintrag zeigt
   claimDemo.activities.push({ activity_id: 'demo-act-1', player_id: 'p-orga', date_local: from.substring(0, 8) + '15', kind: 'HOME_MATCH', session_id: '',
     minutes: '300', note: 'Heimspieltag Bezirksliga', status: 'ACTIVE', created_at: from, updated_at: from, version: '1' });
+  // Zwei erfundene Belege, damit die Prüfliste beide Schritte zeigt: einer zu prüfen, einer zu verschicken
+  Object.keys(CLAIM_DEMO_OTHERS).forEach((id, i) => {
+    const user = claimDemoUser(id);
+    claimDemo.activities.push({ activity_id: 'demo-other-' + i, player_id: id, date_local: from.substring(0, 8) + '20', kind: 'HOME_MATCH', session_id: '',
+      minutes: '240', note: '', status: 'ACTIVE', created_at: from, updated_at: from, version: '1' });
+    claimDemoDrafts(user, trainerClaimQuarter_(prev.year, prev.quarter), today).forEach(d => {
+      const at = new Date(Date.now() - (i + 1) * 86400000).toISOString();
+      claimDemo.claims[d.claimId] = { claimId: d.claimId, playerId: id, year: prev.year, quarter: prev.quarter, form: d.form.form, status: i ? 'APPROVED' : 'SUBMITTED',
+        snapshot: d.snapshot, hash: d.hash, submittedAt: at, approvedAt: i ? at : '', version: 1, sigs: {} };
+    });
+  });
 }
 
 function claimDemoProfile(user) {
@@ -892,6 +955,8 @@ function claimDemoHash(text) {
 }
 
 function claimDemoUser(playerId) {
+  const other = CLAIM_DEMO_OTHERS[playerId];
+  if (other) return { playerId, firstName: other[0], lastName: other[1], role: 'ORGANIZER' };
   return Object.values(mockDb.users).find(u => u.playerId === playerId) || { firstName: '', lastName: playerId };
 }
 
@@ -921,8 +986,8 @@ function claimDemoRows(playerId, range) {
 
 function claimDemoView(c) {
   return { claimId: c.claimId, form: c.form, status: c.status, snapshotHash: c.hash, totalHours: trainerClaimHoursText_(c.snapshot.claim.totalMinutes),
-    amountText: trainerClaimEuroText_(c.snapshot.claim.amountCents), submittedAt: c.submittedAt, approvedAt: c.approvedAt || '',
-    returnReason: c.returnReason || '', hasPdf: c.status === 'APPROVED', version: c.version };
+    amountText: trainerClaimEuroText_(c.snapshot.claim.amountCents), submittedAt: c.submittedAt, approvedAt: c.approvedAt || '', sentAt: c.sentAt || '',
+    returnReason: c.returnReason || '', hasPdf: c.status === 'APPROVED' || c.status === 'SENT', version: c.version };
 }
 
 function claimDemoHtml(c, masked) {
@@ -1005,7 +1070,7 @@ function claimMockStep4(action, data, user, today) {
     }
     case 'withdrawTrainerClaim': {
       const rows = claimDemoRows(playerId, trainerClaimQuarter_(data.year, data.quarter));
-      if (rows.some(c => c.status === 'APPROVED')) throw apiError('CLAIM_APPROVED');
+      if (rows.some(c => c.status === 'APPROVED' || c.status === 'SENT')) throw apiError('CLAIM_APPROVED');
       const submitted = rows.filter(c => c.status === 'SUBMITTED');
       if (!submitted.length) throw apiError('CLAIM_NOT_SUBMITTED');
       submitted.forEach(c => Object.assign(c, { status: 'DRAFT', sigs: {}, version: c.version + 1 }));
@@ -1030,7 +1095,7 @@ function claimMockStep4(action, data, user, today) {
     case 'approveTrainerClaim': {
       if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
       const c = claimDemoFor(user, data.claimId);
-      if (c.status === 'APPROVED') return { ...claimDemoView(c), repeated: true };
+      if (c.status === 'APPROVED' || c.status === 'SENT') return { ...claimDemoView(c), repeated: true };
       if (c.status !== 'SUBMITTED') throw apiError('CLAIM_NOT_SUBMITTED');
       if (data.snapshotHash !== c.hash) throw apiError('CLAIM_CHANGED');
       if (!claimDemo.signatures[playerId]) throw apiError('SIGNATURE_MISSING');
@@ -1039,11 +1104,23 @@ function claimMockStep4(action, data, user, today) {
       Object.assign(c, { status: 'APPROVED', approvedAt: new Date().toISOString(), version: c.version + 1 });
       return { ...claimDemoView(c), repeated: false };
     }
+    case 'markTrainerClaimSent': {
+      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+      if (typeof data.sent !== 'boolean') throw apiError('INVALID_SENT');
+      const c = claimDemoFor(user, data.claimId);
+      if (data.snapshotHash !== c.hash) throw apiError('CLAIM_CHANGED');
+      if (c.status !== 'APPROVED' && c.status !== 'SENT') throw apiError('CLAIM_NOT_APPROVED');
+      const status = data.sent ? 'SENT' : 'APPROVED';
+      if (c.status === status) return { ...claimDemoView(c), repeated: true };
+      Object.assign(c, { status, sentAt: data.sent ? new Date().toISOString() : '', version: c.version + 1 });
+      return { ...claimDemoView(c), repeated: false };
+    }
     case 'returnTrainerClaim': {
       if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
       const c = claimDemoFor(user, data.claimId);
       const reason = String(data.reason || '').trim();
       if (reason.length < 3) throw apiError('REASON_REQUIRED');
+      if (c.status === 'SENT') throw apiError('CLAIM_SENT');
       if (!CLAIM_FROZEN.includes(c.status)) throw apiError('CLAIM_NOT_SUBMITTED');
       claimDemoRows(c.playerId, trainerClaimQuarter_(c.year, c.quarter)).filter(x => CLAIM_FROZEN.includes(x.status))
         .forEach(x => Object.assign(x, { status: 'DRAFT', returnReason: reason, sigs: {}, approvedAt: '', version: x.version + 1 }));
@@ -1051,12 +1128,24 @@ function claimMockStep4(action, data, user, today) {
     }
     case 'getTrainerClaimPdf': {
       const c = claimDemoFor(user, data.claimId);
-      if (c.status !== 'APPROVED') throw apiError('PDF_NOT_READY');
+      if (c.status !== 'APPROVED' && c.status !== 'SENT') throw apiError('PDF_NOT_READY');
       const html = claimDemoHtml(c, false);
       return { fileName: `${c.year}-Q${c.quarter} Abrechnung (Demo).html`, base64: btoa(unescape(encodeURIComponent(html))) };
     }
   }
   return null;
+}
+
+// For "Das steht an", like trainerClaimOpenQuarters_ of the backend
+function claimDemoOpenQuarters() {
+  claimDemoBuild();
+  const quarters = new Map();
+  Object.values(claimDemo.claims).filter(c => c.status === 'SUBMITTED' || c.status === 'APPROVED').forEach(c => {
+    const key = `${c.year}-${c.quarter}`;
+    if (!quarters.has(key)) quarters.set(key, { year: c.year, quarter: c.quarter, deadline: trainerClaimDeadlines_(c.year, c.quarter).departmentHead, toReview: 0, toSend: 0 });
+    quarters.get(key)[c.status === 'SUBMITTED' ? 'toReview' : 'toSend'] += 1;
+  });
+  return [...quarters.values()].sort((a, b) => a.year - b.year || a.quarter - b.quarter);
 }
 
 function claimMockApi(action, data, user) {

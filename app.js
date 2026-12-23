@@ -209,14 +209,7 @@ const dom = {
   cancelReason: document.getElementById('cancelReason'),
   cancelSessionBtn: document.getElementById('cancelSessionBtn'),
   linkCard: document.getElementById('linkCard'),
-  linkPlayerSelect: document.getElementById('linkPlayerSelect'),
-  inviteResult: document.getElementById('inviteResult'),
   syncRolesBtn: document.getElementById('syncRolesBtn'),
-  inviteCodeOut: document.getElementById('inviteCodeOut'),
-  inviteExpiry: document.getElementById('inviteExpiry'),
-  linkRole: document.getElementById('linkRole'),
-  linkBtn: document.getElementById('linkBtn'),
-  unlinkBtn: document.getElementById('unlinkBtn'),
   navTabs: document.querySelectorAll('.nav-tab'),
   tabContents: document.querySelectorAll('.tab-content'),
   prefList: document.getElementById('prefList'),
@@ -908,6 +901,14 @@ function berlinToday() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
 }
 
+// Automatic runs for the demo: one backup is late, so the warning can be seen
+function demoJobs() {
+  const ago = hours => new Date(Date.now() - hours * 3600000).toISOString();
+  const job = (name, group, hours, state = 'OK') => ({ name, group, state, lastOk: ago(hours), attention: state !== 'OK' });
+  return [job('backupApp', 'BACKUP', 52, 'LATE'), job('backupTrainer', 'BACKUP', 6), job('dailyCloseSessions', 'AUTO', 5), job('dailyGenerateSessions', 'AUTO', 7),
+    job('dailyNotifications', 'AUTO', 8), job('processNotificationOutbox', 'AUTO', 0.05), job('hourlySyncRoles', 'AUTO', 0.4)];
+}
+
 function buildDemoSessions() {
   const today = berlinToday();
   const templates = [
@@ -1490,7 +1491,8 @@ async function runMockApi(action, data) {
             listAfter: scoringRankingGroup_({ ...target, ...demoProfileValues(target, r.requested) }, seasonYear)
           };
         }),
-        syncProblems: []
+        syncProblems: [],
+        orga: { claims: typeof claimDemoOpenQuarters === 'function' ? claimDemoOpenQuarters() : [], jobs: demoJobs().filter(job => job.attention) }
       };
     }
 
@@ -1897,7 +1899,8 @@ async function runMockApi(action, data) {
     }
 
     case 'getSystemHealth': {
-      return { status: 'HEALTHY', allTablesPresent: true, unresolvedCloseBatches: 0 };
+      return { status: 'ATTENTION_REQUIRED', allTablesPresent: true, missingTables: [], unresolvedCloseBatches: 0, outbox: { pending: 2, sending: 0, stuck: 0, failed: 0 },
+        oldestPendingAt: new Date(Date.now() - 20 * 60000).toISOString(), jobs: demoJobs(), timestamp: new Date().toISOString() };
     }
 
     default:
@@ -2538,6 +2541,11 @@ function resetTeamView() {
 function resetPrivateViews() {
   state.profileReady = state.knowledgeReady = null;
   state.orgaReady = {};
+  state.orgaChecks = {};
+  state.orgaTodoAll = false;
+  state.orgaOverview = null;
+  state.orgaSyncProblems = 0;
+  state.profileRequestCount = state.feedbackOpenCount = state.achvClaimCount = 0;
   state.orgaSessions = null;
   knowledge.articles = [];
   knowledge.editing = knowledge.conflict = null;
@@ -4658,6 +4666,7 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
     if (btn.dataset.orgaView === 'ranking') loadRankingMembers();
     if (btn.dataset.orgaView === 'profiles') loadProfilesView();
     if (btn.dataset.orgaView === 'trainers') loadTrainerSignups();
+    if (btn.dataset.orgaView === 'health') loadSystemHealth();
     if (btn.dataset.orgaView === 'features') loadFeatures();
     if (btn.dataset.orgaView === 'claims' && typeof openClaims === 'function') openClaims();
     if (btn.dataset.orgaView === 'claimReview' && typeof openClaimReview === 'function') openClaimReview();
@@ -4722,16 +4731,25 @@ async function loadFeatures() {
 }
 
 function showProfileRequestCount(count) {
-  dom.orgaMenuProfilesCount.textContent = count > 0 ? `${count} ${count === 1 ? 'Anfrage wartet' : 'Anfragen warten'}` : 'Mitgliederakte: Stammdaten, Wertung, Zugang';
+  dom.orgaMenuProfilesCount.textContent = count > 0 ? `${count} ${count === 1 ? 'Anfrage wartet' : 'Anfragen warten'}` : 'Eine Person: Daten, Wertung, Code';
   state.profileRequestCount = count;
   renderOrgaTodo();
+}
+
+// Claims and automatic runs travel with this answer, for "Das steht an"
+function keepOrgaOverview(answer) {
+  state.orgaOverview = answer.orga || null;
+  state.orgaSyncProblems = (answer.syncProblems || []).length;
+  noteOrgaCheck('profiles', 'ok');
 }
 
 async function refreshProfileRequestCount() {
   const isLatest = appPerf.guard('count', true);
   try {
-    const { requests } = await callApi('listProfileRequests');
+    const answer = await callApi('listProfileRequests');
     if (!isLatest()) return;
+    const { requests } = answer;
+    keepOrgaOverview(answer);
     showProfileRequestCount(requests.length);
     return true;
   } catch (err) {
@@ -4745,8 +4763,10 @@ async function loadProfileRequests() {
   const isLatest = appPerf.guard('loadProfileRequests');
   dom.profileRequestList.textContent = 'Lade …';
   try {
-    const { requests, syncProblems } = await callApi('listProfileRequests');
+    const answer = await callApi('listProfileRequests');
     if (!isLatest()) return;
+    const { requests, syncProblems } = answer;
+    keepOrgaOverview(answer);
     showProfileRequestCount(requests.length);
     renderProfileRequests(requests);
     renderSyncProblems(syncProblems);
@@ -4867,6 +4887,12 @@ function renderProfileMembers() {
       row.className = 'profile-member';
       const title = document.createElement('summary');
       title.textContent = `${member.firstName} ${member.lastName}`;
+      if (isAdmin) {
+        const access = document.createElement('span');
+        access.className = 'team-chip member-access';
+        access.dataset.accessOf = member.playerId;
+        title.append(' ', access);
+      }
       row.append(title);
       // Built when opened: the list can hold many people and most rows are never opened
       row.addEventListener('toggle', () => {
@@ -4874,10 +4900,25 @@ function renderProfileMembers() {
       }, { once: false });
       dom.profileMemberList.append(row);
     });
+  markMemberAccess();
+}
+
+// Who already has the app: visible in the list, without opening anybody. Fills the marks only, open files stay open.
+function markMemberAccess() {
+  const links = new Map((state.playerLinks || []).map(p => [p.playerId, p]));
+  document.querySelectorAll('[data-access-of]').forEach(mark => {
+    const link = links.get(mark.dataset.accessOf);
+    mark.hidden = !link;
+    if (!link) return;
+    mark.textContent = link.linked ? 'App' : link.invitePending ? 'Code offen' : 'Ohne App';
+    mark.classList.toggle('team-yes', link.linked);
+    mark.classList.toggle('team-maybe', !link.linked && link.invitePending);
+    mark.classList.toggle('team-no', !link.linked && !link.invitePending);
+  });
 }
 
 // Mitgliederakte (Navigation 2.0, Phase 3): one person, everything the actor may do with her in one place.
-// The lists Wertungszuordnung and App-Zugang stay as views over everybody; all three use the same functions.
+// The lists Wertungszuordnung and Einladungen & Rollen stay as views over everybody; all three use the same functions.
 function memberFile(member, isAdmin) {
   const file = document.createElement('div');
   file.className = 'member-file';
@@ -4964,6 +5005,7 @@ function memberAccess(member) {
     try {
       const invite = await createInviteFor(member.playerId, role.value);
       code.innerHTML = `Einladungscode, wird nur jetzt angezeigt: <strong>${esc(invite.code)}</strong><br>${esc(invite.expiry)}`;
+      code.append(inviteCopyButton(member.firstName, invite.code, invite.expiresAt));
       code.hidden = false;
     } catch (err) {
       showToast(`Fehler: ${err.message}`);
@@ -5230,7 +5272,21 @@ async function orgaRefresh(slot, ttl, load) {
   const age = Date.now() - last?.at;
   if (age >= 0 && age < ttl && last.current()) return;
   const current = appPerf.guard('orga:' + slot, true);
-  if (await load() && current()) ready[slot] = { at: Date.now(), current };
+  noteOrgaCheck(slot, 'pending');
+  const loaded = await load();
+  if (loaded && current()) ready[slot] = { at: Date.now(), current };
+  // A newer load of the same slot reports for itself
+  if (loaded || current()) noteOrgaCheck(slot, loaded ? 'ok' : 'failed');
+  else if (state.orgaChecks?.[slot]?.state === 'pending') noteOrgaCheck(slot, 'failed');
+}
+
+// "Das steht an" must tell "nothing to do" from "not looked yet" (H12). A check that worked once stays valid
+// while it is repeated, so the block does not flicker.
+function noteOrgaCheck(slot, result) {
+  const checks = state.orgaChecks ||= {};
+  if (result === 'pending' && checks[slot]?.state === 'ok') return;
+  checks[slot] = { state: result, at: Date.now() };
+  renderOrgaTodo();
 }
 
 async function loadOrgaTab() {
@@ -5249,10 +5305,13 @@ async function loadOrgaTab() {
   document.getElementById('orgaMenuCerts').hidden = !(isAdmin && featureOn('urkunden'));
   if (achvClaims && typeof refreshAchvClaimCount === 'function') orgaRefresh('achvClaims', 30000, refreshAchvClaimCount);
   dom.orgaMenuProfiles.hidden = !canManage;
+  // Codes are for admins only
+  if (canManage && !isAdmin) dom.orgaMenuProfilesCount.textContent = 'Eine Person: Daten und Wertung';
   // The board only gets the group "Verein", nothing to load for that
   if (!canManage) return;
   if (isAdmin) orgaRefresh('profiles', 30000, refreshProfileRequestCount);
 
+  noteOrgaCheck('sessions', 'pending');
   // Says that something is coming, the first load can take some seconds
   if (!state.orgaSessions) dom.orgaSessionList.textContent = 'Lade …';
 
@@ -5261,8 +5320,9 @@ async function loadOrgaTab() {
     cachedRead('listSessions', { allAudiences: true, menuOnly: true }, sessions => {
       state.orgaSessions = sessions;
       renderOrgaMenu();
-      renderOrgaTodo();
+      noteOrgaCheck('sessions', 'ok');
     }, { slot: 'orgaSessions', reuseMs: 10000 }).catch(err => {
+      noteOrgaCheck('sessions', 'failed');
       dom.orgaSessionList.textContent = `Fehler: ${err.message}`;
     }),
     // The lists for the selection fields, the session page needs them
@@ -5272,37 +5332,126 @@ async function loadOrgaTab() {
   if (state.detailSessionId) await loadSessionPage(state.detailSessionId);
 }
 
-// "Das steht an" (DECISIONS 34): only from data that is loaded anyway, no request of its own
-function orgaTodoItems(sessions, today, profileRequests, isAdmin) {
+// "Das steht an" (DECISIONS 34): only from data that is loaded anyway, no request of its own.
+// Late things first, then by date, then what has no date.
+function orgaTodoItems(sessions, today, profileRequests, isAdmin, extra = {}) {
   const inAWeek = new Date(`${today}T12:00:00Z`);
   inAWeek.setUTCDate(inAWeek.getUTCDate() + 7);
   const until = inAWeek.toISOString().substring(0, 10);
   const items = [];
-  if (isAdmin && profileRequests > 0) items.push({ view: 'profiles', count: profileRequests, text: profileRequests === 1 ? 'Profilanfrage wartet auf Freigabe' : 'Profilanfragen warten auf Freigabe' });
+  const add = (view, count, one, many, more = {}) => { if (count > 0) items.push({ view, count, text: count === 1 ? one : many, due: '', late: false, note: '', ...more }); };
+  const day = iso => `${iso.substring(8, 10)}.${iso.substring(5, 7)}.`;
+  if (isAdmin) {
+    const jobs = extra.jobs || [];
+    const last = list => {
+      const known = list.map(j => j.lastOk).filter(Boolean).sort()[0];
+      if (list.every(j => j.state === 'SKIPPED')) return 'Nicht eingerichtet';
+      return known ? `Zuletzt am ${extra.when ? extra.when(known) : known}` : 'Noch nie gelaufen';
+    };
+    const backups = jobs.filter(j => j.group === 'BACKUP');
+    const auto = jobs.filter(j => j.group !== 'BACKUP');
+    add('health', backups.length, 'Sicherung fehlt', 'Sicherungen fehlen', { late: true, note: last(backups) });
+    add('health', auto.length, 'Automatik läuft nicht', 'Automatiken laufen nicht', { late: true, note: last(auto) });
+    (extra.claims || []).forEach(q => {
+      const months = ['Jan. bis März', 'Apr. bis Juni', 'Juli bis Sep.', 'Okt. bis Dez.'][q.quarter - 1] + ` ${q.year}`;
+      const late = today > q.deadline;
+      const more = { due: q.deadline, late, note: `${months}, ${late ? 'Frist war der' : 'bis'} ${day(q.deadline)}`, claimQuarter: { year: q.year, quarter: q.quarter } };
+      add('claimReview', q.toReview, 'Beleg gegenzeichnen', 'Belege gegenzeichnen', more);
+      add('claimReview', q.toSend, 'Beleg verschicken', 'Belege verschicken', more);
+    });
+  }
   const withoutTrainer = (sessions || []).filter(s => s.audience === 'YOUTH' && s.status === 'OPEN' && s.dateLocal >= today && s.dateLocal <= until &&
-    Array.isArray(s.trainerNames) && s.trainerNames.length === 0).length;
-  if (withoutTrainer > 0) items.push({ view: isAdmin ? 'trainers' : 'sessions', count: withoutTrainer, text: withoutTrainer === 1 ? 'Jugendtraining in den nächsten 7 Tagen ohne Trainer' : 'Jugendtrainings in den nächsten 7 Tagen ohne Trainer' });
-  return items;
+    Array.isArray(s.trainerNames) && s.trainerNames.length === 0).map(s => s.dateLocal).sort();
+  add(isAdmin ? 'trainers' : 'sessions', withoutTrainer.length, 'Jugendtraining ohne Trainer', 'Jugendtrainings ohne Trainer',
+    { due: withoutTrainer[0] || '', note: withoutTrainer.length ? `${withoutTrainer.length > 1 ? 'Das nächste am' : 'Am'} ${day(withoutTrainer[0])}` : '' });
+  if (isAdmin) {
+    add('profiles', profileRequests, 'Profilanfrage freigeben', 'Profilanfragen freigeben');
+    add('profiles', extra.syncProblems, 'Änderung nicht in der Teilnehmerverwaltung', 'Änderungen nicht in der Teilnehmerverwaltung');
+    add('feedbackInbox', extra.reports, 'neue Meldung lesen', 'neue Meldungen lesen');
+    add('achvClaims', extra.achv, 'Turnier oder Einsatz freigeben', 'Turniere und Einsätze freigeben');
+  }
+  const rank = item => (item.late ? 0 : item.due ? 1 : 2);
+  return items.sort((a, b) => rank(a) - rank(b) || a.due.localeCompare(b.due));
+}
+
+const ORGA_CHECK_LABELS = { sessions: 'Jugendtrainings', profiles: 'Profilanfragen', claims: 'Belege', jobs: 'Automatik und Sicherung', feedback: 'Meldungen', achvClaims: 'Turniere und Einsätze' };
+const ORGA_TODO_TOP = 3;
+
+// Which parts are still loading, which could not be read. An older backend sends no overview: not checked either.
+function orgaOpenChecks(isAdmin) {
+  const checks = state.orgaChecks || {};
+  const slots = isAdmin ? ['sessions', 'profiles', 'feedback', ...(featureOn('erfolge') ? ['achvClaims'] : [])] : ['sessions'];
+  const pending = slots.filter(slot => !checks[slot] || checks[slot].state === 'pending');
+  const failed = slots.filter(slot => checks[slot]?.state === 'failed');
+  if (isAdmin && checks.profiles?.state === 'ok') {
+    if (!state.orgaOverview?.claims && featureOn('trainerAbrechnung')) failed.push('claims');
+    if (!state.orgaOverview?.jobs) failed.push('jobs');
+  } else if (failed.includes('profiles')) failed.push(...(featureOn('trainerAbrechnung') ? ['claims'] : []), 'jobs');
+  return { pending, failed, at: Math.min(...slots.map(slot => checks[slot]?.at || Infinity)) };
 }
 
 function renderOrgaTodo() {
   const isAdmin = state.currentUser?.role === 'ADMIN';
-  const items = orgaTodoItems(state.orgaSessions, berlinToday(), state.profileRequestCount || 0, isAdmin);
-  const reports = state.feedbackOpenCount || 0;
-  if (isAdmin && reports > 0) items.push({ view: 'feedbackInbox', count: reports, text: reports === 1 ? 'neue Meldung von Mitgliedern' : 'neue Meldungen von Mitgliedern' });
-  const claims = state.achvClaimCount || 0;
-  if (isAdmin && claims > 0) items.push({ view: 'achvClaims', count: claims, text: claims === 1 ? 'Turnier oder Einsatz wartet auf Freigabe' : 'Turniere und Einsätze warten auf Freigabe' });
-  const box = document.getElementById('orgaTodo');
+  const items = orgaTodoItems(state.orgaSessions, berlinToday(), state.profileRequestCount || 0, isAdmin, {
+    reports: state.feedbackOpenCount || 0, achv: state.achvClaimCount || 0, syncProblems: state.orgaSyncProblems || 0,
+    claims: state.orgaOverview?.claims, jobs: state.orgaOverview?.jobs, when: orgaWhen
+  });
   const list = document.getElementById('orgaTodoList');
-  box.hidden = items.length === 0;
-  list.replaceChildren(...items.map(item => {
+  const more = document.getElementById('orgaTodoMore');
+  const status = document.getElementById('orgaTodoState');
+  const shown = state.orgaTodoAll ? items : items.slice(0, ORGA_TODO_TOP);
+  list.hidden = items.length === 0;
+  list.replaceChildren(...shown.map(item => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'orga-todo-item';
-    btn.innerHTML = `<strong>${esc(item.count)}</strong><span>${esc(item.text)}</span>`;
-    btn.addEventListener('click', () => document.querySelector(`#orga-menu [data-orga-view="${item.view}"]`)?.click());
+    btn.innerHTML = `<strong>${esc(item.count)}</strong><span>${esc(item.text)}${item.note ? `<small${item.late ? ' class="is-late"' : ''}>${esc(item.note)}</small>` : ''}</span>${ico('chev')}`;
+    btn.addEventListener('click', () => {
+      // The review opens the quarter of this task, not the one of today
+      state.claimTarget = item.claimQuarter || null;
+      document.querySelector(`#orga-menu [data-orga-view="${item.view}"]`)?.click();
+    });
     return btn;
   }));
+  more.hidden = items.length <= ORGA_TODO_TOP;
+  more.textContent = state.orgaTodoAll ? 'Weniger anzeigen' : `Alle ${items.length} anzeigen`;
+  more.setAttribute('aria-expanded', String(Boolean(state.orgaTodoAll)));
+
+  const { pending, failed, at } = orgaOpenChecks(isAdmin);
+  let html = '';
+  if (failed.length) {
+    html = `<div class="orga-check is-open">${ico('help')}<span>Noch nicht geprüft<small>${esc(failed.map(name => ORGA_CHECK_LABELS[name]).join(', '))}</small></span><button type="button" class="btn btn-secondary" id="orgaTodoRetry">Erneut prüfen</button></div>`;
+  } else if (pending.length) {
+    html = `<div class="orga-check">${ico('refresh')}<span>${items.length ? 'Weiteres wird geprüft …' : 'Wird geprüft …'}</span></div>`;
+  } else if (items.length === 0) {
+    html = `<div class="orga-check is-done">${ico('check')}<span>Nichts offen<small>Stand ${esc(new Date(at).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }))} Uhr</small></span></div>`;
+  }
+  // Only when it changed: a live region would read the same line again
+  if (status.innerHTML !== html && state.orgaTodoStateHtml !== html) {
+    status.innerHTML = html;
+    document.getElementById('orgaTodoRetry')?.addEventListener('click', () => {
+      state.orgaReady = {};
+      failed.forEach(name => { if (state.orgaChecks) delete state.orgaChecks[name]; });
+      if (failed.includes('jobs') || failed.includes('claims')) delete state.orgaChecks?.profiles;
+      renderOrgaTodo();
+      loadOrgaTab();
+    });
+  }
+  state.orgaTodoStateHtml = html;
+}
+
+document.getElementById('orgaTodoMore').addEventListener('click', () => {
+  state.orgaTodoAll = !state.orgaTodoAll;
+  renderOrgaTodo();
+});
+
+// "heute, 03:12 Uhr" or "21.12., 03:12 Uhr"
+function orgaWhen(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const day = date.toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
+  const time = date.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+  return `${day.substring(8, 10)}.${day.substring(5, 7)}.${day.substring(0, 4) === berlinToday().substring(0, 4) ? '' : day.substring(0, 4)}, ${time} Uhr`;
 }
 
 function renderOrgaMenu() {
@@ -5442,17 +5591,7 @@ async function loadPlayerLinks() {
     const { players } = await callApi('listPlayerLinks');
     if (!isLatest()) return;
     state.playerLinks = players;
-    const selected = dom.linkPlayerSelect.value;
-    dom.linkPlayerSelect.replaceChildren();
-    players.forEach(p => {
-      const opt = document.createElement('option');
-      opt.value = p.playerId;
-      const devices = p.deviceCount === 1 ? '1 Gerät' : `${p.deviceCount} Geräte`;
-      const status = p.linked ? `${ROLE_LABELS[p.role] || p.role}, ${devices}` : (p.invitePending ? 'Code offen' : 'kein Zugang');
-      opt.textContent = `${p.firstName} ${p.lastName} (${status})`;
-      dom.linkPlayerSelect.append(opt);
-    });
-    if (selected) dom.linkPlayerSelect.value = selected;
+    markMemberAccess();
     fillSelect(dom.correctPlayer, players.map(p => [p.playerId, `${p.firstName} ${p.lastName}`]));
     return true;
   } catch (err) {
@@ -5723,7 +5862,9 @@ dom.syncRolesBtn.addEventListener('click', async () => {
 });
 
 dom.bulkInviteBtn.addEventListener('click', async () => {
-  if (!confirm('Einladungscodes für alle aktiven Personen ohne Zugang erzeugen? Sie werden nur dieses eine Mal angezeigt.')) return;
+  const without = (state.playerLinks || []).filter(p => !p.linked && !p.invitePending).length;
+  const whom = without === 1 ? 'eine Person' : without > 1 ? `${without} Personen` : 'alle aktiven Personen';
+  if (!confirm(`Einladungscodes für ${whom} ohne Zugang und ohne offenen Code erzeugen? Sie werden nur dieses eine Mal angezeigt.`)) return;
   dom.bulkInviteBtn.disabled = true;
   dom.bulkInviteResult.hidden = true;
   try {
@@ -5738,7 +5879,8 @@ dom.bulkInviteBtn.addEventListener('click', async () => {
       name.textContent = `${invite.firstName} ${invite.lastName}${invite.role === 'PLAYER' ? '' : ` (${ROLE_LABELS[invite.role]})`}`;
       const code = document.createElement('code');
       code.textContent = invite.code;
-      row.append(name, code);
+      name.append(code);
+      row.append(name, inviteCopyButton(invite.firstName, invite.code, expiresAt, `${invite.firstName} ${invite.lastName}`));
       dom.bulkInviteList.append(row);
     });
     dom.bulkInviteInfo.textContent = invites.length === 0
@@ -5753,6 +5895,34 @@ dom.bulkInviteBtn.addEventListener('click', async () => {
   dom.bulkInviteBtn.disabled = false;
 });
 
+// One message for one person with exactly one code (M4). Nothing of it is stored.
+function inviteMessage(firstName, code, expiresAt) {
+  const until = new Date(expiresAt).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
+  return `Hallo ${firstName}, hier ist dein Code für die BadApp: ${code}\nEr gilt bis ${until} und nur einmal.\n\nSo geht es:\n1. Öffne am Handy ${location.origin}${location.pathname.replace(/index\.html$/, '')}\n2. Lege die App auf den Startbildschirm.\n3. Öffne sie dort und gib den Code ein.`;
+}
+
+function inviteCopyButton(firstName, code, expiresAt, label = firstName) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-secondary invite-copy';
+  btn.textContent = 'Nachricht kopieren';
+  btn.setAttribute('aria-label', `Nachricht für ${label} kopieren`);
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(inviteMessage(firstName, code, expiresAt));
+      btn.textContent = 'Kopiert ✓';
+      showToast(`Nachricht für ${label} kopiert.`);
+    } catch (err) {
+      showToast('Kopieren ging nicht, bitte den Code von Hand übernehmen.', 6000);
+    }
+  });
+  return btn;
+}
+
+document.getElementById('accessToMembers').addEventListener('click', () => {
+  document.getElementById('orgaMenuProfiles').click();
+});
+
 dom.bulkInviteCopyBtn.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(state.bulkInviteText || '');
@@ -5762,12 +5932,12 @@ dom.bulkInviteCopyBtn.addEventListener('click', async () => {
   }
 });
 
-// App-Zugang of one person, from Orga → App-Zugang and from the member file (Navigation 2.0, Phase 3)
+// App-Zugang of one person, from the member file (Navigation 2.0, Phase 3)
 async function createInviteFor(playerId, role) {
   const invite = await callApi('createInvite', { playerId, role });
   if (invite.role !== role) showToast(`Rolle laut Teilnehmerverwaltung: ${ROLE_LABELS[invite.role]}.`, 6000);
   await loadPlayerLinks();
-  return { code: invite.code, expiry: `Gültig bis ${new Date(invite.expiresAt).toLocaleDateString('de-DE')}, nur einmal verwendbar. Fügt ein Gerät hinzu, ein früherer offener Code verfällt damit.` };
+  return { code: invite.code, expiresAt: invite.expiresAt, expiry: `Gültig bis ${new Date(invite.expiresAt).toLocaleDateString('de-DE')}, nur einmal verwendbar. Fügt ein Gerät hinzu, ein früherer offener Code verfällt damit.` };
 }
 
 async function blockAccessFor(playerId) {
@@ -5777,32 +5947,6 @@ async function blockAccessFor(playerId) {
   await loadPlayerLinks();
   return true;
 }
-
-dom.linkBtn.addEventListener('click', async () => {
-  dom.linkBtn.disabled = true;
-  dom.inviteResult.style.display = 'none';
-  try {
-    const invite = await createInviteFor(dom.linkPlayerSelect.value, dom.linkRole.value);
-    dom.inviteCodeOut.textContent = invite.code;
-    dom.inviteExpiry.textContent = invite.expiry;
-    dom.inviteResult.style.display = 'block';
-  } catch (err) {
-    showToast(`Fehler: ${err.message}`);
-  } finally {
-    dom.linkBtn.disabled = false;
-  }
-});
-
-dom.unlinkBtn.addEventListener('click', async () => {
-  dom.unlinkBtn.disabled = true;
-  try {
-    if (await blockAccessFor(dom.linkPlayerSelect.value)) dom.inviteResult.style.display = 'none';
-  } catch (err) {
-    showToast(`Fehler: ${err.message}`);
-  } finally {
-    dom.unlinkBtn.disabled = false;
-  }
-});
 
 dom.templateSelect.addEventListener('change', showTemplate);
 
@@ -5879,15 +6023,76 @@ dom.saveTemplateBtn.addEventListener('click', async () => {
   }
 });
 
-dom.systemHealthBtn.addEventListener('click', async () => {
+const HEALTH_JOB_LABELS = {
+  backupApp: 'App-Daten', backupTrainer: 'Abrechnungen', nightlyBackup: 'Nachtlauf nach der Sicherung',
+  dailyCloseSessions: 'Trainings abschließen', dailyGenerateSessions: 'Neue Termine anlegen', dailyNotifications: 'Erinnerungen vorbereiten',
+  processNotificationOutbox: 'Nachrichten versenden', hourlySyncRoles: 'Rollen und Mitglieder abgleichen'
+};
+
+// One line of the page: tone ok, bad (needs you) or open (nothing known)
+function healthJobRow(job) {
+  const last = job.lastOk ? `zuletzt ${orgaWhen(job.lastOk)}` : 'noch nie erfolgreich';
+  const note = {
+    OK: job.lastOk ? orgaWhen(job.lastOk) : '',
+    LATE: `Überfällig, ${last}`,
+    FAILED: `Fehlgeschlagen, ${last}`,
+    NEVER: 'Überfällig, noch nie erfolgreich',
+    SKIPPED: 'Nicht eingerichtet',
+    UNKNOWN: 'Noch kein Lauf bekannt'
+  }[job.state] || job.state;
+  return { label: HEALTH_JOB_LABELS[job.name] || job.name, note, tone: job.attention ? 'bad' : job.state === 'OK' ? 'ok' : 'open' };
+}
+
+function healthGroups(res) {
+  const jobs = res.jobs || [];
+  const rows = group => jobs.filter(job => (job.group === 'BACKUP') === (group === 'BACKUP')).map(healthJobRow);
+  const unknown = { label: 'Letzte Läufe', note: 'Noch nicht geprüft, der Server ist älter als die App', tone: 'open' };
+  const box = res.outbox || { pending: 0, stuck: 0, failed: 0 };
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  return [
+    { title: 'Sicherung', rows: res.jobs ? rows('BACKUP') : [unknown] },
+    { title: 'Automatik', rows: res.jobs ? rows('AUTO') : [unknown] },
+    { title: 'Nachrichten', rows: res.outbox ? [
+      { label: 'Warteschlange', note: box.pending ? `${count(box.pending, 'Nachricht wartet', 'Nachrichten warten')}${res.oldestPendingAt ? `, älteste vom ${orgaWhen(res.oldestPendingAt)}` : ''}` : 'Leer', tone: 'ok' },
+      { label: 'Zustellung', note: [box.stuck ? `${box.stuck} hängen fest` : '', box.failed ? `${box.failed} in 24 Stunden nicht zugestellt` : ''].filter(Boolean).join(', ') || 'Keine Fehler in 24 Stunden', tone: box.stuck || box.failed ? 'bad' : 'ok' }
+    ] : [{ label: 'Versand', note: 'Noch nicht geprüft', tone: 'open' }] },
+    { title: 'Daten', rows: [
+      { label: 'Tabellen', note: res.allTablesPresent ? 'Vollständig' : `Es fehlen: ${(res.missingTables || []).join(', ')}`, tone: res.allTablesPresent ? 'ok' : 'bad' },
+      { label: 'Trainingsabschlüsse', note: res.unresolvedCloseBatches ? `${count(res.unresolvedCloseBatches, 'Abschluss ist', 'Abschlüsse sind')} nicht fertig` : 'Alle fertig', tone: res.unresolvedCloseBatches ? 'bad' : 'ok' }
+    ] }
+  ];
+}
+
+function systemHealthHtml(res) {
+  const groups = healthGroups(res);
+  const all = groups.flatMap(g => g.rows);
+  const bad = all.filter(r => r.tone === 'bad').length;
+  const open = all.filter(r => r.tone === 'open').length;
+  const head = bad ? `${bad} ${bad === 1 ? 'Punkt braucht' : 'Punkte brauchen'} dich` : open ? 'Kein Fehler gefunden, aber nicht alles geprüft' : 'Alles läuft';
+  const icons = { ok: 'check', bad: 'warn', open: 'help' };
+  const words = { ok: 'In Ordnung', bad: 'Braucht dich', open: 'Offen' };
+  return `<p class="health-head is-${bad ? 'bad' : open ? 'open' : 'ok'}">${ico(icons[bad ? 'bad' : open ? 'open' : 'ok'])} ${head}</p>` + groups.map(g => `
+    <h3 class="orga-group-title">${esc(g.title)}</h3>
+    <ul class="orga-rows health-rows">${g.rows.map(r => `<li class="is-${r.tone}">${ico(icons[r.tone])}<span><span class="sr-only">${words[r.tone]}: </span>${esc(r.label)}<small>${esc(r.note)}</small></span></li>`).join('')}</ul>`).join('') +
+    `<p class="settings-note">Geprüft am ${esc(orgaWhen(res.timestamp || new Date().toISOString()))}.</p>`;
+}
+
+async function loadSystemHealth() {
+  const isLatest = appPerf.guard('systemHealth');
+  const body = document.getElementById('systemHealthBody');
+  body.innerHTML = '<p class="settings-note">Wird geprüft …</p>';
+  dom.systemHealthBtn.disabled = true;
   try {
     const res = await callApi('getSystemHealth');
-    const outbox = res.outbox ? `\nNachrichten: ${res.outbox.pending} wartend, ${res.outbox.stuck} hängend, ${res.outbox.failed} fehlgeschlagen (24 Stunden)` : '';
-    alert(`Systemstatus: ${res.status}${outbox}\nAlle Tabellen vorhanden: ${res.allTablesPresent ? 'Ja' : 'Nein'}\nOffene Batches: ${res.unresolvedCloseBatches}`);
+    if (isLatest()) body.innerHTML = systemHealthHtml(res);
   } catch (err) {
-    showToast(`Fehler: ${err.message}`);
+    if (isLatest()) body.innerHTML = `<p class="settings-note" role="alert">Noch nicht geprüft: ${esc(err.message)}</p>`;
+  } finally {
+    if (isLatest()) dom.systemHealthBtn.disabled = false;
   }
-});
+}
+
+dom.systemHealthBtn.addEventListener('click', loadSystemHealth);
 
 // --- Team knowledge. Articles are never kept in the stored answers of the app, the backend checks every call. ---
 
