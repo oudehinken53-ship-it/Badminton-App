@@ -96,10 +96,16 @@
     <section id="tab-sessions" class="tab-content active">
       <div id="trainingList">
       <p id="sessionViewHint" class="session-view-hint" hidden></p>
+      <!-- The training week first: today or the next session big, the rest of the week compact (DECISIONS 22) -->
+      <div class="wk-head">
+        <h2 id="weekTitle" class="wk-title">Diese Woche</h2>
+        <button id="sessionViewToggle" class="wk-filter-toggle" type="button" hidden aria-expanded="false" aria-controls="sessionViewPanel"><span class="sr-only">Angezeigt: </span><span id="sessionViewCurrent">Alle</span> <svg class="i wk-filter-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        <button id="refreshSessionsBtn" class="wk-refresh" type="button" aria-label="Termine aktualisieren"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+      </div>
       <!-- Trainingsfilter, was under the gear (Navigation 2.0) -->
       <fieldset id="settingsViewGroup" class="settings-group wk-filter" hidden>
-        <!-- Folded by default on every start, one line shows the choice (AT-005). Only the choice is stored. -->
-        <legend class="wk-filter-label"><button id="sessionViewToggle" class="wk-filter-toggle" type="button" aria-expanded="false" aria-controls="sessionViewPanel">Angezeigt: <span id="sessionViewCurrent">Alle</span> <svg class="i wk-filter-chev" aria-hidden="true"><use href="#i-chev"/></svg></button></legend>
+        <!-- Folded by default on every start, the button next to the title shows the choice (AT-005). Only the choice is stored. -->
+        <legend class="sr-only">Angezeigte Trainings</legend>
         <div id="sessionViewPanel" class="wk-filter-panel" hidden>
           <div class="wk-filter-row">
             <div class="segmented">
@@ -112,11 +118,6 @@
           <p id="infoSessionView" class="info-text" hidden>Nur die Anzeige. In welcher Rangliste du gewertet wirst, ändert sich dadurch nicht. Termine, für die du zugesagt hast, bleiben immer sichtbar.</p>
         </div>
       </fieldset>
-      <!-- The training week first: today or the next session big, the rest of the week compact (DECISIONS 22) -->
-      <div class="wk-head">
-        <h2 id="weekTitle" class="wk-title">Diese Woche</h2>
-        <button id="refreshSessionsBtn" class="wk-refresh" type="button" aria-label="Termine aktualisieren"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
-      </div>
       <p id="dataState" class="data-state" role="status"></p>
       <div id="attendanceDue" class="wk-past-list"></div>
       <div id="sessionList" aria-live="polite">
@@ -138,23 +139,26 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <div id="detailHead"></div>
         <p id="detailDataState" class="data-state" role="status"></p>
-        <!-- Fixed order (docs/ux/GESAMTEMPFEHLUNG.md, P2-B): my sign-up, trainer duty, attendance, people, management -->
+        <!-- Fixed order (docs/ux/GESAMTEMPFEHLUNG.md, P2-B): my sign-up, trainer duty, attendance, people, management.
+             Trainers see their duty first at a youth session (drawSessionPage) -->
         <section id="detailMine" class="detail-section">
-          <h3 class="detail-section-title">Meine Anmeldung</h3>
+          <h3 id="detailMineTitle" class="detail-section-title">Meine Anmeldung</h3>
           <p id="detailMyState" class="wk-state"></p>
           <button id="detailRegBtn" class="btn wk-btn" type="button" hidden></button>
         </section>
         <section id="detailTrainerSection" class="detail-section" hidden>
-          <h3 class="detail-section-title">Trainer-Einsatz <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerDuty" aria-label="Erklärung: Trainer-Einsatz"><span aria-hidden="true">i</span></button></h3>
+          <h3 class="detail-section-title"><span id="detailTrainerTitle">Trainer-Einsatz</span> <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerDuty" aria-label="Erklärung: Trainer-Einsatz"><span aria-hidden="true">i</span></button></h3>
           <p id="infoTrainerDuty" class="info-text" hidden>Die Trainer-Anmeldung zählt nicht als Teilnahme.</p>
           <p id="detailTrainerText" class="settings-note"></p>
           <button id="detailTrainerBtn" class="btn trainer-signup-btn" type="button" hidden></button>
         </section>
 
         <section id="attendanceBox" class="attendance-box detail-section" hidden>
-          <h3 class="detail-section-title">Anwesenheit</h3>
-          <p id="attendanceSub" class="detail-section-sub">Wer war tatsächlich da?</p>
-          <p id="attendanceStatus" role="status"></p>
+          <details id="attendanceWhen" class="attendance-when" open>
+            <summary id="attendanceTitle" class="detail-section-title">Anwesenheit</summary>
+            <p id="attendanceSub" class="detail-section-sub">Wer war tatsächlich da?</p>
+            <p id="attendanceStatus" role="status"></p>
+          </details>
           <div id="attendanceSelf" class="action-buttons">
             <button id="attendanceSelfPresent" class="btn btn-confirm" type="button"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Ich war da</button>
             <button id="attendanceSelfAbsent" class="btn btn-decline" type="button"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Ich war nicht da</button>
@@ -212,7 +216,8 @@
         </section>
 
         <section id="orgaSessionTools" class="detail-section detail-admin" hidden>
-          <h3 class="detail-section-title">Verwaltung</h3>
+          <details id="manageBox" class="manage-box">
+          <summary class="detail-section-title">Termin verwalten</summary>
         <p id="orgaSessionHint" style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 12px;"></p>
         <div id="orgaRosterContainer" aria-live="polite"></div>
 
@@ -253,6 +258,7 @@
           <input id="cancelReason" type="text" maxlength="200" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;" placeholder="z. B. Halle gesperrt">
           <button id="cancelSessionBtn" class="btn btn-decline" style="width: 100%; margin-top: 8px;"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Termin absagen</button>
         </details>
+          </details>
         </section>
       </div>
     </section>
@@ -261,7 +267,7 @@
     <section id="tab-preferences" class="tab-content">
       <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
       <h2 class="section-title">Automatische Zusagen <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoPreferences" aria-label="Erklärung: Automatische Zusagen"><span aria-hidden="true">i</span></button></h2>
-      <p id="infoPreferences" class="info-text" hidden>An deinen festen Tagen (auch Stammtage genannt) wirst du automatisch zugesagt. Eine Zusage zählt nach dem Training als Teilnahme. Abmelden geht jederzeit beim Termin, das bleibt dann so. Änderungen hier gelten erst nach „Speichern“.</p>
+      <p id="infoPreferences" class="info-text" hidden>An deinen festen Tagen (auch Stammtage genannt) wirst du automatisch zugesagt. Eine Zusage zählt nach dem Training als Teilnahme. Absagen geht jederzeit beim Termin, das bleibt dann so. Änderungen hier gelten erst nach „Speichern“.</p>
       <div class="pref-card">
 
         <p id="prefSheetHint" class="probe-hint" hidden>Bis zum 29.12. gelten deine festen Tage aus dem Sheet (Tab „Einstellungen“). Was du hier einstellst, zählt ab Januar.</p>

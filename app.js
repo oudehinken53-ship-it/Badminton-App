@@ -1329,6 +1329,14 @@ function demoTeamAccess(user) {
     (level === 'alpha' && user.alphaTester) || (level === 'trainers' && user.role === 'ORGANIZER');
 }
 
+// Trainer duty of a youth session, the same fields as the server sends
+function demoTrainers(session, user) {
+  if (session.audience !== 'YOUTH' || session.status !== 'OPEN') return {};
+  const ids = session.trainerIds || [];
+  const names = Object.values(mockDb.users).filter(u => ids.includes(u.playerId)).map(u => `${u.firstName} ${u.lastName}`);
+  return { trainerNames: names, needsTrainer: names.length === 0, iAmTrainer: ids.includes(user.playerId) };
+}
+
 async function runMockApi(action, data) {
   await new Promise(r => setTimeout(r, 120)); // slight realistic network latency
   const user = mockDb.users[state.persona] || mockDb.users.anna;
@@ -1558,6 +1566,7 @@ async function runMockApi(action, data) {
           status: s.status,
           confirmedCount: s.confirmedCount,
           signups: demoSignups(s),
+          ...demoTrainers(s, user),
           guestCount: (s.guests || []).length,
           // In the demo Olaf and Ada have a hall key; only open sessions from today on, like the server
           keyCovered: s.status === 'OPEN' && s.dateLocal >= today ? ['p-orga', 'p-admin'].some(id => s.registrations[id] === 'CONFIRMED') : null,
@@ -1704,6 +1713,17 @@ async function runMockApi(action, data) {
       return { sessionId: session.sessionId, status: 'CLOSED', awardedCount };
     }
 
+    case 'setTrainerSignup': {
+      if (user.role === 'PLAYER') throw apiError('FORBIDDEN');
+      const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
+      if (!session) throw apiError('SESSION_NOT_FOUND');
+      if (session.audience !== 'YOUTH') throw apiError('TRAINER_SIGNUP_YOUTH_ONLY');
+      if (session.status !== 'OPEN') throw apiError('SESSION_NOT_OPEN');
+      const others = (session.trainerIds || []).filter(id => id !== user.playerId);
+      session.trainerIds = data.active === true ? [...others, user.playerId] : others;
+      return { sessionId: session.sessionId, active: data.active === true };
+    }
+
     case 'cancelSession': {
       if (user.role === 'PLAYER') throw apiError('FORBIDDEN');
       const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
@@ -1758,7 +1778,7 @@ async function runMockApi(action, data) {
       const names = Object.values(mockDb.users).filter(u => session.registrations[u.playerId] === 'CONFIRMED').map(u => u.firstName + ' ' + u.lastName);
       const canManage = user.role !== 'PLAYER';
       return {
-        session: { ...session, attendance: demoAttendanceInfo(session, user.playerId), signupUntil: demoSignupUntil(session) },
+        session: { ...session, ...demoTrainers(session, user), attendance: demoAttendanceInfo(session, user.playerId), signupUntil: demoSignupUntil(session) },
         myRegistration: session.registrations[user.playerId] || 'UNDECIDED',
         participants: names,
         guests: (session.guests || []).map(g => ({ ...g, canRemove: canManage || g.invitedBy === user.playerId }))
@@ -2194,11 +2214,25 @@ async function loadSessionPage(sessionId) {
 }
 
 // My own sign-up and its one button, also drawn at once from the answer of a save
+// The one word on every sign-up button. "Abmelden" sounded like signing out of the app.
+function registrationLabel(target) {
+  return target === 'CONFIRMED' ? 'Zusagen' : 'Absagen';
+}
+
+// Trainers and admins at an open youth session: leading comes first, playing along is a separate choice
+function leadsYouth(session) {
+  const role = state.currentUser?.role;
+  return (role === 'ORGANIZER' || role === 'ADMIN') && session.audience === 'YOUTH' && session.status === 'OPEN';
+}
+
 function drawMyRegistration(session, myRegistration) {
   const mine = sessionStateText({ ...session, myRegistration }, true);
   dom.detailMyState.className = `wk-state ${mine.cls}`;
   dom.detailMyState.textContent = canChangeRegistration_(session, berlinToday()) || session.status !== 'OPEN'
     ? mine.text : `${mine.text}. Der Termin ist vorbei.`;
+  const lead = leadsYouth(session);
+  document.getElementById('detailMineTitle').textContent = lead ? 'Meine Teilnahme' : 'Meine Anmeldung';
+  if (lead && session.status === 'OPEN') dom.detailMyState.textContent = myRegistration === 'CONFIRMED' ? '✓ Du spielst mit' : 'Du spielst nicht mit';
   const target = registrationTarget_(myRegistration);
   const waits = session.signupWaits === 'NOT_IN_SHEET';
   if (waits) dom.detailMyState.textContent = `${mine.text}. Zusagen geht, sobald der Termin in der Teilnehmerliste im Sheet steht.`;
@@ -2206,8 +2240,8 @@ function drawMyRegistration(session, myRegistration) {
   dom.detailRegBtn.disabled = false;
   dom.detailRegBtn.removeAttribute('aria-busy');
   dom.detailRegBtn.dataset.target = target;
-  dom.detailRegBtn.className = `btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}`;
-  dom.detailRegBtn.textContent = target === 'CONFIRMED' ? 'Zusagen' : 'Abmelden';
+  dom.detailRegBtn.className = `btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}${lead ? ' wk-quiet' : ''}`;
+  dom.detailRegBtn.textContent = lead ? (target === 'CONFIRMED' ? 'Ich spiele mit' : 'Ich spiele nicht mit') : registrationLabel(target);
   // Still being saved from the week: the page waits for it too
   if (state.regPending.has(session.sessionId)) {
     dom.detailRegBtn.disabled = true;
@@ -2238,9 +2272,19 @@ function drawSessionPage(detail) {
     const trainerDuty = session.audience === 'YOUTH' && Array.isArray(session.trainerNames);
     dom.detailTrainerSection.hidden = !(trainerDuty || (canManage && session.audience === 'YOUTH' && isOpen));
     // That it does not count as taking part stands behind the info symbol of the heading
-    dom.detailTrainerText.textContent = session.trainerNames && session.trainerNames.length ? session.trainerNames.join(', ') : 'Noch kein Trainer';
-    trainerBtn.hidden = !(canManage && session.audience === 'YOUTH' && isOpen);
-    trainerBtn.textContent = session.iAmTrainer ? 'Trainer-Anmeldung zurücknehmen' : 'Als Trainer anmelden';
+    dom.detailTrainerText.textContent = session.trainerNames && session.trainerNames.length ? session.trainerNames.join(', ') : 'Noch kein Trainer eingetragen';
+    if (session.iAmTrainer) dom.detailTrainerText.textContent = `✓ Du leitest das Training. Eingetragen: ${session.trainerNames.join(', ')}`;
+    const lead = leadsYouth(session);
+    trainerBtn.hidden = !lead;
+    document.getElementById('detailTrainerTitle').textContent = lead ? 'Training leiten' : 'Trainer-Einsatz';
+    trainerBtn.textContent = session.iAmTrainer ? 'Ich leite das Training nicht' : 'Ich leite das Training';
+    // Green only while somebody is still missing
+    const missing = !(session.trainerNames && session.trainerNames.length);
+    trainerBtn.className = `btn wk-btn trainer-signup-btn ${session.iAmTrainer ? 'wk-leave' : 'wk-join'}${missing || session.iAmTrainer ? '' : ' wk-quiet'}`;
+    // Moved only when needed, so a redraw does not take the focus away
+    const mine = document.getElementById('detailMine');
+    if (lead && mine.nextElementSibling === dom.detailTrainerSection) dom.detailTrainerSection.after(mine);
+    if (!lead && dom.detailTrainerSection.nextElementSibling === mine) dom.detailTrainerSection.before(mine);
     trainerBtn.dataset.active = session.iAmTrainer ? 'true' : 'false';
 
     // Under the old rules trainers see the same people with actions in the attendance list
@@ -2258,6 +2302,12 @@ function drawSessionPage(detail) {
     else renderGuests(guests, isOpen);
     // Editing and closing work on the full answer only
     dom.orgaSessionTools.hidden = !canManage || partial;
+    // Under the old rules the list to confirm is in there, so it starts open
+    const manage = document.getElementById('manageBox');
+    if (manage.dataset.session !== session.sessionId) {
+      manage.dataset.session = session.sessionId;
+      manage.open = !state.sharedSession;
+    }
 }
 
 async function loadManageTemplates() {
@@ -2571,6 +2621,9 @@ function showSignedOut(message) {
   // Without a person there is no Ich and nothing to sign up automatically (Navigation 2.0)
   document.getElementById('meNavTab').style.display = 'none';
   document.getElementById('autoSignupCard').hidden = true;
+  document.querySelector('main.container').before(dom.installBox);
+  dom.settingsViewGroup.hidden = true;
+  dom.sessionViewToggle.hidden = true;
   dom.settingsBtn.disabled = true;
   if (state.activeTab === 'settings' || state.activeTab === 'preferences') switchTab('sessions');
   dom.playerRankSummary.replaceChildren();
@@ -2607,6 +2660,10 @@ function applyUser(me) {
   dom.loginBox.style.display = 'none';
   // An older backend does not know the setting, then there is no filter to offer
   dom.settingsViewGroup.hidden = !me.sessionView;
+  dom.sessionViewToggle.hidden = !me.sessionView;
+  // Below the week, so the next training comes first. Signed out it stands on top: on the iPhone the
+  // code has to be entered in the installed app.
+  dom.sessionList.after(dom.installBox);
   syncSettingsDialog();
   document.getElementById('meNavTab').style.display = 'flex';
   document.getElementById('autoSignupCard').hidden = false;
@@ -3560,7 +3617,7 @@ function ringFacesHtml(signups) {
   const items = signups.map(p => {
     const name = p.name || '';
     if (!p.achv) return `<span role="listitem" class="ring-plain">${avatarHtml(p)}</span>`;
-    const ring = window.BmsRing.html(p.achv, avatarHtml(p, 'avatar-in-ring'), 64);
+    const ring = window.BmsRing.html(p.achv, avatarHtml(p, 'avatar-in-ring'), 48);
     return `<span role="listitem"><button class="ring-btn" type="button" data-player="${esc(p.playerId)}" aria-label="${esc(`${name} ansehen: ${window.BmsRing.describe(p.achv)}`)}">${ring}</button></span>`;
   });
   return `<div class="wk-rings" role="list" aria-label="Zusagen">${items.join('')}</div>`;
@@ -3648,7 +3705,7 @@ function registrationButtonHtml(session) {
   if (state.regPending.has(session.sessionId)) {
     return `<button class="btn wk-btn wk-pending ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}" disabled aria-busy="true">Speichert …</button>`;
   }
-  return `<button class="btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}">${target === 'CONFIRMED' ? 'Zusagen' : 'Abmelden'}</button>`;
+  return `<button class="btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}">${registrationLabel(target)}</button>`;
 }
 
 function attendanceLinkHtml(session) {
@@ -3677,12 +3734,12 @@ function weekCard(session, size, tag) {
       ${keyIconHtml(session) ? `<div class="wk-corner">${keyIconHtml(session)}</div>` : ''}
       <div class="wk-when${struck}">${esc(shortDate(session.dateLocal))} · ${time}</div>
       <div class="wk-where">${hallChipHtml(session.venue)}${where ? `<span>${where}</span>` : ''}</div>
-      <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span></div>
-      ${facesHtml(session, 'big')}
       ${trainerChipHtml(session) ? `<div class="wk-trainer">${trainerChipHtml(session)}</div>` : ''}
       <div class="wk-state">${stateHtml}</div>
       ${registrationButtonHtml(session)}
       ${attendanceLinkHtml(session)}
+      <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span></div>
+      ${facesHtml(session, 'big')}
     `;
   } else {
     const trainerMissing = session.needsTrainer === true ? ' · <span class="wk-warn">kein Trainer</span>' : '';
@@ -3752,7 +3809,7 @@ function queueRegistration(sessionId, target) {
   state.regChain = run.catch(() => {});
   return run.then(res => {
     state.regPending.delete(sessionId);
-    showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgemeldet');
+    showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgesagt');
     // The server confirmed it: the card shows it at once, the counts come with the reload at the end
     if (Array.isArray(state.sessions)) {
       state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state } : s));
@@ -3782,7 +3839,7 @@ function paintRegistration(sessionId) {
     button.disabled = pending;
     if (pending) button.setAttribute('aria-busy', 'true');
     else button.removeAttribute('aria-busy');
-    button.textContent = pending ? 'Speichert …' : (target === 'CONFIRMED' ? 'Zusagen' : 'Abmelden');
+    button.textContent = pending ? 'Speichert …' : registrationLabel(target);
     const card = button.closest('.wk-card');
     if (card && session) {
       const signedUp = session.status === 'OPEN' && session.myRegistration === 'CONFIRMED';
@@ -3807,7 +3864,7 @@ window.addEventListener('beforeunload', event => {
 function renderSessions(allSessions) {
   globalThis.appPerf?.frame('sessions');
   const plan = planTrainingWeek_(allSessions, berlinToday());
-  dom.weekTitle.textContent = `${plan.isCurrentWeek ? 'Diese Woche' : 'Nächste Woche'} · KW ${plan.weekNumber}`;
+  dom.weekTitle.textContent = `${plan.isCurrentWeek ? 'Diese Woche' : 'Nächste Woche'}`;
   dom.attendanceDue.replaceChildren(...plan.past.map(pastRow));
   dom.sessionList.replaceChildren();
 
@@ -4082,6 +4139,14 @@ function renderAttendance() {
   dom.attendanceStatus.textContent = attendanceStatusText(data, state.detailSession && state.detailSession.sessionId === data.sessionId ? state.detailSession.status : '');
   const waiting = data.windowState === 'NOT_YET';
   dom.attendanceBox.classList.toggle('attendance-waiting', waiting);
+  // Before the training this is only an explanation, so it starts folded
+  const folded = waiting && data.mode === 'SIGNUP';
+  const when = document.getElementById('attendanceWhen');
+  document.getElementById('attendanceTitle').textContent = folded ? 'Wann zählt meine Zusage?' : 'Anwesenheit';
+  if (when.dataset.shown !== `${data.sessionId} ${folded}`) {
+    when.dataset.shown = `${data.sessionId} ${folded}`;
+    when.open = !folded;
+  }
   dom.attendanceBox.classList.toggle('attendance-live', data.windowState === 'OPEN');
   dom.attendanceStand.textContent = `Stand: ${new Date(data.loadedAt).toLocaleTimeString('de-DE', { timeZone: BERLIN, hour: '2-digit', minute: '2-digit' })} Uhr`;
   dom.attendanceReasonWrap.hidden = !data.canCorrect;
