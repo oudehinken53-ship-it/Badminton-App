@@ -483,6 +483,7 @@ const ERROR_MESSAGES = {
   KNOWLEDGE_ARCHIVED: 'Dieser Artikel ist archiviert. Stelle ihn zuerst wieder her.',
   KNOWLEDGE_CONFLICT: 'Jemand hat diesen Artikel inzwischen geändert.',
   ARCHIVE_VERIFY_FAILED: 'Die Kontrolle des Archivs ist fehlgeschlagen. Die Saison ist noch nicht abgeschlossen, bitte noch einmal archivieren.',
+  ARCHIVE_CHANGED: 'Seit dem Prüfen haben sich Zahlen oder Zuordnungen geändert. Es wurde nichts archiviert. Bitte noch einmal „Prüfen“ und die neuen Zahlen ansehen.',
   UNMATCHED_PLAYERS: 'Punkte können nicht allen Mitgliedern zugeordnet werden.',
   INVALID_LEGACY_ROWS: 'In der Punkteliste stehen ungültige oder doppelte Zeilen.',
   INVALID_SCORING_RULES: 'Die Wertungsregeln im Sheet sind ungültig. Bitte den Admin informieren.',
@@ -5579,17 +5580,25 @@ function archiveSummary(res) {
   return lines.join(' ');
 }
 
+// The preview the admin has seen. Only exactly that one can be archived.
+let archiveChecked = null;
+
 dom.archiveYear.addEventListener('change', () => {
+  archiveChecked = null;
   dom.archiveInfo.textContent = '';
   dom.archiveApplyBtn.disabled = true;
 });
 
 dom.archivePreviewBtn.addEventListener('click', async () => {
+  const seasonYear = dom.archiveYear.value;
+  archiveChecked = null;
   dom.archivePreviewBtn.disabled = true;
   dom.archiveApplyBtn.disabled = true;
   try {
-    const res = await callApi('archiveSeason', { seasonYear: dom.archiveYear.value });
+    const res = await callApi('archiveSeason', { seasonYear });
+    if (dom.archiveYear.value !== seasonYear) return;
     dom.archiveInfo.textContent = archiveSummary(res);
+    archiveChecked = res.canApply ? res : null;
     dom.archiveApplyBtn.disabled = !res.canApply;
   } catch (err) {
     dom.archiveInfo.textContent = `Fehler: ${err.message}`;
@@ -5599,15 +5608,23 @@ dom.archivePreviewBtn.addEventListener('click', async () => {
 });
 
 dom.archiveApplyBtn.addEventListener('click', async () => {
-  if (!confirm(`Saison ${dom.archiveYear.value} endgültig archivieren? Das lässt sich in der App nicht rückgängig machen.`)) return;
+  const checked = archiveChecked;
+  if (!checked) return;
+  if (!(await askInPage(`Saison ${checked.seasonYear} endgültig archivieren? ${archiveSummary(checked)} Das lässt sich in der App nicht rückgängig machen.`, `${checked.seasonYear} archivieren`))) return;
+  archiveChecked = null;
   dom.archiveApplyBtn.disabled = true;
   try {
-    const res = await callApi('archiveSeason', { seasonYear: dom.archiveYear.value, apply: true });
+    const res = await callApi('archiveSeason', { seasonYear: checked.seasonYear, apply: true, checksum: checked.checksum });
     dom.archiveInfo.textContent = `Archiviert. ${archiveSummary(res)}`;
   } catch (err) {
     dom.archiveInfo.textContent = `Fehler: ${err.message}`;
   }
 });
+
+// The archive of 2026 is made from the old tab, bookings of the app do not get there (docs/JAHRESWECHSEL-CHECKLISTE.md)
+function correctionNote(year) {
+  return String(year) === '2026' ? ' Achtung: Ins Archiv 2026 kommt nur der Tab „Datengrundlage Jahressieger“ im Sheet, diese Buchung nicht. Fehler für das Archiv bitte dort in Spalte B berichtigen.' : '';
+}
 
 async function refreshCorrectInfo() {
   dom.correctInfo.textContent = '';
@@ -5615,7 +5632,7 @@ async function refreshCorrectInfo() {
   try {
     const { standings } = await callApi('getLeaderboard', { seasonYear: dom.correctYear.value });
     const entry = (standings || []).find(s => s.playerId === dom.correctPlayer.value);
-    dom.correctInfo.textContent = `Aktuell: ${entry ? entry.points : 0} Punkte in ${dom.correctYear.value}`;
+    dom.correctInfo.textContent = `Aktuell: ${entry ? entry.points : 0} Punkte in ${dom.correctYear.value}.${correctionNote(dom.correctYear.value)}`;
   } catch (err) {
     showToast(`Fehler: ${err.message}`);
   }
@@ -5627,7 +5644,7 @@ dom.correctYear.addEventListener('change', refreshCorrectInfo);
 dom.correctBtn.addEventListener('click', async () => {
   const name = dom.correctPlayer.options[dom.correctPlayer.selectedIndex]?.textContent || '';
   const delta = dom.correctDelta.value;
-  if (!confirm(`${delta} Punkte für ${name} im Jahr ${dom.correctYear.value} buchen?`)) {
+  if (!(await askInPage(`${delta} Punkte für ${name} im Jahr ${dom.correctYear.value} buchen?${correctionNote(dom.correctYear.value)}`, 'Buchen'))) {
     return;
   }
   dom.correctBtn.disabled = true;
