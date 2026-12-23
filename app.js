@@ -5734,8 +5734,11 @@ const ROLE_SYNC_NOTICE = {
 dom.syncRolesBtn.addEventListener('click', async () => {
   dom.syncRolesBtn.disabled = true;
   try {
-    const { status, changed } = await callApi('syncRoles', {});
-    showToast(ROLE_SYNC_NOTICE[status] || `Abgeglichen: ${changed} ${changed === 1 ? 'Person' : 'Personen'} geändert.`, ROLE_SYNC_NOTICE[status] ? 6000 : undefined);
+    const { status, changed, members } = await callApi('syncRoles', {});
+    // Rows the member sync left out because it cannot tell who is meant
+    const review = members?.reviewRows || [];
+    const open = review.length ? ` Nicht eindeutig, bitte in der Teilnehmerverwaltung zuordnen: Zeile ${review.join(', ')}.` : '';
+    showToast((ROLE_SYNC_NOTICE[status] || `Abgeglichen: ${changed} ${changed === 1 ? 'Person' : 'Personen'} geändert.`) + open, ROLE_SYNC_NOTICE[status] || open ? 8000 : undefined);
     await loadPlayerLinks();
   } catch (err) {
     showToast(`Fehler: ${err.message}`, 6000);
