@@ -147,6 +147,7 @@ function renderClaims() {
   if (claim.page) {
     body.innerHTML = renderClaimPage();
     bindClaims(body);
+    bindSignaturePad(body);
     return;
   }
   const d = claim.data;
@@ -159,7 +160,10 @@ function renderClaims() {
     '<p class="settings-note">In diesem Quartal hat die App keine Trainings von dir erkannt.</p>';
   const activities = d.activities.map(renderClaimActivity).join('') ||
     '<p class="settings-note">Noch keine weiteren Einsätze eingetragen.</p>';
+  const off = d.sessions.filter(s => !s.included).length;
+  const count = d.sessions.length;
 
+  // Oben das Ergebnis und der eine nächste Schritt, alles zum Nachsehen darunter eingeklappt
   body.innerHTML = `
     <div class="claim-quarter" role="group" aria-label="Quartal wählen">
       <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="-1" aria-label="Voriges Quartal">${ico('back')}</button>
@@ -168,29 +172,35 @@ function renderClaims() {
       <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="1" aria-label="Nächstes Quartal"${isNewest ? ' disabled' : ''}>${ico('chev')}</button>
     </div>
 
-    ${p.complete ? '' : '<p class="claim-hint" role="status">Für den Beleg fehlt noch deine Anschrift. Bitte unten unter <a href="#claimProfile" class="claim-link" data-claim-goto-profile>„Meine Abrechnungsdaten“</a> eintragen.</p>'}
-
     <article class="session-card claim-sum">
-      <div class="claim-sum-row"><span>Stunden</span><strong>${esc(d.totalHours)}</strong></div>
-      <div class="claim-sum-row"><span>Betrag</span><strong>${esc(d.amountText)} €</strong></div>
-      ${d.forms.map(renderClaimForm).join('')}
+      <div class="claim-sum-row claim-sum-hours"><span>Stunden</span><strong>${esc(d.totalHours)}</strong></div>
+      <div class="claim-sum-row"><span>Rechenbetrag</span><span>${esc(d.amountText)} €</span></div>
+      ${p.waiver ? '<p class="settings-note">Du verzichtest auf die Auszahlung.</p>' : ''}
       ${d.capped ? '<p class="claim-hint">Die Quartalsgrenze ist erreicht. Mehr zahlt der Verein in einem Quartal nicht aus, die Stunden stehen trotzdem vollständig auf dem Beleg.</p>' : ''}
+      ${p.complete ? '' : '<p class="claim-hint" role="status">Für den Beleg fehlt noch deine Anschrift. <a href="#claimProfile" class="claim-link" data-claim-goto-profile>Jetzt eintragen</a></p>'}
+      ${renderClaimStatus(d)}
     </article>
 
-    ${renderClaimStatus(d)}
-
-    ${claim.activity === 'new' ? renderClaimActivityForm(null) : (d.editable ? '<button type="button" class="btn btn-secondary claim-add" data-claim-new>+ Eintrag hinzufügen</button>' : '')}
-
-    <h3 class="team-sub">Trainings</h3>
-    <div class="claim-list">${sessions}</div>
-
-    <h3 class="team-sub">Weitere Einsätze</h3>
-    <div class="claim-list">${activities}</div>
+    ${claimFold('sessions', count === 0 ? 'Trainings' : count === 1 ? '1 Training' : `${count} Trainings`, count === 0 ? 'keine' : off ? `${off} nicht geleitet` : 'alle geleitet',
+      `${d.forms.map(renderClaimForm).join('')}<div class="claim-list">${sessions}</div>`)}
+    ${claimFold('activities', 'Weitere Einsätze', d.activities.length ? String(d.activities.length) : 'keine', `<div class="claim-list">${activities}</div>`)}
+    ${claim.activity === 'new' ? renderClaimActivityForm(null) : (d.editable ? '<button type="button" class="btn btn-secondary claim-add" data-claim-new>+ Einsatz hinzufügen</button>' : '')}
 
     ${renderClaimProfile(p)}
   `;
   bindClaims(body);
   bindSignaturePad(body);
+}
+
+// Eingeklappter Bereich. Was offen ist, bleibt nach dem Speichern offen (claimFoldsOpen).
+const claimFoldsOpen = new Set();
+
+function claimFold(key, title, value, inner, id = '') {
+  return `
+    <details${id ? ` id="${id}"` : ''} class="settings-section claim-fold" data-claim-fold="${key}"${claimFoldsOpen.has(key) ? ' open' : ''}>
+      <summary><span class="me-row"><span>${esc(title)}</span><span class="settings-section-value">${esc(value)}</span></span></summary>
+      <div class="settings-section-body">${inner}</div>
+    </details>`;
 }
 
 function renderClaimForm(form) {
@@ -280,9 +290,7 @@ function renderClaimActivityForm(a) {
 
 function renderClaimProfile(p) {
   const name = `${p.firstName || ''} ${p.lastName || ''}`.trim();
-  return `
-    <details id="claimProfile" class="orga-details claim-profile"${p.complete ? '' : ' open'}>
-      <summary>Meine Abrechnungsdaten${p.complete ? ' ✓' : ''}</summary>
+  return `${claimFold('profile', 'Meine Abrechnungsdaten', p.complete ? 'vollständig' : 'Anschrift fehlt', `<div class="claim-profile">
       <p class="settings-note">Nur für die Abrechnung. Name aus deinem Profil: ${esc(name)}.</p>
       <label class="claim-label" for="claimStreet">Straße und Hausnummer</label>
       <input id="claimStreet" class="demo-selector" type="text" maxlength="100" autocomplete="street-address" value="${esc(p.street)}">
@@ -303,13 +311,20 @@ function renderClaimProfile(p) {
       <label class="claim-toggle claim-fixed"><input type="checkbox" checked disabled> Steuerbefreiung nach § 3 Nr. 26 EStG in der gesamten Höhe von ${esc(p.taxExemption ? p.taxExemption.maxText : '3.300,00')} €</label>
       <p class="settings-note">Die IBAN zeigt die App nach dem Speichern nur noch als *** und die letzten vier Zeichen. Vollständig steht sie nur auf dem Beleg.</p>
       <button type="button" class="btn btn-primary claim-wide" data-claim-profile-save>Abrechnungsdaten speichern</button>
-    </details>
-    ${renderSignatureBox()}`;
+      </div>`, 'claimProfile')}
+    ${claimFold('signature', 'Meine Unterschrift', claim.signature ? 'gespeichert' : 'noch keine', renderSignatureBox())}`;
 }
 
 // --- Aktionen ---
 
 function bindClaims(body) {
+  body.querySelectorAll('[data-claim-fold]').forEach(fold => fold.addEventListener('toggle', () => {
+    // Ein ersetzter Bereich meldet sich noch einmal, der zählt nicht mehr
+    if (!fold.isConnected) return;
+    if (fold.open) claimFoldsOpen.add(fold.dataset.claimFold);
+    else claimFoldsOpen.delete(fold.dataset.claimFold);
+  }));
+  body.querySelectorAll('[data-claim-fix-profile]').forEach(btn => btn.addEventListener('click', () => { claimFoldsOpen.add('profile'); claimGo(null); }));
   body.querySelectorAll('[data-claim-shift]').forEach(btn => btn.addEventListener('click', () => claimShiftQuarter(Number(btn.dataset.claimShift))));
   body.querySelectorAll('[data-claim-led]').forEach(box => box.addEventListener('change', () => claimSetLed(box.dataset.claimLed, box.checked, box)));
   body.querySelectorAll('[data-claim-adjust]').forEach(btn => btn.addEventListener('click', () => { claim.adjust = btn.dataset.claimAdjust; claim.activity = null; renderClaims(); }));
@@ -320,13 +335,14 @@ function bindClaims(body) {
     event.preventDefault();
     const target = body.querySelector('#claimProfile');
     if (!target) return;
+    claimFoldsOpen.add('profile');
     target.open = true;
     // Below the sticky header, whatever its height (demo bar, user line)
     const header = document.querySelector('header');
     const top = target.getBoundingClientRect().top + window.scrollY - (header ? header.getBoundingClientRect().bottom : 0) - 12;
     window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }));
-  body.querySelectorAll('[data-claim-new]').forEach(btn => btn.addEventListener('click', () => { claim.activity = 'new'; claim.adjust = null; renderClaims(); }));
+  body.querySelectorAll('[data-claim-new]').forEach(btn => btn.addEventListener('click', () => { claim.activity = 'new'; claim.adjust = null; claimFoldsOpen.add('activities'); renderClaims(); }));
   body.querySelectorAll('[data-claim-edit]').forEach(btn => btn.addEventListener('click', () => { claim.activity = btn.dataset.claimEdit; claim.adjust = null; renderClaims(); }));
   body.querySelectorAll('[data-claim-delete]').forEach(btn => btn.addEventListener('click', () => claimDeleteActivity(btn.dataset.claimDelete)));
   body.querySelectorAll('[data-claim-activity-save]').forEach(btn => btn.addEventListener('click', claimSaveActivity));
@@ -510,23 +526,23 @@ function renderClaimStatus(d) {
   let inner;
   if (frozen.length) {
     inner = frozen.map(c => `
-      <div class="claim-sum-row"><span>${frozen.length > 1 ? esc(CLAIM_FORM_TITLES[c.form] || c.form) + ': ' : ''}${esc(CLAIM_STATUS_TEXT[c.status])}</span><strong>${esc(c.amountText)} €</strong></div>
+      <div class="claim-sum-row"><span>${frozen.length > 1 ? esc(CLAIM_FORM_TITLES[c.form] || c.form) + ': ' : ''}${esc(CLAIM_STATUS_TEXT[c.status])}</span>${frozen.length > 1 ? `<strong>${esc(c.amountText)} €</strong>` : ''}</div>
       <p class="settings-note">${esc(c.totalHours)} Std. · eingereicht am ${esc(claimWhen(c.submittedAt))}${c.approvedAt ? ` · gegengezeichnet am ${esc(claimWhen(c.approvedAt))}` : ''}</p>`).join('') +
       '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="sign">Beleg ansehen</button>' +
       (frozen.every(c => c.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') +
       claimPdfButtons(frozen);
   } else if (d.quarterOver) {
     const late = d.today > d.deadlines.trainer;
-    inner = `<p class="${late ? 'claim-hint' : 'settings-note'}">Das Quartal ist vorbei. ${late ? `Die Frist war der ${esc(germanDate(d.deadlines.trainer))}, bitte jetzt unterschreiben.` : `Bitte bis zum ${esc(germanDate(d.deadlines.trainer))} unterschreiben.`}</p>
-      <button type="button" class="btn btn-primary claim-wide" data-claim-page="sign">Beleg ansehen und unterschreiben</button>`;
+    inner = `${late ? `<p class="claim-hint">Die Frist war der ${esc(germanDate(d.deadlines.trainer))}. Bitte jetzt prüfen und unterschreiben.</p>` : ''}
+      <button type="button" class="btn btn-primary claim-wide" data-claim-page="sign">Beleg prüfen</button>
+      <p class="settings-note">Unterschreiben kommt erst nach der Vorschau.</p>`;
   } else {
     inner = `<p class="settings-note">Unterschreiben und Einreichen geht ab dem ${esc(germanDate(claimDayAfter(d.quarter.to)))}.</p>`;
   }
-  return `<article class="session-card claim-status">
-      <h3 class="claim-card-title">Beleg</h3>
+  return `<div class="claim-status">
       ${returned ? `<p class="claim-hint" role="status">Zurückgeschickt: ${esc(returned.returnReason)}. Bitte korrigieren und neu unterschreiben.</p>` : ''}
       ${inner}
-    </article>`;
+    </div>`;
 }
 
 // A tap on a sub page gets a history entry, so the back button of the phone goes back one page (Navigation 2.0, Phase 5)
@@ -587,8 +603,16 @@ function renderClaimSignPage() {
     ${pv.forms.length > 1 ? `<h3 class="team-sub">${esc(CLAIM_FORM_TITLES[f.form] || f.form)}</h3>` : ''}
     <p class="settings-note">${esc(CLAIM_STATUS_TEXT[f.status] || f.status)} · ${esc(f.totalHours)} Std. · ${esc(f.amountText)} €</p>
     ${claimFrame(f.html)}`).join('');
-  const problems = pv.problems.length
-    ? `<div class="claim-hint" role="status"><strong>Unterschreiben geht noch nicht:</strong><ul>${pv.problems.map(p => `<li>${esc(CLAIM_PROBLEM_TEXT[p] || p)}</li>`).join('')}</ul></div>` : '';
+  // Eine fehlende Unterschrift ist kein Umweg: das Feld dafür steht unter der Vorschau
+  const open = pv.problems.filter(p => p !== 'SIGNATURE_MISSING');
+  const problems = open.length
+    ? `<div class="claim-hint" role="status"><strong>Unterschreiben geht noch nicht:</strong><ul>${open.map(p => `<li>${esc(CLAIM_PROBLEM_TEXT[p] || p)}</li>`).join('')}</ul>
+      ${open.includes('PROFILE_INCOMPLETE') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-fix-profile>Anschrift eintragen</button>' : ''}</div>` : '';
+  const draw = pv.problems.includes('SIGNATURE_MISSING') ? `
+    <article class="session-card claim-form">
+      <h3 class="claim-card-title">Deine Unterschrift fehlt noch</h3>
+      ${renderSignatureBox()}
+    </article>` : '';
   const sign = pv.canSubmit ? `
     <article class="session-card claim-form">
       <label class="claim-label" for="claimPlace">Ort</label>
@@ -605,7 +629,7 @@ function renderClaimSignPage() {
     <h3 class="team-sub">Beleg ${pv.quarter.quarter}. Quartal ${pv.quarter.year}</h3>
     ${problems}
     ${forms || '<p class="settings-note">Kein Beleg für dieses Quartal.</p>'}
-    ${sign}${frozen}`;
+    ${draw}${sign}${frozen}`;
 }
 
 function renderClaimReviewPage() {
@@ -741,8 +765,7 @@ function claimSignatureImg(image) {
 function renderSignatureBox() {
   const drawing = claim.drawing || !claim.signature;
   return `
-    <details class="orga-details claim-signature"${claim.signature && !claim.drawing ? '' : ' open'}>
-      <summary>Meine Unterschrift${claim.signature ? ' ✓' : ''}</summary>
+    <div class="claim-signature">
       <p class="settings-note">Einmal zeichnen, danach unterschreibst du jeden Beleg mit einem Tipp. Jede Verwendung hält die App mit Uhrzeit fest. Bereits unterschriebene Belege behalten ihre Unterschrift.</p>
       ${drawing ? `
         <canvas id="claimPad" class="claim-pad" width="600" height="200" aria-label="Feld zum Unterschreiben mit dem Finger"></canvas>
@@ -756,7 +779,7 @@ function renderSignatureBox() {
           <button type="button" class="btn btn-secondary" data-claim-sig-new>Neu zeichnen</button>
           <button type="button" class="btn btn-secondary" data-claim-sig-delete>Löschen</button>
         </div>`}
-    </details>`;
+    </div>`;
 }
 
 function bindSignaturePad(body) {

@@ -246,7 +246,7 @@ button.switch-row { font-weight: 700; margin-bottom: 4px; }
 .switch-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .switch-track { position: relative; flex: none; width: 52px; height: 30px; border-radius: 34px; background: var(--gray-300); transition: background 0.25s; }
 .switch-track::after { content: ""; position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--union-white); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.25s; }
-.switch-input:checked + .switch-track, .switch-row[aria-checked="true"] .switch-track { background: var(--union-red); }
+.switch-input:checked + .switch-track, .switch-row[aria-checked="true"] .switch-track { background: var(--success-green); }
 .switch-input:checked + .switch-track::after, .switch-row[aria-checked="true"] .switch-track::after { transform: translateX(22px); }
 .switch-input:focus-visible + .switch-track, button.switch-row:focus-visible .switch-track { outline: 3px solid var(--info-blue); outline-offset: 2px; }
 button.switch-row:focus-visible { outline: none; }
@@ -272,7 +272,6 @@ h2.section-title .info-btn { margin: -12px auto -12px 0; }
 .ranking-member-name { flex: 1 1 100%; font-weight: 600; }
 .ranking-member input { width: 90px; padding: 10px; font-size: 0.9rem; }
 .ranking-member select { flex: 1; min-width: 0; padding: 10px; font-size: 0.9rem; }
-#notificationBox { margin-top: 14px; }
 #notificationCategories { margin-top: 8px; }
 .sync-hint { color: #fff; font-size: 0.75rem; opacity: 0.85; }
 .session-view-hint { font-size: 0.85rem; color: var(--gray-600, #555); margin: 0 0 10px; }
@@ -776,12 +775,19 @@ h2.section-title {
   box-shadow: 0 1px 3px rgba(0,0,0,0.25);
 }
 
+/* On is green with a check mark, red looked like "off" (outside review 23.12.2026) */
 input:checked + .slider {
-  background-color: var(--union-red);
+  background-color: var(--success-green);
 }
 
 input:checked + .slider:before {
   transform: translateX(22px);
+}
+input:checked + .slider:before, .switch-input:checked + .switch-track::after, .switch-row[aria-checked="true"] .switch-track::after {
+  content: "✓";
+  color: var(--success-green);
+  font: 900 14px/22px system-ui, sans-serif;
+  text-align: center;
 }
 
 /* The hidden checkbox shows where the keyboard is (outside review, M4) */
@@ -1713,7 +1719,7 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .profile-avatar-title { margin: 0; font-weight: 800; color: var(--gray-900, #0F172A); }
 .profile-avatar-pilot { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--gray-100); color: var(--gray-700); font-size: 0.7rem; font-weight: 700; vertical-align: middle; }
 .profile-avatar-label { margin: 12px 0 6px; font-size: 0.85rem; font-weight: 700; color: var(--gray-700); }
-.avatar-colors { display: grid; grid-template-columns: repeat(6, 44px); gap: 8px; }
+.avatar-colors { display: flex; flex-wrap: wrap; gap: 8px; }
 .avatar-color { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--union-white); box-shadow: 0 0 0 1px var(--gray-200); cursor: pointer; padding: 0; }
 .avatar-color.is-on { box-shadow: 0 0 0 3px var(--gray-900, #0F172A); }
 .avatar-faces { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1733,7 +1739,7 @@ header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 .profile-photo[hidden] { display: none; }
 .profile-photo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; }
 .profile-photo-actions .settings-note { flex-basis: 100%; margin: 0; }
-.profile-photo-actions .btn { min-height: 44px; padding: 0 14px; white-space: nowrap; font-size: 0.9rem; width: auto; }
+.profile-photo-actions .btn { min-height: 44px; padding: 0 14px; font-size: 0.9rem; width: auto; }
 /* Small cards: the faces get their own row below, a bit smaller, still six per row from the right */
 .wk-compact .wk-faces { grid-column: 1 / -1; grid-template-columns: repeat(6, 28px); gap: 5px; margin: 6px 0 0; }
 .wk-compact .wk-faces .avatar { width: 28px; height: 28px; font-size: 0.7rem; }
@@ -1747,6 +1753,7 @@ header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 .claim-quarter-title span { font-size: 0.8rem; color: var(--gray-600); }
 .claim-hint { margin: 8px 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warning-amber-light); color: #92400e; font-size: 0.88rem; }
 .claim-sum { display: grid; gap: 6px; }
+.claim-sum .claim-hint { margin: 4px 0; }
 .claim-sum::before { background-color: var(--union-red); }
 .claim-sum-row { display: flex; justify-content: space-between; gap: 12px; font-size: 1.05rem; }
 .claim-sum-small { font-size: 0.88rem; color: var(--gray-600); }
@@ -1764,10 +1771,10 @@ header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 .claim-form { display: grid; gap: 4px; }
 .claim-row.claim-form { grid-template-columns: 1fr; }
 .claim-label { display: block; margin-top: 8px; font-size: 0.85rem; font-weight: 600; }
-.claim-form .demo-selector, .claim-profile .demo-selector { width: 100%; padding: 10px; font-size: 0.95rem; box-sizing: border-box; }
+.claim-form .demo-selector, .claim-profile .demo-selector { width: 100%; min-height: 44px; padding: 10px; font-size: 0.95rem; box-sizing: border-box; }
 .claim-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.claim-small { min-height: 40px; padding: 6px 12px; font-size: 0.85rem; }
-.claim-toggle { display: flex; gap: 8px; align-items: center; font-size: 0.88rem; min-height: 40px; }
+.claim-small { min-height: 44px; padding: 6px 12px; font-size: 0.85rem; }
+.claim-toggle { display: flex; gap: 8px; align-items: center; font-size: 0.88rem; min-height: 44px; }
 .claim-fixed { color: var(--gray-600); align-items: flex-start; }
 .claim-fixed input { margin-top: 3px; }
 .claim-changed { color: var(--gray-600); font-size: 0.85rem; }
@@ -1777,13 +1784,23 @@ header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 .claim-wide { width: 100%; margin-top: 12px; }
 .claim-card-title { margin: 0 0 4px; font-size: 1rem; }
 .claim-status { display: grid; gap: 6px; }
-.claim-status::before { background-color: var(--union-red); }
+.claim-status .settings-note, .claim-sum > .settings-note { margin: 0; }
+.claim-status .claim-wide { margin-top: 4px; }
+.claim-sum-hours { align-items: baseline; }
+.claim-sum-hours strong { font-size: 1.6rem; line-height: 1.2; }
+/* Closed parts of the own claim, same look as the rows on Ich */
+.claim-fold { margin: 12px 0 0; }
+.claim-fold > summary { min-height: 56px; box-sizing: border-box; padding-top: 6px; padding-bottom: 6px; }
+.claim-sum-row > :last-child { flex: none; white-space: nowrap; }
+.claim-fold > .settings-section-body { padding-bottom: 14px; }
+.claim-fold .claim-list { margin-top: 10px; }
+.claim-toggle input { flex: none; width: 20px; height: 20px; margin: 0; }
 .claim-doc { width: 100%; height: 70vh; min-height: 420px; border: 1px solid var(--gray-200); border-radius: var(--radius-sm); background: #fff; margin: 6px 0 10px; }
 .claim-pad { display: block; width: 100%; aspect-ratio: 3 / 1; border: 1.5px dashed var(--gray-300); border-radius: var(--radius-sm); background: #fff; touch-action: none; }
 .claim-signature-img { display: block; max-width: 100%; max-height: 90px; margin: 6px 0; background: #fff; border-bottom: 1px solid var(--gray-300); }
 .claim-review-row { grid-template-columns: 1fr auto auto; }
 .claim-hint ul { margin: 4px 0 0; padding-left: 18px; }
-.claim-link { color: inherit; font-weight: 600; text-decoration: underline; }
+.claim-link { display: flex; width: fit-content; align-items: center; min-height: 44px; color: inherit; font-weight: 600; text-decoration: underline; }
 
 /* Line symbols (sprite in index.html). One stroke width, current text colour, the same on every phone. */
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -1823,6 +1840,28 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .link-card-text span { font-size: 0.85rem; color: var(--gray-600); }
 .link-card-chev { flex: none; width: 18px; height: 18px; color: var(--gray-500, #64748b); }
 #meMain .link-card { margin: 0 0 12px; }
+/* Ich: the own card on top, then one white list per group. The big install box stays away, the last row offers the same. */
+body:has(#tab-settings.active) .install-box { display: none; }
+.me-card > summary { min-height: 80px; gap: 14px; padding-top: 10px; padding-bottom: 10px; }
+.me-card-avatar .avatar { width: 56px; height: 56px; font-size: 1.15rem; }
+.me-card-avatar { flex: none; display: flex; }
+.me-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.me-card-text strong { font-size: 1.15rem; font-weight: 800; }
+.me-card-text span { font-size: 0.85rem; font-weight: 400; color: var(--gray-600); }
+.me-group { margin: 18px 0 0; }
+.me-group:not(:has(> .me-group-list > :not([hidden]))) { display: none; }
+.me-group-title { margin: 0 4px 6px; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gray-600); }
+.me-group-list { background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-md); overflow: hidden; }
+.me-group-list > .settings-section, #meMain .me-group-list > .link-card { margin: 0; border: 0; border-radius: 0; }
+.me-group-list > .link-card[hidden] { display: none; }
+#meMain .me-group-list > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid var(--gray-200); }
+/* Title left, value right; with large type the value moves below the title instead of over it */
+.me-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px; flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.me-row > span { min-width: 0; margin: 0; hyphens: auto; }
+.me-group-list > .settings-section > summary, #meMain .me-group-list > .link-card { min-height: 56px; gap: 12px; padding: 6px 14px; box-sizing: border-box; }
+#meMain .me-group-list .link-card-text strong { font-weight: 700; }
+#meMain .me-group-list > .link-card > .link-card-icon, #meMain .me-group-list > * > summary > .settings-section-icon, #meMain .me-group-list > * > summary > .settings-section-icon > svg.i { display: block; flex: none; width: 22px; height: 22px; font-size: 1rem; color: var(--gray-600); }
+.me-group-list > .link-card:focus-visible { outline-offset: -2px; }
 .erfolge-switch button[aria-pressed="true"] { color: var(--union-white); background: var(--union-red); border-color: var(--union-red); }
 .erfolge-switch button { flex: 1 1 0; }
 .orga-todo { margin-bottom: 4px; }

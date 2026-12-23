@@ -2629,6 +2629,7 @@ function applyUser(me) {
   // Abrechnung nur mit dem Schalter, für Trainer und Admins
   document.getElementById('meClaimsCard').hidden = !(canManage && featureOn('trainerAbrechnung'));
   document.getElementById('feedbackCard').hidden = !featureOn('meldungen');
+  document.getElementById('helpTitle').textContent = featureOn('meldungen') ? 'Hilfe und Problem melden' : 'Hilfe';
   document.getElementById('orgaMenuClaimReview').hidden = !(me.role === 'ADMIN' && featureOn('trainerAbrechnung'));
   document.getElementById('orgaMenuKnowledge').hidden = !me.canKnowledge;
   // Same group as Team-Wissen: trainers, board and admins. The tournament app has its own club key for writing.
@@ -2774,7 +2775,28 @@ function openSettings() {
   syncSettingsDialog();
   loadProfileBox();
   loadNotificationBox();
+  loadPrefValue();
   if (typeof loadCertificatesBox === 'function') loadCertificatesBox();
+}
+
+// The days of the automatic sign-ups next to their row on Ich, "Mo, Do". Without an answer the row just stays without a value.
+async function loadPrefValue() {
+  const parts = {};
+  const draw = () => {
+    if (!parts.templates || !parts.prefs || !state.currentUser) return;
+    document.getElementById('mePrefValue').textContent = prefDaysText(parts.templates, parts.prefs);
+  };
+  // Own slots: the page itself may read the same at the same time. setPreferences drops the kept answer.
+  const options = slot => ({ always: true, slot, reuseMs: 10 * 60 * 1000, freshness: () => {} });
+  await Promise.all([
+    cachedRead('listTemplates', {}, data => { parts.templates = data.templates; draw(); }, options('mePrefTemplates')),
+    cachedRead('getPreferences', {}, data => { parts.prefs = data; draw(); }, options('mePrefs'))
+  ]).catch(() => {});
+}
+
+function prefDaysText(templates, prefs) {
+  const days = new Set(templates.filter(t => t.active && prefs[t.templateId] === true).map(t => Number(t.weekdayIso)));
+  return [...days].sort((a, b) => a - b).map(day => ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][day]).join(', ') || 'Keine';
 }
 
 // Typed into "Meine Daten" but not sent: leaving asks first
@@ -2843,6 +2865,7 @@ function renderProfileBox(profile) {
     state.currentUser.firstName = profile.firstName;
     state.currentUser.lastName = profile.lastName;
     dom.userName.textContent = profile.firstName;
+    renderMeCard();
   }
 }
 
@@ -3376,8 +3399,6 @@ function renderInstallHint() {
   dom.installBox.hidden = !text || installHintWasClosed();
   dom.installBtn.hidden = !installPrompt;
   dom.installGearBtn.hidden = running || !installPrompt;
-  // The button sits in the help section, which then opens by itself
-  if (!dom.installGearBtn.hidden) document.getElementById('helpSection').open = true;
 }
 
 async function startInstall() {
@@ -3587,7 +3608,18 @@ function mascotHtml(avatar, cls = '', name = '') {
   return `<span class="avatar avatar-mascot ${cls}"${label}${tint}>${layers}</span>`;
 }
 
+// Top of Ich: picture, mascot or initials with the full name. Always drawn together with the header.
+function renderMeCard() {
+  const me = state.currentUser;
+  const name = me ? `${me.firstName} ${me.lastName}`.trim() : '';
+  document.getElementById('meName').textContent = name;
+  document.getElementById('meCardHint').textContent = isYouthMember() ? 'Maskottchen und Profildaten' : 'Bild und Profildaten';
+  document.getElementById('meAvatar').innerHTML = me ? avatarHtml({ playerId: me.playerId, name, initials: `${(me.firstName || '').charAt(0)}${(me.lastName || '').charAt(0)}`.toUpperCase() }) : '';
+  if (!me) document.getElementById('mePrefValue').textContent = '';
+}
+
 function renderHeaderAvatar() {
+  renderMeCard();
   const me = state.currentUser;
   const photo = me && state.photos[me.playerId];
   const mascot = me && !photo && mascotHtml(state.avatars[me.playerId], 'avatar-head');
@@ -6174,7 +6206,6 @@ dom.inviteCode.addEventListener('keydown', e => {
 
 function showAppVersion() {
   const server = state.serverVersion ? ` · Server ${state.serverVersion}` : '';
-  document.getElementById('appVersionValue').textContent = `Version ${APP_VERSION}`;
   document.getElementById('appVersionNote').textContent = `App-Version ${APP_VERSION}${server}. Nenn ${server ? 'beides' : 'sie'} bitte mit, wenn du einen Fehler meldest. Ist die App-Version älter als erwartet: App ganz schließen und neu öffnen.`;
 }
 
