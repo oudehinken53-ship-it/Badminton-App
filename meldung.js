@@ -406,7 +406,7 @@ async function refreshFeedbackCount() {
     if (!isLatest()) return;
     state.feedbackOpenCount = inbox.open.length;
     const count = document.getElementById('orgaMenuFeedbackCount');
-    if (count) count.textContent = inbox.open.length > 0 ? `${inbox.open.length} neu` : 'Fehler, Fragen und Ideen der Mitglieder';
+    if (count) count.textContent = inbox.open.length > 0 ? `${inbox.open.length} neu` : 'Fehler, Fragen und Ideen';
     if (typeof renderOrgaTodo === 'function') renderOrgaTodo();
     return true;
   } catch {
@@ -457,7 +457,7 @@ function renderFeedbackInbox() {
   const box = document.getElementById('feedbackInbox');
   const { open, done, keepDays } = fb.inbox;
   const count = document.getElementById('orgaMenuFeedbackCount');
-  if (count) count.textContent = open.length > 0 ? `${open.length} neu` : 'Fehler, Fragen und Ideen der Mitglieder';
+  if (count) count.textContent = open.length > 0 ? `${open.length} neu` : 'Fehler, Fragen und Ideen';
   box.innerHTML = `
     ${open.length ? open.map(feedbackEntryHtml).join('') : '<p class="settings-note">Keine offene Meldung.</p>'}
     ${done.length ? `<details class="settings-section"><summary>Erledigt (${done.length})</summary><div class="settings-section-body">${done.map(feedbackEntryHtml).join('')}</div></details>` : ''}
