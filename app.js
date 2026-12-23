@@ -676,6 +676,7 @@ async function sendApiOnce(action, data) {
     }
     throw unclear(result.code || 'BACKEND_ERROR');
   }
+  if (result.timing?.ageMs > 0 && result.data && typeof result.data === 'object') answerAges.set(result.data, result.timing.ageMs);
   if (result.deviceToken) saveDeviceToken(result.deviceToken);
   if (writing) markWritten(action);
   return result.data;
@@ -695,6 +696,9 @@ const OLD_READ_CACHE_KEYS = ['bms_read_cache'];
 const READ_CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const readCache = new Map();
 const latestRead = new Map();
+// Age of an answer the Worker handed out as its old state (STALE), so that it is not shown as of now
+const answerAges = new WeakMap();
+const answerTime = data => Date.now() - ((data && typeof data === 'object' && answerAges.get(data)) || 0);
 let pendingRefreshes = 0;
 // Counts saves. A read that started before a save may carry the state from before it.
 let writeGeneration = 0;
@@ -833,7 +837,7 @@ async function cachedRead(action, data, apply, options = {}) {
     }
     if (!current) return;
     if (!options.privateView) {
-      const entry = { data: options.keep ? options.keep(fresh) : fresh, at: Date.now(), stored: STORED_READS.has(action) };
+      const entry = { data: options.keep ? options.keep(fresh) : fresh, at: answerTime(fresh), stored: STORED_READS.has(action) };
       readCache.set(key, entry);
       const alias = options.alias?.(fresh);
       if (alias) readCache.set(action + JSON.stringify(alias) + ownerScope, entry);
@@ -843,7 +847,7 @@ async function cachedRead(action, data, apply, options = {}) {
     if (latestRead.get(slot) === ticket && (changed || options.always)) await apply(fresh, false, current);
     if (identity !== state.deviceToken || generation !== writeGeneration) return;
     if (latestRead.get(slot) === ticket && current) options.verified?.();
-    if (latestRead.get(slot) === ticket) tell({ at: Date.now(), stale: false });
+    if (latestRead.get(slot) === ticket) tell({ at: answerTime(fresh), stale: false });
     return fresh;
   } catch (err) {
     if (ownerScope !== scope() || identity !== state.deviceToken || latestRead.get(slot) !== ticket) return;
