@@ -6503,7 +6503,8 @@ function renderKnowledgeLinks() {
 
 function renderKnowledgeForm(body) {
   const edit = knowledge.editing;
-  const categories = Array.from(new Set(knowledge.articles.map(article => article.category)));
+  // Only categories in use: one that is left in the archive alone is no choice any more
+  const categories = Array.from(new Set(knowledge.articles.filter(article => article.status !== 'ARCHIVED' || article.id === edit.id).map(article => article.category)));
   const own = edit.newCategory || categories.length === 0;
   const conflict = knowledge.conflict;
   const choice = (value, label, checked) => `<label class="knowledge-pick"><input type="radio" name="knowledgeCategoryPick" value="${esc(value)}" required${checked ? ' checked' : ''}><span>${esc(label)}</span></label>`;
@@ -6580,7 +6581,7 @@ function startKnowledgeEdit(article) {
     id: article ? article.id : '',
     expectedVersion: article ? article.version : '',
     title: article ? article.title : '',
-    category: article ? article.category : knowledge.category,
+    category: article ? article.category : knowledge.showArchived ? '' : knowledge.category,
     newCategory: false,
     body: article ? article.body : '',
     links: article ? article.links.map(link => ({ label: link.label || '', url: link.url })) : [],
@@ -6633,11 +6634,12 @@ function continueKnowledgeList(event) {
   else field.setRangeText(`\n${mark[1] || `${Number(mark[2]) + 1}.`} `, at, at, 'end');
 }
 
-async function loadKnowledge() {
+// keep: after saving or archiving the page stays as it is until the new answer is there, never empty in between
+async function loadKnowledge(keep = false) {
   const isLatest = appPerf.guard('loadKnowledge', true);
   const body = document.getElementById('knowledgeBody');
-  const reuse = state.currentUser?.canKnowledge && state.knowledgeReady?.();
-  if (!knowledge.editing) {
+  const reuse = keep || (state.currentUser?.canKnowledge && state.knowledgeReady?.());
+  if (!knowledge.editing && !keep) {
     if (reuse) renderKnowledge();
     else body.innerHTML = '';
   }
@@ -6702,7 +6704,7 @@ async function saveKnowledge() {
       showKnowledgePage();
       focusPage();
     }
-    await loadKnowledge();
+    await loadKnowledge(true);
   } catch (err) {
     edit.saving = false;
     button.disabled = false;
@@ -6756,7 +6758,7 @@ async function setKnowledgeArchived(article, archived) {
   } catch (err) {
     showToast(err.message);
   }
-  if (state.activeTab === 'knowledge') await loadKnowledge();
+  if (state.activeTab === 'knowledge') await loadKnowledge(true);
 }
 
 document.getElementById('knowledgeBody').addEventListener('click', event => {
