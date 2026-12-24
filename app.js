@@ -3725,14 +3725,47 @@ function facesHtml(session, size) {
   return `<div class="wk-faces" role="list" aria-label="Zusagen">${signups.map(p => `<span role="listitem">${avatarHtml(p)}</span>`).join('')}</div>`;
 }
 
+const RING_ON_CARD = 84;
+// Where somebody has swiped to stays, also when the week is drawn again
+const ringScroll = new Map();
+
+// Yourself first, then the highest level first, without a ring at the end (user decision 24.12.2026).
+// On the same level the order of the sign-ups stays.
+function ringOrder(signups, ownId) {
+  const rank = p => (p.playerId === ownId ? 100 : Number(p.achv && p.achv.level) || 0);
+  return signups.slice().sort((a, b) => rank(b) - rank(a));
+}
+
+// First names, with the initial of the last name when two are called the same
+function ringName(person, signups) {
+  const parts = p => String(p.name || '').trim().split(/\s+/);
+  const [first, ...rest] = parts(person);
+  const twice = signups.some(p => p !== person && parts(p)[0] === first);
+  return twice && rest.length ? `${first} ${rest[rest.length - 1].charAt(0)}.` : first;
+}
+
 function ringFacesHtml(signups) {
-  const items = signups.map(p => {
+  const ownId = state.currentUser ? state.currentUser.playerId : null;
+  const items = ringOrder(signups, ownId).map(p => {
     const name = p.name || '';
-    if (!p.achv) return `<span role="listitem" class="ring-plain">${avatarHtml(p)}</span>`;
-    const ring = window.BmsRing.html(p.achv, avatarHtml(p, 'avatar-in-ring'), 48);
-    return `<span role="listitem"><button class="ring-btn" type="button" data-player="${esc(p.playerId)}" aria-label="${esc(`${name} ansehen: ${window.BmsRing.describe(p.achv)}`)}">${ring}</button></span>`;
+    const label = `<span class="ring-name" aria-hidden="true">${esc(p.playerId === ownId ? 'Du' : ringName(p, signups))}</span>`;
+    if (!p.achv) return `<span role="listitem"><span class="ring-plain">${avatarHtml(p)}</span>${label}</span>`;
+    const ring = window.BmsRing.html(p.achv, avatarHtml(p, 'avatar-in-ring'), RING_ON_CARD);
+    return `<span role="listitem"><button class="ring-btn" type="button" data-player="${esc(p.playerId)}" aria-label="${esc(`${name} ansehen: ${window.BmsRing.describe(p.achv)}`)}">${ring}${label}</button></span>`;
   });
   return `<div class="wk-rings" role="list" aria-label="Zusagen">${items.join('')}</div>`;
+}
+
+// The card has its width only once it is on the page: then the old place comes back and the hint shows if needed
+function wireRingRow(card, sessionId) {
+  const row = card.querySelector('.wk-rings');
+  if (!row) return;
+  requestAnimationFrame(() => {
+    row.scrollLeft = ringScroll.get(sessionId) || 0;
+    const hint = card.querySelector('.wk-swipe');
+    if (hint) hint.hidden = row.scrollWidth <= row.clientWidth + 1;
+    row.addEventListener('scroll', () => ringScroll.set(sessionId, row.scrollLeft), { passive: true });
+  });
 }
 
 // The mascot of the pilot: the coloured base picture, glasses on top as SVG on the same 256 area.
@@ -3861,7 +3894,7 @@ function weekCard(session, size, tag) {
       <div class="wk-state">${stateHtml}</div>
       ${registrationButtonHtml(session)}
       ${attendanceLinkHtml(session)}
-      <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span></div>
+      <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span><span class="wk-swipe" aria-hidden="true" hidden>wischen →</span></div>
       ${facesHtml(session, 'big')}
     `;
   } else {
@@ -3908,6 +3941,7 @@ function wireWeekCard(card, session) {
   const button = card.querySelector('[data-target]');
   if (button) button.addEventListener('click', () => saveRegistration(button, session));
   card.querySelectorAll('[data-player]').forEach(ring => ring.addEventListener('click', () => openPlayerPage(ring.dataset.player)));
+  wireRingRow(card, session.sessionId);
 }
 
 // Sign-ups one after the other without waiting (AT-001, a member ticks three trainings in a row). Each click goes into
