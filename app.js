@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.20';
+const APP_VERSION = '3.21';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1336,6 +1336,62 @@ function demoTeamAccess(user) {
 }
 
 // Trainer duty of a youth session, the same fields as the server sends
+let demoKnowledgeStore = null;
+
+function demoKnowledge(action, data, user) {
+  if (user.role !== 'ORGANIZER' && user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+  if (!demoKnowledgeStore) {
+    const article = (id, title, category, body, links = [], status = 'ACTIVE') => ({ id, title, category, body, links, status, version: '1',
+      updatedAt: new Date(Date.now() - 20 * 86400000).toISOString(), updatedByName: 'Olaf Orga' });
+    const articles = [
+      article('kb-1', 'Bei Verletzungen', 'Jugend', '# Zuerst\n1. Erste Hilfe leisten\n2. Bei Bedarf 112 rufen\n3. Eltern anrufen\n\n# Danach\n- Unfall dem Vorstand melden\n- Verbandskasten auffüllen', [{ label: 'Unfallmeldung (Beispiel)', url: 'https://example.org/unfall' }]),
+      article('kb-2', 'Neue Kinder im Probetraining', 'Jugend', 'Neue Kinder dürfen zum Kennenlernen mitspielen.\n\nVor dem Training\n- Eltern kurz begrüßen\n- Leihschläger bereitlegen'),
+      article('kb-3', 'Aufbau und Abbau in der Halle', 'Training', 'Vor dem Training\n1. Halle aufschließen\n2. Netze aufbauen\n3. Bälle bereitlegen\n\nDanach\n- Netze abbauen\n- Licht aus und abschließen', [{ label: 'Hallenplan (Beispiel)', url: 'https://example.org/halle' }]),
+      article('kb-4', 'Bälle nachbestellen', 'Training', 'Wenn nur noch drei Rollen im Schrank liegen, dem Vorstand Bescheid geben.'),
+      article('kb-5', 'So gehen wir miteinander um', 'Verein', '1. Vorbild sein\n- Fair und respektvoll bleiben\n- Pünktlich da sein\n\n2. Alle mitnehmen\n- Jeden gleich behandeln\n- Lob vor Kritik'),
+      article('kb-6', 'Alter Hallenplan', 'Training', 'Gilt nicht mehr.', [], 'ARCHIVED')
+    ];
+    demoKnowledgeStore = { articles, history: articles.map(item => ({ ...item, action: 'CREATE' })), requests: new Map() };
+  }
+  const store = demoKnowledgeStore;
+  const find = id => store.articles.find(item => item.id === id);
+  const keep = (item, change) => {
+    Object.assign(item, { updatedAt: new Date().toISOString(), updatedByName: `${user.firstName} ${user.lastName}` });
+    store.history.push({ ...item, action: change });
+    return { article: { ...item } };
+  };
+  if (action === 'listKnowledgeArticles') {
+    return { articles: store.articles.map(item => ({ ...item })).sort((a, b) => a.category.localeCompare(b.category, 'de') || a.title.localeCompare(b.title, 'de')) };
+  }
+  if (action === 'getKnowledgeHistory') {
+    return { entries: store.history.filter(item => item.id === data.articleId).reverse()
+      .map(item => ({ version: item.version, action: item.action, title: item.title, category: item.category, body: item.body, links: item.links, editedAt: item.updatedAt, editedByName: item.updatedByName })) };
+  }
+  if (action === 'archiveKnowledgeArticle') {
+    const item = find(data.articleId);
+    if (!item) throw apiError('KNOWLEDGE_NOT_FOUND');
+    if (String(data.expectedVersion) !== item.version) throw apiError('KNOWLEDGE_CONFLICT');
+    Object.assign(item, { status: data.archived ? 'ARCHIVED' : 'ACTIVE', version: String(Number(item.version) + 1) });
+    return keep(item, data.archived ? 'ARCHIVE' : 'RESTORE');
+  }
+  if (store.requests.has(data.requestId)) return { article: { ...find(store.requests.get(data.requestId)) }, repeated: true };
+  if (!data.title.trim() || !data.category.trim() || !data.links.every(link => /^https?:\/\/\S+$/i.test(link.url))) throw apiError('INVALID_KNOWLEDGE_DATA');
+  const content = { title: data.title.trim(), category: data.category.trim(), body: data.body, links: data.links };
+  if (!data.articleId) {
+    const item = { id: `kb-${Date.now()}`, ...content, status: 'ACTIVE', version: '1' };
+    store.articles.push(item);
+    store.requests.set(data.requestId, item.id);
+    return keep(item, 'CREATE');
+  }
+  const item = find(data.articleId);
+  if (!item) throw apiError('KNOWLEDGE_NOT_FOUND');
+  if (item.status !== 'ACTIVE') throw apiError('KNOWLEDGE_ARCHIVED');
+  if (String(data.expectedVersion) !== item.version) throw apiError('KNOWLEDGE_CONFLICT');
+  Object.assign(item, content, { version: String(Number(item.version) + 1) });
+  store.requests.set(data.requestId, item.id);
+  return keep(item, 'EDIT');
+}
+
 function demoTrainers(session, user) {
   if (session.audience !== 'YOUTH' || session.status !== 'OPEN') return {};
   const ids = session.trainerIds || [];
@@ -1364,6 +1420,7 @@ async function runMockApi(action, data) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
       return { sessionView: 'ALL', features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge', 'urkunden'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+        canKnowledge: user.role === 'ORGANIZER' || user.role === 'ADMIN',
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
 
@@ -1899,6 +1956,13 @@ async function runMockApi(action, data) {
       return { sessionId: session.sessionId };
     }
 
+    // Trainer- und Vereinswissen: invented articles, the same rules as the server (canUseKnowledge_)
+    case 'listKnowledgeArticles':
+    case 'saveKnowledgeArticle':
+    case 'archiveKnowledgeArticle':
+    case 'getKnowledgeHistory':
+      return demoKnowledge(action, data, user);
+
     // Like handleGetTrainerSignups_: Jugendtermine des Jahres mit Trainer, ohne abgesagte (externe Prüfung B12)
     case 'getTrainerSignups': {
       if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
@@ -1971,6 +2035,7 @@ function switchTab(tabName) {
 // Sub pages get a history entry, so that the back button of the phone stays inside the app
 function navSnapshot() {
   return { tab: state.activeTab, orgaView: state.orgaView, sessionId: state.detailSessionId, playerId: state.playerPageId, teamPage: typeof team !== 'undefined' ? team.page : null,
+    knowledgePage: state.activeTab === 'knowledge' ? state.knowledgePage || null : null,
     // Sub pages of the claims (sign, review, a document) get their own history entry (Navigation 2.0, Phase 5)
     claimPage: typeof claim !== 'undefined' ? claim.page : null };
 }
@@ -2006,6 +2071,14 @@ window.addEventListener('popstate', event => {
     history.pushState(navSnapshot(), '');
     return;
   }
+  // From the form of an article back to the article or the list
+  const inKnowledge = state.activeTab === 'knowledge' && target.tab === 'knowledge';
+  if (inKnowledge && knowledge.editing && !mayLeaveSettings()) {
+    history.pushState(navSnapshot(), '');
+    return;
+  }
+  const otherKnowledgePage = inKnowledge && (target.knowledgePage || null) !== (state.knowledgePage || null);
+  state.knowledgePage = target.knowledgePage || null;
   const leavesSessionPage = state.detailSessionId && !target.sessionId;
   const sameTab = target.tab === state.activeTab;
   const otherPlayer = target.tab === 'player' && (target.playerId || null) !== state.playerPageId;
@@ -2013,6 +2086,7 @@ window.addEventListener('popstate', event => {
   if (!sameTab || otherPlayer) switchTab(target.tab);
   showOrgaView(target.orgaView || 'menu');
   showSessionPage(target.sessionId || null);
+  if (otherKnowledgePage) showKnowledgePage();
   // Mannschaft: zurück vom Spieltag zur Übersicht
   if (typeof team !== 'undefined' && team.page !== (target.teamPage || null)) {
     team.page = target.teamPage || null;
@@ -2604,7 +2678,9 @@ function resetPrivateViews() {
   state.orgaSessions = null;
   knowledge.articles = [];
   knowledge.editing = knowledge.conflict = null;
-  knowledge.query = '';
+  knowledge.query = knowledge.category = '';
+  knowledge.showArchived = false;
+  state.knowledgePage = null;
   document.getElementById('knowledgeBody').replaceChildren();
   dom.profileBox.hidden = true;
   clearProfileFields();
@@ -2880,6 +2956,7 @@ function profileIsDirty() {
 function unsavedWork() {
   if (state.activeTab === 'settings' && profileIsDirty()) return 'Deine Änderung an den Profildaten ist noch nicht gesendet.';
   if (state.activeTab === 'settings' && notificationsDirty()) return 'Deine Benachrichtigungen sind noch nicht gespeichert.';
+  if (state.activeTab === 'knowledge' && knowledgeDirty()) return 'Dein Artikel ist noch nicht gespeichert.';
   if (state.activeTab === 'preferences' && dom.prefDirty && !dom.prefDirty.hidden) return 'Deine automatischen Zusagen sind noch nicht gespeichert.';
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.answerDraft) return team.draft?.dirty ? 'Antworten und Aufstellung sind nicht gespeichert.' : 'Die Antworten sind noch nicht gespeichert.';
   if (state.activeTab === 'team' && typeof team !== 'undefined' && team.draft && team.draft.dirty) return 'Die Aufstellung ist nicht gespeichert.';
@@ -2898,6 +2975,7 @@ function mayLeaveSettings() {
   const unsaved = unsavedWork();
   if (unsaved && !confirm(`${unsaved} Verwerfen?`)) return false;
   if (unsaved && state.activeTab==='team' && typeof team!=='undefined') team.answerDraft=null;
+  if (state.activeTab === 'knowledge') knowledge.editing = knowledge.conflict = null;
   return true;
 }
 
@@ -3901,7 +3979,7 @@ function afterRegistrations() {
 
 // Leaving the app while a sign-up is still on its way: the browser asks first, where it can
 window.addEventListener('beforeunload', event => {
-  if (state.regPending.size === 0 && !(typeof team !== 'undefined' && (team.draft?.dirty || team.answerDraft || team.saving))) return;
+  if (state.regPending.size === 0 && !(typeof team !== 'undefined' && (team.draft?.dirty || team.answerDraft || team.saving)) && !(state.activeTab === 'knowledge' && knowledgeDirty())) return;
   event.preventDefault();
   event.returnValue = '';
 });
@@ -6217,8 +6295,9 @@ dom.systemHealthBtn.addEventListener('click', loadSystemHealth);
 
 // --- Team knowledge. Articles are never kept in the stored answers of the app, the backend checks every call. ---
 
-const knowledge = { articles: [], query: '', showArchived: false, editing: null, conflict: null };
+const knowledge = { articles: [], query: '', category: '', showArchived: false, editing: null, conflict: null, listScroll: 0 };
 const KNOWLEDGE_ACTIONS = { CREATE: 'Angelegt', EDIT: 'Bearbeitet', ARCHIVE: 'Archiviert', RESTORE: 'Wiederhergestellt' };
+const KNOWLEDGE_MAX_LINKS = 10;
 
 function knowledgeWhen(iso) {
   const date = new Date(iso);
@@ -6226,61 +6305,132 @@ function knowledgeWhen(iso) {
   return date.toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' });
 }
 
+function knowledgeIcon(name) {
+  return `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+}
+
 function knowledgeLinksHtml(links) {
   const safe = (links || []).filter(link => /^https?:\/\//i.test(link.url));
   if (safe.length === 0) return '';
-  return `<ul class="knowledge-links">${safe.map(link => `<li><a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label || link.url)}</a></li>`).join('')}</ul>`;
+  return `<ul class="knowledge-links">${safe.map(link => `<li><a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer"><span>${esc(link.label || link.url)}</span>${knowledgeIcon('ext')}</a></li>`).join('')}</ul>`;
 }
 
-function knowledgeArticleHtml(article) {
-  const archived = article.status === 'ARCHIVED';
-  return `
-    <details class="knowledge-article${archived ? ' archived' : ''}" data-id="${esc(article.id)}">
-      <summary>${esc(article.title)}${archived ? ' (archiviert)' : ''}</summary>
-      <p class="knowledge-text">${esc(article.body)}</p>
-      ${knowledgeLinksHtml(article.links)}
-      <p class="knowledge-meta">Zuletzt geändert von ${esc(article.updatedByName || 'unbekannt')}, ${esc(knowledgeWhen(article.updatedAt))}</p>
-      <div class="knowledge-actions">
-        ${archived ? '' : `<button class="btn btn-primary" type="button" data-knowledge="edit">Bearbeiten</button>`}
-        <button class="btn" type="button" data-knowledge="history">Verlauf</button>
-        <button class="btn" type="button" data-knowledge="${archived ? 'restore' : 'archive'}">${archived ? 'Wiederherstellen' : 'Archivieren'}</button>
-      </div>
-      <div class="knowledge-history"></div>
-    </details>`;
+// The text stays plain text in the sheet. Only for reading, "# ", "- " and "1. " at the start of a line become
+// headings and lists. A short line right above a list is its heading, so older articles gain it as well.
+function knowledgeBlocks(text) {
+  const lines = String(text || '').split(/\r?\n/).map(line => line.trim());
+  const bullet = line => /^[-•*]\s+(.+)$/.exec(line || '');
+  const blocks = [];
+  let open = null;
+  lines.forEach((line, i) => {
+    if (!line) { open = null; return; }
+    const heading = /^#{1,3}\s+(.+)$/.exec(line);
+    const item = bullet(line);
+    const step = /^(\d{1,3})\.\s+(.+)$/.exec(line);
+    const aboveList = !item && line.length <= 60 && (step
+      ? bullet(lines[i + 1])
+      : (i === 0 || !lines[i - 1]) && (bullet(lines[i + 1]) || /^1\.\s/.test(lines[i + 1] || '')));
+    if (heading || aboveList) {
+      blocks.push({ type: 'heading', text: heading ? heading[1] : line });
+      open = null;
+      return;
+    }
+    const type = item ? 'list' : step ? 'steps' : 'text';
+    if (!open || open.type !== type) {
+      open = { type, items: [] };
+      blocks.push(open);
+    }
+    open.items.push(item ? { text: item[1] } : step ? { number: Number(step[1]), text: step[2] } : { text: line });
+  });
+  return blocks;
+}
+
+function knowledgeTextHtml(text) {
+  return `<div class="knowledge-text">${knowledgeBlocks(text).map(block => {
+    if (block.type === 'heading') return `<h3>${esc(block.text)}</h3>`;
+    if (block.type === 'list') return `<ul>${block.items.map(item => `<li>${esc(item.text)}</li>`).join('')}</ul>`;
+    if (block.type === 'steps') return `<ol>${block.items.map(item => `<li value="${item.number}">${esc(item.text)}</li>`).join('')}</ol>`;
+    return `<p>${block.items.map(item => esc(item.text)).join('<br>')}</p>`;
+  }).join('')}</div>`;
+}
+
+function knowledgePreview(article) {
+  const block = knowledgeBlocks(article.body).find(entry => entry.type !== 'heading');
+  return block ? block.items.map(item => item.text).join(', ').slice(0, 120) : '';
+}
+
+function knowledgeRowHtml(article) {
+  const preview = knowledgePreview(article);
+  return `<li><button class="knowledge-row" type="button" data-knowledge="open" data-id="${esc(article.id)}">
+    <span class="knowledge-row-text"><strong>${esc(article.title)}</strong><span>${esc(article.category)}${preview ? ` · ${esc(preview)}` : ''}</span></span>
+    ${knowledgeIcon('chev')}
+  </button></li>`;
 }
 
 function renderKnowledgeList() {
   const box = document.getElementById('knowledgeList');
   if (!box) return;
   const query = knowledge.query.trim().toLowerCase();
-  const shown = knowledge.articles.filter(article => (knowledge.showArchived || article.status !== 'ARCHIVED') &&
-    (!query || `${article.title} ${article.category} ${article.body}`.toLowerCase().includes(query)));
-  if (shown.length === 0) {
-    box.innerHTML = `<p class="settings-note">${query ? 'Nichts gefunden.' : 'Noch keine Artikel.'}</p>`;
-    return;
-  }
-  const categories = Array.from(new Set(shown.map(article => article.category)));
-  box.innerHTML = categories.map(category => `
-    <h3 class="knowledge-category">${esc(category)}</h3>
-    ${shown.filter(article => article.category === category).map(knowledgeArticleHtml).join('')}`).join('');
+  const archivedCount = knowledge.articles.filter(article => article.status === 'ARCHIVED').length;
+  if (archivedCount === 0) knowledge.showArchived = false;
+  const pool = knowledge.articles.filter(article => (article.status === 'ARCHIVED') === knowledge.showArchived);
+  const categories = Array.from(new Set(pool.map(article => article.category)));
+  if (!categories.includes(knowledge.category)) knowledge.category = '';
+  // A search looks through all categories, a chip left on must not hide a hit
+  const shown = pool.filter(article => query
+    ? `${article.title} ${article.category} ${article.body} ${(article.links || []).map(link => link.label).join(' ')}`.toLowerCase().includes(query)
+    : !knowledge.category || article.category === knowledge.category);
+  const chip = (value, label, count) => `<button class="knowledge-chip" type="button" data-knowledge="category" data-category="${esc(value)}" aria-pressed="${value === knowledge.category}">${esc(label)} <span>${count}</span></button>`;
+  box.innerHTML = `
+    ${knowledge.showArchived ? '<p class="settings-note">Archiv: Diese Artikel stehen nicht mehr in der normalen Liste.</p>' : ''}
+    ${!query && categories.length > 1 ? `<div class="knowledge-chips" role="group" aria-label="Kategorie">${chip('', 'Alle', pool.length)}${categories.map(category => chip(category, category, pool.filter(article => article.category === category).length)).join('')}</div>` : ''}
+    ${shown.length ? `<ul class="knowledge-rows">${shown.map(knowledgeRowHtml).join('')}</ul>`
+      : `<p class="settings-note" role="status">${query ? 'Nichts gefunden.' : 'Noch keine Artikel. Mit „Neu“ legst du den ersten an.'}</p>`}
+    ${archivedCount ? `<button class="knowledge-quiet" type="button" data-knowledge="toggle-archived">${knowledge.showArchived ? 'Zurück zu den aktuellen Artikeln' : `Archiv ansehen (${archivedCount})`}</button>` : ''}`;
 }
 
+function knowledgeArticleHtml(article) {
+  const archived = article.status === 'ARCHIVED';
+  return `
+    <article class="knowledge-article" data-id="${esc(article.id)}">
+      <h2 class="section-title">${esc(article.title)}</h2>
+      <p class="knowledge-meta">${esc(article.category)} · geändert ${esc(knowledgeWhen(article.updatedAt))}, ${esc(article.updatedByName || 'unbekannt')}</p>
+      ${archived ? '<p class="settings-note">Dieser Artikel ist archiviert.</p>' : ''}
+      <div class="knowledge-paper">${article.body.trim() ? knowledgeTextHtml(article.body) : '<p class="settings-note">Noch kein Text.</p>'}</div>
+      ${knowledgeLinksHtml(article.links)}
+      <button class="btn btn-secondary knowledge-main" type="button" data-knowledge="${archived ? 'restore' : 'edit'}">${archived ? 'Wiederherstellen' : 'Bearbeiten'}</button>
+      <details class="knowledge-more">
+        <summary>Mehr</summary>
+        <div class="knowledge-actions">
+          <button class="btn btn-secondary" type="button" data-knowledge="history">Verlauf</button>
+          ${archived ? '' : '<button class="btn btn-secondary" type="button" data-knowledge="archive">Archivieren</button>'}
+        </div>
+        <div class="knowledge-history"></div>
+      </details>
+    </article>`;
+}
+
+// The list, one article or the form. state.knowledgePage says which, so that the back button knows it too.
 function renderKnowledge() {
   globalThis.appPerf?.frame('knowledge');
   const body = document.getElementById('knowledgeBody');
+  const article = knowledge.articles.find(item => item.id === state.knowledgePage);
+  document.getElementById('knowledgeHead').hidden = Boolean(knowledge.editing || article);
   if (knowledge.editing) {
     renderKnowledgeForm(body);
     return;
   }
+  if (article) {
+    body.innerHTML = knowledgeArticleHtml(article);
+    return;
+  }
+  state.knowledgePage = null;
   body.innerHTML = `
     <div class="knowledge-tools">
       <input id="knowledgeSearch" type="search" placeholder="Suchen" aria-label="Trainer- und Vereinswissen durchsuchen" value="${esc(knowledge.query)}">
+      <button class="btn btn-secondary" type="button" data-knowledge="new">${knowledgeIcon('plus')} Neu</button>
     </div>
-    <div id="knowledgeList"></div>
-    <div class="knowledge-tools knowledge-write">
-      <button class="btn btn-secondary" type="button" data-knowledge="new">+ Neuer Artikel</button>
-      <button class="btn btn-secondary" type="button" data-knowledge="toggle-archived">${knowledge.showArchived ? 'Archiv ausblenden' : 'Archiv zeigen'}</button>
-    </div>`;
+    <div id="knowledgeList"></div>`;
   document.getElementById('knowledgeSearch').addEventListener('input', event => {
     knowledge.query = event.target.value;
     renderKnowledgeList();
@@ -6288,61 +6438,165 @@ function renderKnowledge() {
   renderKnowledgeList();
 }
 
+// Forward to an article or the form, with an entry in the history
+function openKnowledgePage(page) {
+  if (!state.knowledgePage) knowledge.listScroll = window.scrollY;
+  navigate(() => {
+    state.knowledgePage = page;
+    renderKnowledge();
+  });
+}
+
+// Back and forward inside the section (popstate)
+function showKnowledgePage() {
+  renderKnowledge();
+  window.scrollTo(0, state.knowledgePage ? 0 : knowledge.listScroll);
+}
+
+function knowledgeLinkRowHtml(link, index) {
+  return `<div class="knowledge-link-row" role="group" aria-label="Link ${index + 1}">
+    <input type="text" maxlength="80" data-link="label" placeholder="Bezeichnung" aria-label="Bezeichnung" value="${esc(link.label || '')}">
+    <button class="knowledge-remove" type="button" data-knowledge="remove-link" aria-label="Link ${index + 1} entfernen">${knowledgeIcon('x')}</button>
+    <input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" data-link="url" placeholder="https://…" aria-label="Adresse" value="${esc(link.url || '')}">
+  </div>`;
+}
+
+function renderKnowledgeLinks() {
+  const links = knowledge.editing.links;
+  document.getElementById('knowledgeLinks').innerHTML = links.map(knowledgeLinkRowHtml).join('');
+  document.querySelector('[data-knowledge="add-link"]').hidden = links.length >= KNOWLEDGE_MAX_LINKS;
+}
+
 function renderKnowledgeForm(body) {
   const edit = knowledge.editing;
   const categories = Array.from(new Set(knowledge.articles.map(article => article.category)));
+  const own = edit.newCategory || categories.length === 0;
   const conflict = knowledge.conflict;
+  const choice = (value, label, checked) => `<label class="knowledge-pick"><input type="radio" name="knowledgeCategoryPick" value="${esc(value)}" required${checked ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   body.innerHTML = `
     <form id="knowledgeForm" class="knowledge-form">
+      <h2 class="section-title">${edit.id ? 'Artikel bearbeiten' : 'Neuer Artikel'}</h2>
       ${conflict ? `<div class="knowledge-conflict" role="alert">
         <strong>Jemand hat diesen Artikel inzwischen geändert.</strong> Dein Text unten ist nicht gespeichert und nicht verloren. Aktueller Stand von ${esc(conflict.updatedByName || 'unbekannt')}:
-        <p class="knowledge-text">${esc(conflict.body)}</p>
-        <button class="btn" type="button" data-knowledge="use-current">Meine Fassung auf diesen Stand setzen</button>
+        ${knowledgeTextHtml(conflict.body)}
+        <button class="btn btn-secondary" type="button" data-knowledge="use-current">Meine Fassung auf diesen Stand setzen</button>
       </div>` : ''}
       <label for="knowledgeTitle">Titel</label>
       <input id="knowledgeTitle" type="text" maxlength="120" required value="${esc(edit.title)}">
-      <label for="knowledgeCategory">Kategorie</label>
-      <input id="knowledgeCategory" type="text" maxlength="40" required list="knowledgeCategories" value="${esc(edit.category)}">
-      <datalist id="knowledgeCategories">${categories.map(category => `<option value="${esc(category)}"></option>`).join('')}</datalist>
+      <fieldset class="knowledge-categories">
+        <legend>Kategorie</legend>
+        ${categories.length ? `<div class="knowledge-chips">${categories.map(category => choice(category, category, !own && category === edit.category)).join('')}${choice('', '+ Neue', own)}</div>` : ''}
+        <input id="knowledgeCategory" type="text" maxlength="40" aria-label="Neue Kategorie" placeholder="Neue Kategorie"${own ? ' required' : ' hidden'} value="${esc(own ? edit.category : '')}">
+      </fieldset>
       <label for="knowledgeText">Text</label>
+      <div class="knowledge-format" role="group" aria-label="Zeilen gestalten">
+        <button type="button" data-knowledge="format" data-format="heading">Überschrift</button>
+        <button type="button" data-knowledge="format" data-format="list">Liste</button>
+        <button type="button" data-knowledge="format" data-format="steps">Schritte</button>
+      </div>
       <textarea id="knowledgeText" maxlength="6000">${esc(edit.body)}</textarea>
-      <label for="knowledgeLinks">Links, je Zeile: Bezeichnung | https://…</label>
-      <textarea id="knowledgeLinks" rows="3">${esc(edit.linksText)}</textarea>
-      <div class="knowledge-actions" style="margin-top: 12px;">
+      <h3 class="knowledge-links-title">Links</h3>
+      <div id="knowledgeLinks"></div>
+      <button class="knowledge-quiet" type="button" data-knowledge="add-link">${knowledgeIcon('plus')} Link hinzufügen</button>
+      <div class="knowledge-actions">
+        <button class="btn btn-secondary" type="button" data-knowledge="cancel">Abbrechen</button>
         <button class="btn btn-primary" type="submit">Speichern</button>
-        <button class="btn" type="button" data-knowledge="cancel">Abbrechen</button>
       </div>
     </form>`;
+  renderKnowledgeLinks();
 }
 
 function readKnowledgeForm() {
   const edit = knowledge.editing;
+  if (!edit || !document.getElementById('knowledgeForm')) return;
+  const pick = document.querySelector('[name="knowledgeCategoryPick"]:checked');
+  const own = document.getElementById('knowledgeCategory');
+  edit.newCategory = !own.hidden;
   edit.title = document.getElementById('knowledgeTitle').value;
-  edit.category = document.getElementById('knowledgeCategory').value;
+  edit.category = own.hidden ? (pick ? pick.value : '') : own.value;
   edit.body = document.getElementById('knowledgeText').value;
-  edit.linksText = document.getElementById('knowledgeLinks').value;
+  edit.links = [...document.querySelectorAll('.knowledge-link-row')].map(row => ({
+    label: row.querySelector('[data-link="label"]').value, url: row.querySelector('[data-link="url"]').value
+  }));
 }
 
-function knowledgeLinksFromText(text) {
-  return text.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
-    const split = line.lastIndexOf('|');
-    return split < 0 ? { label: '', url: line } : { label: line.slice(0, split).trim(), url: line.slice(split + 1).trim() };
-  });
+// Empty rows do not count, "www.…" becomes a full address
+function knowledgeCleanLinks(links) {
+  return links.map(link => ({ label: link.label.trim(), url: link.url.trim() }))
+    .filter(link => link.label || link.url)
+    .map(link => ({ label: link.label, url: link.url && !/^[a-z][a-z0-9+.-]*:/i.test(link.url) ? `https://${link.url}` : link.url }));
+}
+
+function knowledgeContent(edit) {
+  const typed = edit.category.trim();
+  // "verein" typed as a new category means the "Verein" that is there already
+  const same = knowledge.articles.map(article => article.category).find(category => category.toLowerCase() === typed.toLowerCase());
+  return { title: edit.title, category: same || typed, body: edit.body, links: knowledgeCleanLinks(edit.links) };
+}
+
+function knowledgeDirty() {
+  if (!knowledge.editing) return false;
+  readKnowledgeForm();
+  return JSON.stringify(knowledgeContent(knowledge.editing)) !== knowledge.editing.original;
 }
 
 function startKnowledgeEdit(article) {
   knowledge.conflict = null;
-  knowledge.editing = {
+  const edit = {
     id: article ? article.id : '',
     expectedVersion: article ? article.version : '',
     title: article ? article.title : '',
-    category: article ? article.category : '',
+    category: article ? article.category : knowledge.category,
+    newCategory: false,
     body: article ? article.body : '',
-    linksText: article ? article.links.map(link => (link.label ? `${link.label} | ${link.url}` : link.url)).join('\n') : '',
+    links: article ? article.links.map(link => ({ label: link.label || '', url: link.url })) : [],
     requestId: crypto.randomUUID()
   };
-  renderKnowledge();
-  window.scrollTo(0, 0);
+  edit.original = JSON.stringify(knowledgeContent(edit));
+  knowledge.editing = edit;
+  openKnowledgePage('edit');
+}
+
+const KNOWLEDGE_MARK = /^(#{1,3}\s+|[-•*]\s+|\d{1,3}\.\s+)/;
+
+// Puts the mark in front of every marked line, or takes it away when all of them have it already
+function knowledgeFormatLines(text, kind) {
+  const has = { heading: /^#{1,3}\s+/, list: /^[-•*]\s+/, steps: /^\d{1,3}\.\s+/ }[kind];
+  const lines = text.split('\n');
+  const filled = lines.filter(line => line.trim());
+  const remove = filled.length > 0 && filled.every(line => has.test(line));
+  let number = 0;
+  return lines.map(line => {
+    if (!line.trim() && lines.length > 1) return line;
+    const plain = line.replace(KNOWLEDGE_MARK, '');
+    if (remove) return plain;
+    return (kind === 'heading' ? '# ' : kind === 'list' ? '- ' : `${++number}. `) + plain;
+  }).join('\n');
+}
+
+function formatKnowledgeText(kind) {
+  const field = document.getElementById('knowledgeText');
+  const start = field.value.lastIndexOf('\n', field.selectionStart - 1) + 1;
+  const next = field.value.indexOf('\n', field.selectionEnd);
+  const end = next < 0 ? field.value.length : next;
+  const text = knowledgeFormatLines(field.value.slice(start, end), kind);
+  field.setRangeText(text, start, end, 'end');
+  field.focus();
+}
+
+// Enter inside a list starts the next point, Enter on an empty point ends the list
+function continueKnowledgeList(event) {
+  const field = event.target;
+  if (field.id !== 'knowledgeText' || !['insertLineBreak', 'insertParagraph'].includes(event.inputType) || !event.cancelable) return;
+  if (field.selectionStart !== field.selectionEnd) return;
+  const at = field.selectionStart;
+  const start = field.value.lastIndexOf('\n', at - 1) + 1;
+  const line = field.value.slice(start, at);
+  const mark = /^(?:([-•*])|(\d{1,3})\.)\s+/.exec(line);
+  if (!mark) return;
+  event.preventDefault();
+  if (mark[0].length === line.length) field.setRangeText('', start, at, 'end');
+  else field.setRangeText(`\n${mark[1] || `${Number(mark[2]) + 1}.`} `, at, at, 'end');
 }
 
 async function loadKnowledge() {
@@ -6360,16 +6614,13 @@ async function loadKnowledge() {
     knowledge.articles = articles;
     state.knowledgeReady = appPerf.guard('shownKnowledge', true);
     if (unchanged) return;
-    if (reuse && document.getElementById('knowledgeSearch')) {
-      const open = new Set([...body.querySelectorAll('details[open][data-id]')].map(el => el.dataset.id));
-      renderKnowledgeList();
-      body.querySelectorAll('details[data-id]').forEach(el => { el.open = open.has(el.dataset.id); });
-    }
+    // The search field keeps its focus, only the list below it is drawn again
+    if (reuse && document.getElementById('knowledgeSearch')) renderKnowledgeList();
     else renderKnowledge();
   } catch (err) {
     if (!isLatest() || knowledge.editing) return;
     if (reuse && ['NETWORK','READ_TIMEOUT'].includes(err.code)) {
-      showToast('Team-Wissen konnte nicht aktualisiert werden. Du siehst den letzten Stand.', 6000);
+      showToast('Das Vereinswissen konnte nicht aktualisiert werden. Du siehst den letzten Stand.', 6000);
       return;
     }
     state.knowledgeReady = null;
@@ -6381,7 +6632,13 @@ async function loadKnowledge() {
 async function saveKnowledge() {
   readKnowledgeForm();
   const edit = knowledge.editing;
-  const data = { title: edit.title, category: edit.category, body: edit.body, links: knowledgeLinksFromText(edit.linksText), requestId: edit.requestId };
+  if (!edit || edit.saving) return;
+  const data = knowledgeContent(edit);
+  // A repeated try counts as the same request, but a text changed in between must not be taken for the first one
+  const sent = JSON.stringify(data);
+  if (edit.sent && edit.sent !== sent) edit.requestId = crypto.randomUUID();
+  edit.sent = sent;
+  data.requestId = edit.requestId;
   if (edit.id) {
     data.articleId = edit.id;
     data.expectedVersion = edit.expectedVersion;
@@ -6391,15 +6648,43 @@ async function saveKnowledge() {
     showToast('Der Artikel ist zu lang. Kürze ihn oder verlinke ein Dokument.');
     return;
   }
+  const button = document.querySelector('#knowledgeForm [type="submit"]');
+  edit.saving = true;
+  button.disabled = true;
   try {
-    await callApi('saveKnowledgeArticle', data);
+    const { article } = await callApi('saveKnowledgeArticle', data);
+    showToast('Gespeichert.');
+    if (knowledge.editing !== edit) return;
     knowledge.editing = null;
     knowledge.conflict = null;
-    showToast('Gespeichert.');
+    const known = knowledge.articles.findIndex(item => item.id === article.id);
+    if (known < 0) knowledge.articles.push(article);
+    else knowledge.articles[known] = article;
+    if (edit.id) history.back();
+    else {
+      // The form gives its place in the history to the new article
+      state.knowledgePage = article.id;
+      history.replaceState(navSnapshot(), '');
+      showKnowledgePage();
+      focusPage();
+    }
     await loadKnowledge();
   } catch (err) {
+    edit.saving = false;
+    button.disabled = false;
+    if (knowledge.editing !== edit) {
+      showToast(err.message);
+      return;
+    }
     if (err.code === 'KNOWLEDGE_CONFLICT') {
-      knowledge.articles = (await callApi('listKnowledgeArticles')).articles;
+      readKnowledgeForm();
+      try {
+        knowledge.articles = (await callApi('listKnowledgeArticles')).articles;
+      } catch (_) {
+        showToast(err.message);
+        return;
+      }
+      if (knowledge.editing !== edit) return;
       knowledge.conflict = knowledge.articles.find(article => article.id === edit.id) || null;
       edit.requestId = crypto.randomUUID();
       renderKnowledge();
@@ -6418,10 +6703,10 @@ async function showKnowledgeHistory(card) {
   try {
     const { entries } = await callApi('getKnowledgeHistory', { articleId: card.dataset.id });
     box.innerHTML = entries.map(entry => `
-      <details class="knowledge-article">
-        <summary>Version ${esc(entry.version)}: ${esc(KNOWLEDGE_ACTIONS[entry.action] || entry.action)}, ${esc(entry.editedByName || 'unbekannt')}</summary>
-        <p class="knowledge-meta">${esc(knowledgeWhen(entry.editedAt))}</p>
-        <p class="knowledge-text"><strong>${esc(entry.title)}</strong>\n${esc(entry.body)}</p>
+      <details class="knowledge-version">
+        <summary>${esc(KNOWLEDGE_ACTIONS[entry.action] || entry.action)}, ${esc(entry.editedByName || 'unbekannt')}<span>${esc(knowledgeWhen(entry.editedAt))} · Version ${esc(entry.version)}</span></summary>
+        <h3>${esc(entry.title)}</h3>
+        ${knowledgeTextHtml(entry.body)}
         ${knowledgeLinksHtml(entry.links)}
       </details>`).join('');
   } catch (err) {
@@ -6430,14 +6715,14 @@ async function showKnowledgeHistory(card) {
 }
 
 async function setKnowledgeArchived(article, archived) {
-  if (archived && !window.confirm(`„${article.title}" archivieren? Der Artikel und sein Verlauf bleiben erhalten.`)) return;
+  if (archived && !await askInPage(`„${article.title}“ archivieren? Der Artikel und sein Verlauf bleiben erhalten.`, 'Archivieren')) return;
   try {
     await callApi('archiveKnowledgeArticle', { articleId: article.id, expectedVersion: article.version, archived });
     showToast(archived ? 'Archiviert.' : 'Wiederhergestellt.');
   } catch (err) {
     showToast(err.message);
   }
-  await loadKnowledge();
+  if (state.activeTab === 'knowledge') await loadKnowledge();
 }
 
 document.getElementById('knowledgeBody').addEventListener('click', event => {
@@ -6446,20 +6731,38 @@ document.getElementById('knowledgeBody').addEventListener('click', event => {
   const card = button.closest('.knowledge-article');
   const article = card ? knowledge.articles.find(item => item.id === card.dataset.id) : null;
   const action = button.dataset.knowledge;
+  if (action === 'open') openKnowledgePage(button.dataset.id);
   if (action === 'new') startKnowledgeEdit(null);
   if (action === 'edit' && article) startKnowledgeEdit(article);
   if (action === 'history' && card) showKnowledgeHistory(card);
   if (action === 'archive' && article) setKnowledgeArchived(article, true);
   if (action === 'restore' && article) setKnowledgeArchived(article, false);
+  if (action === 'category') {
+    knowledge.category = button.dataset.category;
+    renderKnowledgeList();
+    document.querySelector('.knowledge-chip[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
   if (action === 'toggle-archived') {
     knowledge.showArchived = !knowledge.showArchived;
-    renderKnowledge();
+    knowledge.category = '';
+    renderKnowledgeList();
+    window.scrollTo(0, 0);
   }
-  if (action === 'cancel') {
-    knowledge.editing = null;
-    knowledge.conflict = null;
-    renderKnowledge();
+  if (action === 'format') formatKnowledgeText(button.dataset.format);
+  if (action === 'add-link') {
+    readKnowledgeForm();
+    knowledge.editing.links.push({ label: '', url: '' });
+    renderKnowledgeLinks();
+    document.querySelector('.knowledge-link-row:last-child input').focus();
   }
+  if (action === 'remove-link') {
+    readKnowledgeForm();
+    knowledge.editing.links.splice([...document.querySelectorAll('.knowledge-link-row')].indexOf(button.closest('.knowledge-link-row')), 1);
+    renderKnowledgeLinks();
+    document.querySelector('[data-knowledge="add-link"]').focus();
+  }
+  // The same way out as the back button of the phone, it asks when something is not saved
+  if (action === 'cancel') history.back();
   if (action === 'use-current' && knowledge.conflict) {
     readKnowledgeForm();
     knowledge.editing.expectedVersion = knowledge.conflict.version;
@@ -6468,13 +6771,26 @@ document.getElementById('knowledgeBody').addEventListener('click', event => {
   }
 });
 
+document.getElementById('knowledgeBody').addEventListener('change', event => {
+  if (event.target.name !== 'knowledgeCategoryPick') return;
+  const own = document.getElementById('knowledgeCategory');
+  own.hidden = event.target.value !== '';
+  own.required = !own.hidden;
+  if (!own.hidden) own.focus();
+});
+
+document.getElementById('knowledgeBody').addEventListener('beforeinput', continueKnowledgeList);
+
 document.getElementById('knowledgeBody').addEventListener('submit', event => {
   event.preventDefault();
   saveKnowledge();
 });
 
 ['orgaMenuKnowledge'].forEach(id => {
-  document.getElementById(id).addEventListener('click', () => navigate(() => switchTab('knowledge')));
+  document.getElementById(id).addEventListener('click', () => navigate(() => {
+    state.knowledgePage = null;
+    switchTab('knowledge');
+  }));
 });
 
 // Sign-in with an invitation code
