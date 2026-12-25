@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.23';
+const APP_VERSION = '3.24';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -37,7 +37,10 @@ function loadDeviceToken() {
 
 function saveDeviceToken(token) {
   // Another person or nobody on this device: reads still on their way belong to the one before (outside review B10)
-  if (token !== state.deviceToken) markWritten();
+  if (token !== state.deviceToken) {
+    markWritten();
+    forgetOwnWrites();
+  }
   state.deviceToken = token;
   try {
     if (token) localStorage.setItem(DEVICE_TOKEN_KEY, token);
@@ -598,10 +601,14 @@ async function sendApiOnce(action, data) {
   }
 
   const writing = !READ_ACTIONS.has(action);
+  let result;
   // A save whose answer is lost may have changed data: older answers must not be trusted any more
   const unclear = code => {
     const err = apiError(code, writing);
-    if (err.unclear) markWritten();
+    if (err.unclear) {
+      markWritten();
+      if (!result?.written) noteOwnWrite();
+    }
     return err;
   };
   let response;
@@ -618,7 +625,7 @@ async function sendApiOnce(action, data) {
     response = await fetch(cfg.gatewayUrl.replace(/\/$/, '') + '/api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, data, deviceToken: state.deviceToken }),
+      body: JSON.stringify({ action, data, deviceToken: state.deviceToken, own: writing ? undefined : ownWritesToSend() }),
       ...(controller ? { signal: controller.signal } : {}),
       cache: 'no-store'
     });
@@ -630,7 +637,6 @@ async function sendApiOnce(action, data) {
     throw unclear('NETWORK');
   }
 
-  let result;
   try {
     const payload = await response.arrayBuffer();
     bytes = payload.byteLength;
@@ -657,6 +663,8 @@ async function sendApiOnce(action, data) {
   }
   if (owner !== state.deviceToken) throw apiError('UNAUTHENTICATED');
   if (!result || typeof result.ok !== 'boolean') throw unclear('BACKEND_ERROR');
+  // Also with an error: a part of it may be saved
+  if (result.written) noteOwnWrite(result.written);
   if (!response.ok || !result.ok) {
     // The key is useless now (blocked or replaced by a new device), ask for a code again
     if (result.code === 'UNAUTHENTICATED' || result.code === 'UNLINKED_ACCOUNT') {
@@ -665,10 +673,55 @@ async function sendApiOnce(action, data) {
     }
     throw unclear(result.code || 'BACKEND_ERROR');
   }
-  if (result.timing?.ageMs > 0 && result.data && typeof result.data === 'object') answerAges.set(result.data, result.timing.ageMs);
+  if (result.data && typeof result.data === 'object') {
+    if (result.timing?.ageMs > 0) answerAges.set(result.data, result.timing.ageMs);
+    if (result.written?.lateMinutes > 0) lateMinutes.set(result.data, result.written.lateMinutes);
+  }
   if (result.deviceToken) saveDeviceToken(result.deviceToken);
   if (writing) markWritten(action);
   return result.data;
+}
+
+// When this device saved last, per area of the Worker's cache, as the Worker said it ("written"). It goes along with
+// every read ("own"), so that no copy from before an own save comes back, even when the Worker could not throw it
+// away (docs/WORKER-LESE-CACHE-KONZEPT.md). Only times. Kept over a restart, forgotten once no such copy can exist.
+const OWN_WRITES_KEY = 'bms_own_writes';
+const OWN_WRITES_MAX_AGE_MS = 65 * 60000;
+let ownWritesHere = null;
+
+function ownWrites() {
+  let marks = ownWritesHere;
+  try { marks = JSON.parse(localStorage.getItem(OWN_WRITES_KEY)) || marks; } catch {}
+  return marks && marks.since && Math.abs(Date.now() - marks.at) < OWN_WRITES_MAX_AGE_MS ? marks : null;
+}
+
+// Without "written" the answer got lost: any area may have changed
+function noteOwnWrite(written) {
+  const marks = ownWrites() || { since: {} };
+  marks.at = Date.now();
+  if (written) written.areas.forEach(area => { marks.since[area] = Math.max(marks.since[area] || 0, written.at); });
+  else marks.lostAt = marks.at;
+  ownWritesHere = marks;
+  try { localStorage.setItem(OWN_WRITES_KEY, JSON.stringify(marks)); } catch {}
+}
+
+function ownWritesToSend() {
+  const marks = ownWrites();
+  if (!marks) return undefined;
+  return { since: marks.since, lostMs: marks.lostAt ? Date.now() - marks.lostAt : undefined };
+}
+
+function forgetOwnWrites() {
+  ownWritesHere = null;
+  try { localStorage.removeItem(OWN_WRITES_KEY); } catch {}
+}
+
+// Answers to a save that others may not see at once, with the minutes it can take
+const lateMinutes = new WeakMap();
+// For whoever removes or hides something: said only when it is so
+function lateNote(saved) {
+  const minutes = lateMinutes.get(saved);
+  return minutes ? ` Bei anderen kann es noch bis zu ${minutes} Minuten zu sehen sein.` : '';
 }
 
 // The last answer of a read is shown at once and replaced as soon as the server has answered. Anything
@@ -2002,7 +2055,7 @@ async function runMockApi(action, data) {
 
     case 'getSystemHealth': {
       return { status: 'ATTENTION_REQUIRED', allTablesPresent: true, missingTables: [], unresolvedCloseBatches: 0, outbox: { pending: 2, sending: 0, stuck: 0, failed: 0 },
-        oldestPendingAt: new Date(Date.now() - 20 * 60000).toISOString(), jobs: demoJobs(), timestamp: new Date().toISOString() };
+        oldestPendingAt: new Date(Date.now() - 20 * 60000).toISOString(), jobs: demoJobs(), cacheWritable: true, timestamp: new Date().toISOString() };
     }
 
     default:
@@ -2733,18 +2786,90 @@ function clearProfileFields() {
   dom.profileWithdrawBtn.hidden = true;
 }
 
+// --- No connection ---
+// No answer from the server is no sign-out: the device key is still there, so neither "Gast" nor the code field
+// appear (Umsetzungsplan 2.3). Only the server can refuse a key, see sendApiOnce. The app tries again by itself: as
+// soon as the phone reports a network or somebody comes back to the app, and in between with growing pauses.
+const RECONNECT_PAUSES_MS = [5000, 15000, 30000, 60000];
+const reconnecting = { waiting: false, running: false, tries: 0, timer: 0 };
+
+function showNoConnection(err) {
+  if (!state.currentUser) {
+    dom.userName.textContent = '';
+    dom.roleBadge.hidden = true;
+    dom.loginBox.style.display = 'none';
+    // As for everybody who is signed in: the week first
+    dom.sessionList.after(dom.installBox);
+  }
+  // A week that is on screen stays, the line above it says how old it is
+  if (!state.sessionsInfo) {
+    const noNet = err.code === 'NETWORK' || err.code === 'READ_TIMEOUT';
+    dom.sessionList.innerHTML = `<div class="no-connection">
+      <h3>${noNet ? 'Keine Verbindung' : 'Das hat gerade nicht geklappt'}</h3>
+      <p>${noNet ? 'Du bist weiter angemeldet. Sobald wieder Netz da ist, lädt die App von selbst.' : `${esc(err.message)} Du bist weiter angemeldet, die App versucht es von selbst noch einmal.`}</p>
+      <button type="button" class="btn btn-primary" data-reconnect>Erneut versuchen</button>
+    </div>`;
+  }
+  // Profile and week fail together, that is one try
+  if (reconnecting.waiting) return;
+  reconnecting.waiting = true;
+  clearTimeout(reconnecting.timer);
+  reconnecting.timer = setTimeout(reconnect, RECONNECT_PAUSES_MS[Math.min(reconnecting.tries++, RECONNECT_PAUSES_MS.length - 1)]);
+}
+
+function stopReconnecting() {
+  clearTimeout(reconnecting.timer);
+  reconnecting.waiting = false;
+  reconnecting.tries = 0;
+}
+
+async function reconnect() {
+  // In the background nothing is tried, coming back does it (visibilitychange)
+  if (!reconnecting.waiting || reconnecting.running || document.visibilityState === 'hidden') return;
+  clearTimeout(reconnecting.timer);
+  reconnecting.waiting = false;
+  reconnecting.running = true;
+  const btn = dom.sessionList.querySelector('[data-reconnect]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Wird versucht …';
+  }
+  try {
+    await (state.currentUser ? loadSessions() : initUser());
+  } finally {
+    reconnecting.running = false;
+    if (!reconnecting.waiting) reconnecting.tries = 0;
+  }
+}
+
+dom.sessionList.addEventListener('click', event => {
+  if (event.target.closest('[data-reconnect]')) reconnect();
+});
+window.addEventListener('online', () => {
+  if (reconnecting.waiting) reconnect();
+  else if (state.currentUser && state.activeTab === 'sessions' && state.sessionsInfo?.stale) refreshTraining();
+});
+
 function showSignedOut(message) {
+  stopReconnecting();
   resetPrivateViews();
   resetTeamView();
   markWritten();
+  // Nothing stays of the week of the person before, neither on the page nor as the one on screen
+  state.sessions = [];
+  state.sessionsInfo = null;
+  dom.dataState.textContent = '';
+  renderSessions(state.sessions);
   globalThis.appPerf?.reset();
   timings.length = 0;
   state.currentUser = null;
-  dom.userName.textContent = 'Nicht angemeldet';
+  // The code field below says it, the narrow header has no room for "Nicht angemeldet"
+  dom.userName.textContent = '';
   state.photos = {};
   state.avatars = {};
   renderHeaderAvatar();
   dom.roleBadge.textContent = 'Gast';
+  dom.roleBadge.hidden = false;
   dom.adminNavTab.style.display = 'none';
   // Without a person there is no Ich, no News and nothing to sign up automatically (Navigation 2.0)
   document.getElementById('newsNavTab').style.display = 'none';
@@ -2847,7 +2972,7 @@ async function initUser() {
       week.then(()=>prepareTeamStart(confirmed));
     }
   } catch (err) {
-    if (err.code !== 'UNLINKED_ACCOUNT' && err.code !== 'UNAUTHENTICATED') showSignedOut(err.message);
+    if (err.code !== 'UNLINKED_ACCOUNT' && err.code !== 'UNAUTHENTICATED') showNoConnection(err);
   }
   await Promise.all([week, photos]);
 }
@@ -2871,20 +2996,29 @@ async function loadSessions(returning = false) {
     if (err.code === 'UNAUTHENTICATED' || err.code === 'UNLINKED_ACCOUNT') return;
     // The week on screen stays, with a lasting note that it is not current
     if (state.sessions && state.sessionsInfo) freshness({ at: state.sessionsInfo.at, stale: true });
-    else dom.sessionList.innerHTML = `<p style="color: var(--danger);">Fehler: ${esc(err.message)}</p>`;
+    else showNoConnection(err);
   }
 }
 
 // Back in the app after a while: the week is loaded again, no polling in the background (outside review)
 const STALE_AFTER_MS = 5 * 60 * 1000;
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && reconnecting.waiting) {
+    reconnect();
+    return;
+  }
   if (document.visibilityState !== 'visible' || !state.currentUser || state.activeTab !== 'sessions') return;
   const at = state.sessionsInfo ? state.sessionsInfo.at : 0;
   if (Date.now() - at < STALE_AFTER_MS) return;
+  refreshTraining();
+});
+
+// The week, or the session page that is open
+function refreshTraining() {
   const id = state.detailSessionId;
   appPerf.refresh('sessions', () => state.activeTab === 'sessions' && state.detailSessionId === id,
     () => id ? loadSessionPage(id) : loadSessions());
-});
+}
 
 // --- Info symbol ---
 // Explanations stand behind a small "i" next to the heading. Tapping opens the text right below it,
@@ -3151,7 +3285,8 @@ async function savePhoto(photo, message) {
     renderHeaderAvatar();
     renderProfilePhoto();
     if (Array.isArray(state.sessions)) renderSessions(state.sessions);
-    showToast(message(saved));
+    const text = message(saved);
+    showToast(text, text.length > 40 ? 8000 : 3000);
   } catch (err) {
     showToast(`Fehler: ${err.message}`, 6000);
   } finally {
@@ -3174,7 +3309,7 @@ dom.profilePhotoInput.addEventListener('change', async () => {
   await savePhoto(photo, () => 'Bild gespeichert.');
 });
 dom.profilePhotoRemoveBtn.addEventListener('click', async () => {
-  if (await askInPage('Dein Bild entfernen?', 'Entfernen')) savePhoto('', () => 'Bild entfernt.');
+  if (await askInPage('Dein Bild entfernen?', 'Entfernen')) savePhoto('', saved => 'Bild entfernt.' + lateNote(saved));
 });
 
 // --- The own mascot of young people: figure by hairstyle, hair colour, feather colour, glasses ---
@@ -4099,6 +4234,10 @@ function renderSessions(allSessions) {
 }
 
 dom.refreshSessionsBtn.addEventListener('click', async () => {
+  if (reconnecting.waiting) {
+    reconnect();
+    return;
+  }
   // While the sheet decides, the button takes its ticks over first. A failure only means the 5-minute run does it.
   if (featureOn('teilnehmerlisteAbgleich')) await callApi('syncTeilnehmerliste', {}, { quiet: true }).catch(() => null);
   loadSessions();
@@ -6433,7 +6572,10 @@ function healthGroups(res) {
     ] : [{ label: 'Versand', note: 'Noch nicht geprüft', tone: 'open' }] },
     { title: 'Daten', rows: [
       { label: 'Tabellen', note: res.allTablesPresent ? 'Vollständig' : `Es fehlen: ${(res.missingTables || []).join(', ')}`, tone: res.allTablesPresent ? 'ok' : 'bad' },
-      { label: 'Trainingsabschlüsse', note: res.unresolvedCloseBatches ? `${count(res.unresolvedCloseBatches, 'Abschluss ist', 'Abschlüsse sind')} nicht fertig` : 'Alle fertig', tone: res.unresolvedCloseBatches ? 'bad' : 'ok' }
+      { label: 'Trainingsabschlüsse', note: res.unresolvedCloseBatches ? `${count(res.unresolvedCloseBatches, 'Abschluss ist', 'Abschlüsse sind')} nicht fertig` : 'Alle fertig', tone: res.unresolvedCloseBatches ? 'bad' : 'ok' },
+      // Tried out by the Worker while checking. Without its cache (test app) it says nothing.
+      ...(typeof res.cacheWritable === 'boolean' ? [{ label: 'Zwischenspeicher', tone: res.cacheWritable ? 'ok' : 'bad', note: res.cacheWritable ? 'Arbeitet'
+        : 'Nimmt nichts mehr an, meist ist die kostenlose Tagesmenge verbraucht. Andere sehen Änderungen bis zu 10 Minuten später, Bilder bis zu 60. In der Nacht beginnt eine neue Tagesmenge.' }] : [])
     ] }
   ];
 }
@@ -6981,7 +7123,8 @@ async function redeemCode() {
     dom.inviteCode.value = '';
     await initUser();
   } catch (err) {
-    showToast(err.message, 6000);
+    // The code may be used up although the answer got lost, then only a new one helps
+    showToast(err.unclear ? 'Keine Antwort vom Server. Versuche es gleich noch einmal. Klappt der Code dann nicht mehr, hol dir bitte einen neuen.' : err.message, err.unclear ? 9000 : 6000);
   } finally {
     dom.redeemBtn.disabled = false;
   }

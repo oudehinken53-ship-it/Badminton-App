@@ -327,7 +327,7 @@ document.getElementById('achvShowInput')?.addEventListener('change', async event
     // Shows what the server stored, never the guess
     const saved = await callApi('setShowAchievements', { show: wanted });
     renderAchvSwitch({ showAchievements: saved.showAchievements });
-    showToast(saved.showAchievements ? 'Deine Rangliste sieht jetzt deinen Ring.' : 'Deinen Ring und deine Erfolgsseite siehst jetzt nur du. In den Ranglisten stehst du weiter.', 6000);
+    showToast(saved.showAchievements ? 'Deine Rangliste sieht jetzt deinen Ring.' : 'Deinen Ring und deine Erfolgsseite siehst jetzt nur du. In den Ranglisten stehst du weiter.' + lateNote(saved), 6000);
   } catch (err) {
     input.checked = !wanted;
     input.disabled = false;

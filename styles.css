@@ -1542,6 +1542,11 @@ a.hall-chip { text-decoration: none; }
 .wk-title { margin: 0; font-size: 1rem; font-weight: 900; letter-spacing: 0.03em; text-transform: uppercase; color: var(--gray-900); }
 .wk-refresh { min-width: 44px; min-height: 44px; border: 1px solid var(--gray-200); border-radius: 10px; background: var(--union-white); color: var(--gray-700, #334155); font-size: 1.1rem; cursor: pointer; }
 .wk-empty { color: var(--gray-600); text-align: center; padding: 24px; }
+/* No answer from the server: still signed in, the app tries again by itself */
+.no-connection { background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-md); margin-bottom: 8px; padding: 24px 16px; text-align: center; }
+.no-connection h3 { margin: 0; font-size: 1.1rem; color: var(--gray-900); }
+.no-connection p { margin: 8px auto 16px; max-width: 34ch; color: var(--gray-700); text-wrap: balance; }
+.no-connection .btn { display: inline-flex; padding-inline: 24px; }
 
 .wk-card { background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-md); margin-bottom: 8px; cursor: pointer; }
 /* Variant B: own sign-up as a green edge on the left, grey when not signed up */
@@ -1623,7 +1628,8 @@ header.app-header .badge-role { font-size: 0.7rem; padding: 2px 6px; }
 header.app-header .user-bar { margin: 0; padding: 0; border: 0; flex: none; }
 header.app-header .user-info-text { display: flex; align-items: center; gap: 2px; }
 header.app-header #userName { max-width: 7.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-header.app-header #loginBox, header.app-header #personaWrap { flex: 1 1 100%; }
+/* min-width: at 320 px the button next to the code field ran out of the picture */
+header.app-header #loginBox, header.app-header #personaWrap { flex: 1 1 100%; min-width: 0; }
 header.app-header #personaWrap { margin-top: 4px; }
 /* Demo and test app only: "Fehler melden" next to the person picker (web/meldung.js) */
 .page-report-btn { margin-left: 6px; min-height: 32px; padding: 5px 10px; font-size: 0.8rem; font-weight: 700; color: var(--union-white);
