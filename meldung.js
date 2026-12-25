@@ -99,10 +99,10 @@ function openFeedback() {
 }
 
 // Vom Knopf „Melden“ in einer Fehlermeldung: der Fehler und die Seite gehen mit
-function openFeedbackFromError() {
-  if (!mayLeaveSettings()) return;
+async function openFeedbackFromError() {
   const page = feedbackCurrentPage();
   const error = lastProblem;
+  if (!(await mayLeaveSettings())) return;
   navigate(() => {
     switchTab('settings');
     showOrgaView('feedback');
@@ -488,7 +488,7 @@ async function playFeedbackAudio(feedbackId) {
 
 async function setFeedbackStatus(btn) {
   const status = btn.dataset.status;
-  if (status === 'DONE' && btn.dataset.hasAudio === 'true' && !confirm('Als erledigt markieren? Die Sprachnachricht wird dabei gelöscht.')) return;
+  if (status === 'DONE' && btn.dataset.hasAudio === 'true' && !(await askInPage('Als erledigt markieren? Die Sprachnachricht wird dabei gelöscht.', 'Erledigt'))) return;
   btn.disabled = true;
   try {
     fb.inbox = await callApi('setFeedbackStatus', { feedbackId: btn.dataset.id, status });
@@ -579,13 +579,13 @@ function pageReportNoteJsError(message, file, line) {
 }
 
 // Vom Knopf neben der Rollenauswahl: die Seite wird festgehalten, bevor das Formular sie verdeckt
-function openPageReport() {
+async function openPageReport() {
   if (!pageReportAllowed()) return;
   if (!state.currentUser) {
     showToast('Bitte zuerst oben eine Testperson wählen.');
     return;
   }
-  if (!mayLeaveSettings()) return;
+  if (!(await mayLeaveSettings())) return;
   const info = pageReportFit(pageReportSnapshot());
   const page = feedbackCurrentPage();
   const error = feedbackRecentError();

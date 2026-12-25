@@ -474,6 +474,7 @@ const ERROR_MESSAGES = {
   INVALID_KNOWLEDGE_DATA: 'Bitte Titel und Kategorie ausfüllen. Links müssen mit http:// oder https:// beginnen. Text höchstens 6000 Zeichen, höchstens 10 Links mit je 300 Zeichen.',
   KNOWLEDGE_NOT_FOUND: 'Dieser Artikel wurde nicht gefunden.',
   KNOWLEDGE_ARCHIVED: 'Dieser Artikel ist archiviert. Stelle ihn zuerst wieder her.',
+  REGISTRATION_CONFLICT: 'Deine Zusage wurde inzwischen geändert, zum Beispiel auf einem anderen Gerät. Bitte prüfe den neuen Stand. Nichts wurde überschrieben.',
   KNOWLEDGE_CONFLICT: 'Jemand hat diesen Artikel inzwischen geändert.',
   ARCHIVE_VERIFY_FAILED: 'Die Kontrolle des Archivs ist fehlgeschlagen. Die Saison ist noch nicht abgeschlossen, bitte noch einmal archivieren.',
   ARCHIVE_CHANGED: 'Seit dem Prüfen haben sich Zahlen oder Zuordnungen geändert. Es wurde nichts archiviert. Bitte noch einmal „Prüfen“ und die neuen Zahlen ansehen.',
@@ -1638,6 +1639,7 @@ async function runMockApi(action, data) {
           trainerName: s.trainerName || '',
           groupName: s.groupName || '',
           myRegistration: myReg,
+          myRegistrationVersion: s.regVersions?.[user.playerId] || (myReg === 'UNDECIDED' ? 0 : 1),
           attendance: demoAttendanceInfo(s, user.playerId),
           signupUntil: demoSignupUntil(s)
         };
@@ -1652,6 +1654,9 @@ async function runMockApi(action, data) {
 
       const current = session.registrations[user.playerId];
       const newState = data.state;
+      const version = session.regVersions?.[user.playerId] || (current ? 1 : 0);
+      if (data.expectedVersion !== undefined && current !== newState && data.expectedVersion !== version) throw apiError('REGISTRATION_CONFLICT');
+      if (current !== newState) session.regVersions = { ...session.regVersions, [user.playerId]: version + 1 };
 
       if (newState === 'CONFIRMED' && current !== 'CONFIRMED') {
         session.confirmedCount++;
@@ -1662,7 +1667,7 @@ async function runMockApi(action, data) {
       session.registrations[user.playerId] = newState;
       // A new sign-up comes last, so it shows furthest left
       session.signupOrder = (session.signupOrder || []).filter(id => id !== user.playerId).concat(newState === 'CONFIRMED' ? [user.playerId] : []);
-      return { sessionId: session.sessionId, playerId: user.playerId, state: newState };
+      return { sessionId: session.sessionId, playerId: user.playerId, state: newState, version: session.regVersions?.[user.playerId] || 1 };
     }
 
     case 'getPreferences': {
@@ -1844,6 +1849,7 @@ async function runMockApi(action, data) {
       return {
         session: { ...session, ...demoTrainers(session, user), attendance: demoAttendanceInfo(session, user.playerId), signupUntil: demoSignupUntil(session) },
         myRegistration: session.registrations[user.playerId] || 'UNDECIDED',
+        myRegistrationVersion: session.regVersions?.[user.playerId] || (session.registrations[user.playerId] ? 1 : 0),
         participants: names,
         guests: (session.guests || []).map(g => ({ ...g, canRemove: canManage || g.invitedBy === user.playerId }))
       };
@@ -2060,6 +2066,7 @@ function focusPage() {
   target.focus({ preventScroll: true });
 }
 
+const leave = { asking: false, agreed: false };
 window.addEventListener('popstate', event => {
   const target = event.state || { tab: 'sessions', orgaView: 'menu', sessionId: null };
   // Back button of the phone on the settings page with unsent data: stay when the member says so
@@ -2067,16 +2074,24 @@ window.addEventListener('popstate', event => {
   // Within Orga (a reason for a rejection) and from one person's page to another's (an entry) too (Pruefbericht 3.12, P1.9)
   const leavesOrgaView = state.activeTab === 'admin' && (target.orgaView || 'menu') !== state.orgaView;
   const leavesPlayer = state.activeTab === 'player' && (target.playerId || null) !== state.playerPageId;
-  if ((target.tab !== state.activeTab || leavesTeamPage || leavesOrgaView || leavesPlayer) && !mayLeaveSettings()) {
-    history.pushState(navSnapshot(), '');
-    return;
-  }
   // From the form of an article back to the article or the list
   const inKnowledge = state.activeTab === 'knowledge' && target.tab === 'knowledge';
-  if (inKnowledge && knowledge.editing && !mayLeaveSettings()) {
+  const leaves = target.tab !== state.activeTab || leavesTeamPage || leavesOrgaView || leavesPlayer || (inKnowledge && knowledge.editing);
+  // The question cannot hold up the browser: stay on the page, ask there, and go back again after a yes
+  if (leaves && !leave.agreed && (teamIsSaving() || unsavedWork())) {
     history.pushState(navSnapshot(), '');
+    if (leave.asking) return;
+    leave.asking = true;
+    mayLeaveSettings().then(yes => {
+      leave.asking = false;
+      if (!yes) return;
+      leave.agreed = true;
+      history.back();
+    });
     return;
   }
+  leave.agreed = false;
+  if (leaves) dropLeftDrafts();
   const otherKnowledgePage = inKnowledge && (target.knowledgePage || null) !== (state.knowledgePage || null);
   state.knowledgePage = target.knowledgePage || null;
   const leavesSessionPage = state.detailSessionId && !target.sessionId;
@@ -2103,8 +2118,8 @@ window.addEventListener('popstate', event => {
 });
 
 dom.navTabs.forEach(tab => {
-  tab.addEventListener('click', () => {
-    if (!mayLeaveSettings()) return;
+  tab.addEventListener('click', async () => {
+    if (!(await mayLeaveSettings())) return;
     showOrgaView('menu');
     showSessionPage(null);
     if (typeof team !== 'undefined') { team.page = null; team.draft = null; }
@@ -2123,8 +2138,8 @@ function openLeaderboard(board) {
 
 // Cards that lead to the home of a function, e.g. Automatische Zusagen from Training and from Ich
 document.querySelectorAll('[data-open-tab]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (!mayLeaveSettings()) return;
+  btn.addEventListener('click', async () => {
+    if (!(await mayLeaveSettings())) return;
     navigate(() => {
       showOrgaView('menu');
       if (btn.id==='teamStartPreview' && typeof team!=='undefined') {
@@ -2212,6 +2227,7 @@ function sessionPreview(sessionId) {
   return {
     session,
     myRegistration: session.myRegistration,
+    myRegistrationVersion: session.myRegistrationVersion,
     participants: session.signups.map(s => s.name).filter(Boolean).sort((a, b) => a.localeCompare(b)),
     guests: null,
     guestCount: session.guestCount || 0
@@ -2307,7 +2323,7 @@ function leadsYouth(session) {
   return (role === 'ORGANIZER' || role === 'ADMIN') && session.audience === 'YOUTH' && session.status === 'OPEN';
 }
 
-function drawMyRegistration(session, myRegistration) {
+function drawMyRegistration(session, myRegistration, version) {
   const mine = sessionStateText({ ...session, myRegistration }, true);
   dom.detailMyState.className = `wk-state ${mine.cls}`;
   dom.detailMyState.textContent = canChangeRegistration_(session, berlinToday()) || session.status !== 'OPEN'
@@ -2322,6 +2338,7 @@ function drawMyRegistration(session, myRegistration) {
   dom.detailRegBtn.disabled = false;
   dom.detailRegBtn.removeAttribute('aria-busy');
   dom.detailRegBtn.dataset.target = target;
+  dom.detailRegBtn.dataset.version = version ?? '';
   dom.detailRegBtn.className = `btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}${lead ? ' wk-quiet' : ''}`;
   dom.detailRegBtn.textContent = lead ? (target === 'CONFIRMED' ? 'Ich spiele mit' : 'Ich spiele nicht mit') : registrationLabel(target);
   // Still being saved from the week: the page waits for it too
@@ -2334,7 +2351,7 @@ function drawMyRegistration(session, myRegistration) {
 
 function drawSessionPage(detail) {
   globalThis.appPerf?.frame('detail');
-    const { session, myRegistration, participants, guests } = detail;
+    const { session, myRegistration, myRegistrationVersion, participants, guests } = detail;
     // From the list only (sessionPreview): no guest names and no attendance yet
     const partial = guests === null;
     const isOpen = session.status === 'OPEN';
@@ -2347,7 +2364,7 @@ function drawSessionPage(detail) {
     state.detailShownAt = Date.now();
 
     // The same one button as on the start page, until midnight of the training day
-    drawMyRegistration(session, myRegistration);
+    drawMyRegistration(session, myRegistration, myRegistrationVersion);
 
     // Trainer duty for the youth is a separate thing and does not count as taking part
     const trainerBtn = document.getElementById('detailTrainerBtn');
@@ -2537,7 +2554,7 @@ async function closeListGuest(guest, reason, button) {
   const question = reason === 'JOINED'
     ? `${guest.name} ist eingetreten? Der Eintrag verschwindet aus der Gästeliste, die Besuche bleiben.`
     : `${guest.name} aus der Gästeliste entfernen? Die Besuche bleiben.`;
-  if (!confirm(question)) return;
+  if (!(await askInPage(question, reason === 'JOINED' ? 'Ist eingetreten' : 'Entfernen'))) return;
   button.disabled = true;
   try {
     await callApi('closeGuest', { guestId: guest.guestId, reason });
@@ -2564,16 +2581,17 @@ dom.detailRegBtn.addEventListener('click', async () => {
   const stillHere = () => state.detailSessionId === sessionId;
   try {
     // Through the same queue as the week, so card and page never write the same session at once (AT-001)
-    const res = await queueRegistration(sessionId, button.dataset.target);
+    const seen = button.dataset.version;
+    const res = await queueRegistration(sessionId, button.dataset.target, seen ? Number(seen) : undefined);
     // The server confirmed it: show that at once, the reload of the list comes after
-    if (stillHere() && state.detailSession && state.detailSession.sessionId === sessionId) drawMyRegistration(state.detailSession, res.state);
+    if (stillHere() && state.detailSession && state.detailSession.sessionId === sessionId) drawMyRegistration(state.detailSession, res.state, res.version);
     // The week reloads itself once the queue is empty; the page is reloaded for its list of names
     if (stillHere()) await loadSessionPage(sessionId);
   } catch (err) {
     // The queue has already shown the message
     button.disabled = false;
     button.removeAttribute('aria-busy');
-    if (err.unclear && stillHere()) loadSessionPage(sessionId);
+    if ((err.unclear || err.code === 'REGISTRATION_CONFLICT') && stillHere()) loadSessionPage(sessionId);
   }
 });
 document.getElementById('detailTrainerBtn').addEventListener('click', async event => {
@@ -2906,8 +2924,8 @@ function setSessionViewOpen(open) {
 dom.sessionViewToggle.addEventListener('click', () => setSessionViewOpen(dom.sessionViewPanel.hidden));
 
 // Name and picture in the header open "Ich", with a history entry for the back button of the phone
-dom.settingsBtn.addEventListener('click', () => {
-  if (!mayLeaveSettings()) return;
+dom.settingsBtn.addEventListener('click', async () => {
+  if (!(await mayLeaveSettings())) return;
   if (state.activeTab === 'settings') return;
   navigate(() => {
     showOrgaView('menu');
@@ -2967,16 +2985,22 @@ function unsavedWork() {
   return '';
 }
 
-function mayLeaveSettings() {
-  if (state.activeTab === 'team' && typeof team !== 'undefined' && team.saving) {
+const teamIsSaving = () => state.activeTab === 'team' && typeof team !== 'undefined' && team.saving;
+
+async function mayLeaveSettings() {
+  if (teamIsSaving()) {
     showToast('Speichern läuft noch.');
     return false;
   }
   const unsaved = unsavedWork();
-  if (unsaved && !confirm(`${unsaved} Verwerfen?`)) return false;
-  if (unsaved && state.activeTab==='team' && typeof team!=='undefined') team.answerDraft=null;
-  if (state.activeTab === 'knowledge') knowledge.editing = knowledge.conflict = null;
+  if (unsaved && !(await askInPage(`${unsaved} Verwerfen?`, 'Verwerfen'))) return false;
+  dropLeftDrafts();
   return true;
+}
+
+function dropLeftDrafts() {
+  if (state.activeTab === 'team' && typeof team !== 'undefined') team.answerDraft = null;
+  if (state.activeTab === 'knowledge') knowledge.editing = knowledge.conflict = null;
 }
 
 function germanDate(iso) {
@@ -3119,8 +3143,8 @@ dom.profilePhotoInput.addEventListener('change', async () => {
   }
   await savePhoto(photo, () => 'Bild gespeichert.');
 });
-dom.profilePhotoRemoveBtn.addEventListener('click', () => {
-  if (confirm('Dein Bild entfernen?')) savePhoto('', () => 'Bild entfernt.');
+dom.profilePhotoRemoveBtn.addEventListener('click', async () => {
+  if (await askInPage('Dein Bild entfernen?', 'Entfernen')) savePhoto('', () => 'Bild entfernt.');
 });
 
 // --- The own mascot of young people: figure by hairstyle, hair colour, feather colour, glasses ---
@@ -3214,8 +3238,8 @@ async function saveAvatar(avatar, message) {
 dom.avatarSaveBtn.addEventListener('click', () => {
   if (state.avatarDraft) saveAvatar(state.avatarDraft, 'Maskottchen gespeichert.');
 });
-dom.avatarRemoveBtn.addEventListener('click', () => {
-  if (confirm('Dein Maskottchen entfernen?')) saveAvatar(null, 'Maskottchen entfernt.');
+dom.avatarRemoveBtn.addEventListener('click', async () => {
+  if (await askInPage('Dein Maskottchen entfernen?', 'Entfernen')) saveAvatar(null, 'Maskottchen entfernt.');
 });
 
 async function loadProfileBox() {
@@ -3952,32 +3976,38 @@ function wireWeekCard(card, session) {
 async function saveRegistration(button, session) {
   if (button.disabled || state.regPending.has(session.sessionId)) return;
   try {
-    await queueRegistration(session.sessionId, button.dataset.target);
+    // The version of the state this button shows, kept up to date by every answer of the server
+    const shown = (state.sessions || []).find(s => s.sessionId === session.sessionId) || session;
+    await queueRegistration(session.sessionId, button.dataset.target, shown.myRegistrationVersion);
   } catch {
     // The queue has shown the message and drawn the button again
   }
 }
 
-function queueRegistration(sessionId, target) {
+// expectedVersion: what the button was drawn from. The server refuses a tap on an old picture (REGISTRATION_CONFLICT).
+function queueRegistration(sessionId, target, expectedVersion) {
   if (state.regPending.has(sessionId)) return Promise.reject(Object.assign(new Error('Wird schon gespeichert.'), { code: 'PENDING' }));
   state.regPending.set(sessionId, target);
   paintRegistration(sessionId);
-  const run = state.regChain.then(() => callApi('setRegistration', { sessionId, state: target }));
+  const run = state.regChain.then(() => callApi('setRegistration', { sessionId, state: target, ...(Number.isInteger(expectedVersion) ? { expectedVersion } : {}) }));
   state.regChain = run.catch(() => {});
   return run.then(res => {
     state.regPending.delete(sessionId);
     showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgesagt');
     // The server confirmed it: the card shows it at once, the counts come with the reload at the end
     if (Array.isArray(state.sessions)) {
-      state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state } : s));
+      state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state, myRegistrationVersion: res.version } : s));
     }
     paintRegistration(sessionId);
     afterRegistrations();
     return res;
   }, err => {
     state.regPending.delete(sessionId);
+    const conflict = err.code === 'REGISTRATION_CONFLICT';
+    // Another device was faster: what this one remembers of the week is old
+    if (conflict) markWritten('setRegistration');
     // Only this session goes back to what the server last said, the other clicks stay in the queue
-    showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : `Fehler: ${err.message}`, err.unclear ? 8000 : 3000);
+    showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : conflict ? err.message : `Fehler: ${err.message}`, err.unclear || conflict ? 8000 : 3000);
     paintRegistration(sessionId);
     afterRegistrations();
     throw err;
@@ -4374,7 +4404,7 @@ async function saveAttendanceBulk(people, nextState) {
   const sessionId = data.sessionId;
   const me = state.currentUser?.playerId;
   const takenBack = people.filter(p => p.playerId !== me && p.attendanceState === 'PRESENT' && nextState !== 'PRESENT');
-  if (takenBack.length > 0 && !confirm(`${takenBack.length} ${takenBack.length === 1 ? 'Person ist' : 'Personen sind'} als anwesend bestätigt. Wirklich ändern? Die Änderung wird mit deinem Namen gespeichert.`)) return;
+  if (takenBack.length > 0 && !(await askInPage(`${takenBack.length} ${takenBack.length === 1 ? 'Person ist' : 'Personen sind'} als anwesend bestätigt. Wirklich ändern? Die Änderung wird mit deinem Namen gespeichert.`, 'Ändern'))) return;
 
   const buttons = [dom.attendanceConfirmedBtn, dom.attendanceSelectedPresent, dom.attendanceSelectedAbsent];
   buttons.forEach(b => { b.disabled = true; });
@@ -4483,7 +4513,7 @@ async function changeAttendance(entry, nextState, controls) {
 
   // Taking back somebody else's confirmed attendance has to be a conscious step
   if (entry.playerId !== me && entry.attendanceState === 'PRESENT' &&
-      !confirm(`${fullName(entry)} ist als anwesend bestätigt. Wirklich ändern? Die Änderung wird mit deinem Namen gespeichert.`)) {
+      !(await askInPage(`${fullName(entry)} ist als anwesend bestätigt. Wirklich ändern? Die Änderung wird mit deinem Namen gespeichert.`, 'Ändern'))) {
     return;
   }
 
@@ -5304,8 +5334,8 @@ function profileMemberForm(member, isAdmin) {
     rest.type = 'button';
     rest.className = 'btn btn-decline';
     rest.textContent = 'Auf ruhend setzen';
-    rest.addEventListener('click', () => {
-      if (!confirm(`${member.firstName} ${member.lastName} auf ruhend setzen? Die Person kann sich dann nicht mehr anmelden, ihre Punkte bleiben.`)) return;
+    rest.addEventListener('click', async () => {
+      if (!(await askInPage(`${member.firstName} ${member.lastName} auf ruhend setzen? Die Person kann sich dann nicht mehr anmelden, ihre Punkte bleiben.`, 'Auf ruhend setzen'))) return;
       rest.disabled = true;
       setMemberActive(member, false);
     });
@@ -6021,7 +6051,7 @@ dom.closeSessionBtn.addEventListener('click', async () => {
     : state.sharedSession
       ? 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Danach sind keine Zu- und Absagen mehr möglich, die Anwesenheit bleibt bis zur Frist offen.'
       : 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Alle als anwesend Markierten bekommen +1 Punkt, danach sind keine Änderungen mehr möglich.';
-  if (!confirm(question)) {
+  if (!(await askInPage(question, 'Abschließen'))) {
     return;
   }
 
@@ -6057,7 +6087,7 @@ dom.cancelSessionBtn.addEventListener('click', async () => {
     showToast(ERROR_MESSAGES.INVALID_CANCEL_DATA);
     return;
   }
-  if (!confirm('Möchtest du diesen Termin wirklich absagen? Anmeldungen bleiben gespeichert, Zu- und Absagen sind danach nicht mehr möglich.')) {
+  if (!(await askInPage('Möchtest du diesen Termin wirklich absagen? Anmeldungen bleiben gespeichert, Zu- und Absagen sind danach nicht mehr möglich.', 'Termin absagen'))) {
     return;
   }
   dom.cancelSessionBtn.disabled = true;
@@ -6097,7 +6127,7 @@ dom.syncRolesBtn.addEventListener('click', async () => {
 dom.bulkInviteBtn.addEventListener('click', async () => {
   const without = (state.playerLinks || []).filter(p => !p.linked && !p.invitePending).length;
   const whom = without === 1 ? 'eine Person' : without > 1 ? `${without} Personen` : 'alle aktiven Personen';
-  if (!confirm(`Einladungscodes für ${whom} ohne Zugang und ohne offenen Code erzeugen? Sie werden nur dieses eine Mal angezeigt.`)) return;
+  if (!(await askInPage(`Einladungscodes für ${whom} ohne Zugang und ohne offenen Code erzeugen? Sie werden nur dieses eine Mal angezeigt.`, 'Erzeugen'))) return;
   dom.bulkInviteBtn.disabled = true;
   dom.bulkInviteResult.hidden = true;
   try {
@@ -6174,7 +6204,7 @@ async function createInviteFor(playerId, role) {
 }
 
 async function blockAccessFor(playerId) {
-  if (!confirm('Zugang wirklich sperren? Alle Geräte des Spielers werden abgemeldet, er braucht danach neue Einladungscodes.')) return false;
+  if (!(await askInPage('Zugang wirklich sperren? Alle Geräte des Spielers werden abgemeldet, er braucht danach neue Einladungscodes.', 'Sperren'))) return false;
   await callApi('unlinkIdentity', { playerId });
   showToast('Zugang gesperrt.');
   await loadPlayerLinks();

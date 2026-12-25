@@ -41,7 +41,7 @@ function achvReasonHasDraft() {
 }
 
 // Ein zweiter Tipp auf einen der Knöpfe darf Getipptes nicht still löschen
-function mayReplaceAchvForm(box, options) {
+async function mayReplaceAchvForm(box, options) {
   if (achvForm.sending) {
     showToast('Speichern läuft noch.');
     return false;
@@ -52,7 +52,7 @@ function mayReplaceAchvForm(box, options) {
     box.querySelector('#achvTitle')?.focus({ preventScroll: true });
     return false;
   }
-  return confirm('Dein Eintrag ist noch nicht abgeschickt. Verwerfen?');
+  return askInPage('Dein Eintrag ist noch nicht abgeschickt. Verwerfen?', 'Verwerfen');
 }
 
 function closeAchvForm() {
@@ -63,10 +63,11 @@ function closeAchvForm() {
 /**
  * options: kind, playerId (leer: aus der Auswahl members), playerName (leer: für einen selbst), members, done().
  */
-function openAchvForm(box, options) {
-  if (!mayReplaceAchvForm(box, options)) return;
+async function openAchvForm(box, options) {
+  const opener = document.activeElement;
+  if (!(await mayReplaceAchvForm(box, options))) return;
   closeAchvForm();
-  Object.assign(achvForm, { box, kind: options.kind, playerId: options.playerId || '', done: options.done, opener: document.activeElement });
+  Object.assign(achvForm, { box, kind: options.kind, playerId: options.playerId || '', done: options.done, opener });
   const isAdmin = state.currentUser?.role === 'ADMIN';
   const tournament = options.kind === 'TOURNAMENT';
   const today = berlinToday();

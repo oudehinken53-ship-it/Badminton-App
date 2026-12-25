@@ -440,9 +440,9 @@ function claimSaveActivity() {
   claimWrite('saveTrainerActivity', data, 'Eintrag gespeichert ✓');
 }
 
-function claimDeleteActivity(id) {
+async function claimDeleteActivity(id) {
   const a = claim.data.activities.find(x => x.activityId === id);
-  if (!a || !confirm(`Eintrag vom ${germanDate(a.dateLocal)} (${a.kindLabel}) löschen?`)) return;
+  if (!a || !(await askInPage(`Eintrag vom ${germanDate(a.dateLocal)} (${a.kindLabel}) löschen?`, 'Löschen'))) return;
   claimWrite('deleteTrainerActivity', { activityId: id, expectedVersion: a.version }, 'Eintrag gelöscht ✓');
 }
 
@@ -759,8 +759,8 @@ function claimSubmit() {
   }, 'Unterschrieben und eingereicht ✓', 'sign');
 }
 
-function claimWithdraw() {
-  if (!confirm('Beleg zurückziehen? Deine Unterschrift verfällt, danach kannst du ändern und neu unterschreiben.')) return;
+async function claimWithdraw() {
+  if (!(await askInPage('Beleg zurückziehen? Deine Unterschrift verfällt, danach kannst du ändern und neu unterschreiben.', 'Zurückziehen'))) return;
   claimAct('withdrawTrainerClaim', { year: claim.year, quarter: claim.quarter }, 'Zurückgezogen ✓', null);
 }
 
@@ -769,9 +769,9 @@ async function claimReviewAct(...args) {
   if (await claimAct(...args) && typeof refreshProfileRequestCount === 'function') refreshProfileRequestCount();
 }
 
-function claimMarkSent(claimId, sent) {
+async function claimMarkSent(claimId, sent) {
   const row = claim.page === 'review' ? claim.review.claims.find(c => c.claimId === claimId) : claim.doc;
-  if (!sent && !confirm(`Beleg von ${row.name} wieder auf „Versand offen“ setzen?`)) return;
+  if (!sent && !(await askInPage(`Beleg von ${row.name} wieder auf „Versand offen“ setzen?`, 'Zurücksetzen'))) return;
   claimReviewAct('markTrainerClaimSent', { claimId, snapshotHash: row.snapshotHash, sent }, sent ? 'Als verschickt vermerkt ✓' : 'Wieder auf „Versand offen“ ✓', 'review');
 }
 
@@ -840,8 +840,8 @@ function bindSignaturePad(body) {
   const on = (sel, fn) => body.querySelectorAll(sel).forEach(btn => btn.addEventListener('click', fn));
   on('[data-claim-sig-new]', () => { claim.drawing = true; renderClaims(); });
   on('[data-claim-sig-cancel]', () => { claim.drawing = false; renderClaims(); });
-  on('[data-claim-sig-delete]', () => {
-    if (!confirm('Gespeicherte Unterschrift löschen? Unterschriebene Belege behalten ihre.')) return;
+  on('[data-claim-sig-delete]', async () => {
+    if (!(await askInPage('Gespeicherte Unterschrift löschen? Unterschriebene Belege behalten ihre.', 'Löschen'))) return;
     claimWrite('setTrainerSignature', { image: '' }, 'Unterschrift gelöscht ✓');
   });
   const pad = body.querySelector('#claimPad');

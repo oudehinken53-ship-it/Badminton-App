@@ -531,9 +531,9 @@ async function loadCandidates() {
   if (ticket===scope.ticket) renderTeam();
 }
 
-function openTeamPage(page, panel = 'info') {
-  if (team.answerDraft && !mayLeaveSettings()) return;
-  if (team.saving || (team.draft?.dirty && !window.confirm('Ungespeicherte Aufstellung verwerfen?'))) return;
+async function openTeamPage(page, panel = 'info') {
+  if (team.answerDraft && !(await mayLeaveSettings())) return;
+  if (team.saving || (team.draft?.dirty && !(await askInPage('Ungespeicherte Aufstellung verwerfen?', 'Verwerfen')))) return;
   navigate(() => {
     team.page = page;
     team.panel = panel;
@@ -544,9 +544,9 @@ function openTeamPage(page, panel = 'info') {
   });
 }
 
-function chooseTeam(teamId) {
-  if (team.answerDraft && !mayLeaveSettings()) return;
-  if (team.draft && team.draft.dirty && !window.confirm('Die Aufstellung ist nicht gespeichert. Trotzdem wechseln?')) return;
+async function chooseTeam(teamId) {
+  if (team.answerDraft && !(await mayLeaveSettings())) return;
+  if (team.draft && team.draft.dirty && !(await askInPage('Die Aufstellung ist nicht gespeichert. Trotzdem wechseln?', 'Wechseln'))) return;
   Object.assign(team, { scope: {}, candidates: null, importNames: {}, importPreview: null, importTab: '2026/2027', ratingsOpen: false, editOpen: null, answering: false });
   clearTeamPreview();
   team.teamId = teamId;
@@ -1197,7 +1197,7 @@ async function runImport(dryRun) {
   const scope = team.scope;
   if (!dryRun && (!team.importPreview?.dryRun || team.importTab !== formValue('teamImportTab'))) return showToast('Bitte zuerst die Vorschau aktualisieren.');
   team.importTab = formValue('teamImportTab') || '2026/2027';
-  if (!dryRun && !window.confirm('Jetzt übernehmen? Danach stehen Kader, Spieltage, Antworten und Aufstellungen in der App.')) return;
+  if (!dryRun && !(await askInPage('Jetzt übernehmen? Danach stehen Kader, Spieltage, Antworten und Aufstellungen in der App.', 'Übernehmen'))) return;
   try {
     if (team.candidates === null) await loadCandidates();
     if (scope !== team.scope || !team.data?.isAdmin) return;
@@ -1304,7 +1304,7 @@ async function saveReplay(md) {
   const venueName = formValue('teamReplayVenue');
   if (!f || !date || !start || !venueName) return showToast('Bitte Begegnung, Datum, Uhrzeit und Halle angeben.');
   if (date < berlinToday() || date <= md.date) return showToast(ERROR_MESSAGES.INVALID_REPLAY_DATE);
-  if (!window.confirm(`${f.opponent} vom ${teamDate(md.date, true)} auf ${teamDate(date, true)}, ${start} Uhr in ${venueName} verlegen? Der bisherige Spielstand entfällt. Der Kader wird neu gefragt.`)) return;
+  if (!(await askInPage(`${f.opponent} vom ${teamDate(md.date, true)} auf ${teamDate(date, true)}, ${start} Uhr in ${venueName} verlegen? Der bisherige Spielstand entfällt. Der Kader wird neu gefragt.`, 'Verlegen'))) return;
   document.getElementById('teamReplaySave').disabled = true;
   const r = await teamSave('rescheduleFixture', { matchdayId: md.matchdayId, version: md.version, fixtureId, date, start, venueName }, 'Nachholspiel angelegt.', true);
   if (r && team.page === 'md:' + md.matchdayId) {
@@ -1893,8 +1893,8 @@ async function saveDraft(md) {
   });
   const inform = md.lineupState === 'PUBLISHED';
   const removed = (f.lineup || []).filter(l => !pending.places[l.slot + ':' + l.position]);
-  if (inform && !window.confirm((removed.length ? 'Vorläufig speichern mit neuen Lücken bei ' + removed.map(l=>l.slot).join(', ') + '?\n' : '') +
-    'Für alle sichtbar speichern und Betroffene informieren?\n' + f.opponent + lineupReview(md))) return;
+  if (inform && !(await askInPage((removed.length ? 'Vorläufig speichern mit neuen Lücken bei ' + removed.map(l=>l.slot).join(', ') + '?\n' : '') +
+    'Für alle sichtbar speichern und Betroffene informieren?\n' + f.opponent + lineupReview(md), 'Speichern'))) return;
   team.saving = true;
   renderTeam();
   try {
@@ -1938,7 +1938,7 @@ document.addEventListener('click', async event => {
   if (t.id==='teamAnswerReset') { team.answerDraft=null; return renderTeam(); }
   if (t.dataset.panel) {
     if (team.answerDraft && t.dataset.panel!=='answers') {
-      if (!window.confirm('Ungespeicherte Antworten verwerfen?')) return;
+      if (!(await askInPage('Ungespeicherte Antworten verwerfen?', 'Verwerfen'))) return;
       team.answerDraft=null;
     }
     team.panel = t.dataset.panel;
@@ -1958,7 +1958,7 @@ document.addEventListener('click', async event => {
   if (t.dataset.teamPage) return openTeamPage(t.dataset.teamPage);
   if (t.dataset.teamSwitch) return chooseTeam(t.dataset.teamSwitch);
   if (t.dataset.teamSection) {
-    if (team.draft?.dirty && !window.confirm('Aufstellung verwerfen?')) return;
+    if (team.draft?.dirty && !(await askInPage('Aufstellung verwerfen?', 'Verwerfen'))) return;
     team.draft = null;
     team.section = t.dataset.teamSection;
     showTeamView();
@@ -1973,7 +1973,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (t.dataset.teamRemove) {
-    if (!window.confirm(`${memberName(t.dataset.teamRemove)} aus dem Kader nehmen? Die Spiele bleiben in der Statistik.`)) return;
+    if (!(await askInPage(`${memberName(t.dataset.teamRemove)} aus dem Kader nehmen? Die Spiele bleiben in der Statistik.`, 'Aus dem Kader nehmen'))) return;
     await teamSave('saveTeamMember', { teamId: team.teamId, playerId: t.dataset.teamRemove, active: false }, 'Aus dem Kader genommen.');
     return;
   }
@@ -2005,7 +2005,7 @@ document.addEventListener('click', async event => {
   if (t.dataset.result) {
     const day = team.data.matchdays.find(m=>m.matchdayId===t.dataset.md);
     const f = day.fixtures.find(v=>v.fixtureId===t.dataset.result);
-    if (!window.confirm(f.opponent + ' · ' + f.candidate.score + ' als geprüftes Endergebnis übernehmen?')) return;
+    if (!(await askInPage(f.opponent + ' · ' + f.candidate.score + ' als geprüftes Endergebnis übernehmen?', 'Übernehmen'))) return;
     t.disabled = true;
     return teamSave('approveReplayResult',{matchdayId:day.matchdayId,version:day.version,candidateId:f.candidate.id,score:f.candidate.score},'Ergebnis übernommen.');
   }
@@ -2015,7 +2015,7 @@ document.addEventListener('click', async event => {
   if (t.id === 'teamMdCancelBtn') {
     const md = team.data.matchdays.find(m => m.matchdayId === t.dataset.md);
     const cancel = t.dataset.canceled !== 'true';
-    if (cancel && !window.confirm(`${md.number ? md.number + '. Spieltag' : 'Spieltag'} am ${teamDate(md.date)} absagen? Der Kader bekommt eine Nachricht. Antworten und Aufstellung bleiben erhalten.`)) return;
+    if (cancel && !(await askInPage(`${md.number ? md.number + '. Spieltag' : 'Spieltag'} am ${teamDate(md.date)} absagen? Der Kader bekommt eine Nachricht. Antworten und Aufstellung bleiben erhalten.`, 'Absagen'))) return;
     team.editOpen = md.matchdayId;
     return teamSave('updateMatchday', { matchdayId: md.matchdayId, version: md.version, canceled: cancel }, cancel ? 'Abgesagt.' : 'Wieder geplant.');
   }
@@ -2042,7 +2042,7 @@ document.addEventListener('click', async event => {
   if (t.id === 'teamImportPreviewBtn') return runImport(true);
   if (t.id === 'teamImportApplyBtn') return runImport(false);
   if (t.id === 'teamRetireBtn') {
-    if (!window.confirm(`${team.data.team.name} stilllegen? Für Spieler verschwindet sie aus der App, gelöscht wird nichts.`)) return;
+    if (!(await askInPage(`${team.data.team.name} stilllegen? Für Spieler verschwindet sie aus der App, gelöscht wird nichts.`, 'Stilllegen'))) return;
     const r = await teamSave('saveTeam', { teamId: team.teamId, active: false }, 'Stillgelegt.');
     if (r) {
       team.teamId = null;
@@ -2056,7 +2056,7 @@ document.addEventListener('click', async event => {
   if (t.dataset.teamAnswer) {
     if (t.dataset.dropout) {
       const day = team.data.matchdays.find(m => m.matchdayId === t.dataset.md);
-      if (!window.confirm('Für den ganzen Spieltag absagen? Betroffen sind ' + myGames(day).join(', ') + '.')) return;
+      if (!(await askInPage('Für den ganzen Spieltag absagen? Betroffen sind ' + myGames(day).join(', ') + '.', 'Absagen'))) return;
     }
     return saveTeamAnswer({ matchdayId: t.dataset.md, answer: t.dataset.teamAnswer }, `Gespeichert: ${TEAM_ANSWERS[t.dataset.teamAnswer]}.`);
   }
@@ -2075,7 +2075,7 @@ document.addEventListener('click', async event => {
     const i = md.fixtures.findIndex(f => f.fixtureId === r.fixtureId);
     if (i !== team.fixtureIdx) return root.querySelector('[data-team-fixture="' + i + '"]').click();
     if (!replacementOptions(md,r.key).some(m => m.playerId === r.playerId)) return showToast('Einsatz inzwischen nicht mehr möglich. Bitte prüfen.');
-    if (team.draft.places[r.key] !== team.draft.original[r.key] && !window.confirm('Lokale Auswahl für diesen Platz ersetzen?')) return;
+    if (team.draft.places[r.key] !== team.draft.original[r.key] && !(await askInPage('Lokale Auswahl für diesen Platz ersetzen?', 'Ersetzen'))) return;
     team.draft.places[r.key] = r.playerId;
     team.draft.dirty = true;
     return renderTeam();
@@ -2085,7 +2085,7 @@ document.addEventListener('click', async event => {
     const candidates = [...box.querySelectorAll('input:checked')].map(e => e.value);
     const minutes = Number(box.querySelector('select').value);
     if (!candidates.length) return showToast('Bitte mindestens eine Person auswählen.');
-    if (!window.confirm(candidates.map(memberName).join(' → ') + ' nacheinander anfragen? Je ' + minutes + ' Minuten ab Anfrage, spätestens bis Spielbeginn.')) return;
+    if (!(await askInPage(candidates.map(memberName).join(' → ') + ' nacheinander anfragen? Je ' + minutes + ' Minuten ab Anfrage, spätestens bis Spielbeginn.', 'Anfragen'))) return;
     t.disabled = true;
     return teamSave('startReplacement', { matchdayId: md.matchdayId, version: md.version,
       fixtureId: team.draft.fixtureId, key: t.dataset.startRequest, candidates, minutes }, 'Ersatzsuche gestartet.');
@@ -2095,7 +2095,7 @@ document.addEventListener('click', async event => {
     t.disabled = true;
     const requestId = t.closest('[data-request-id]').dataset.requestId;
     if (t.dataset.reply) return teamSave('answerReplacement', {requestId, answer:t.dataset.reply}, 'Antwort gespeichert.');
-    if (!window.confirm('Suche beenden und eine Zusage freigeben?')) { t.disabled = false; return; }
+    if (!(await askInPage('Suche beenden und eine Zusage freigeben?', 'Beenden'))) { t.disabled = false; return; }
     return teamSave('startReplacement', {matchdayId:day.matchdayId,version:day.version,stop:requestId}, 'Suche beendet.');
   }
   if (md && t.id === 'teamCloseProposal') {
@@ -2131,7 +2131,7 @@ document.addEventListener('click', async event => {
   }
   if (md && (t.id === 'teamDiscard' || t.id === 'teamRebase')) {
     if (t.id === 'teamDiscard') team.draft = null;
-    else if (window.confirm('Beim nächsten Speichern ersetzt dein Entwurf die angezeigte Fassung. Weiterbearbeiten?')) {
+    else if (await askInPage('Beim nächsten Speichern ersetzt dein Entwurf die angezeigte Fassung. Weiterbearbeiten?', 'Weiterbearbeiten')) {
       const current = Object.fromEntries(md.fixtures[team.fixtureIdx].lineup.map(l => [l.slot + ':' + l.position,l.playerId]));
       for (const key of new Set([...Object.keys(current), ...Object.keys(team.draft.original || {})])) {
         if ((team.draft.places[key] || '') === (team.draft.original?.[key] || '')) team.draft.places[key] = current[key] || '';
@@ -2145,15 +2145,15 @@ document.addEventListener('click', async event => {
   if (t.id === 'teamPublishBtn' && md) {
     if (team.saving || team.draft?.dirty || draftProblems(md).length) return;
     const count = lineupOverview(md).reduce((n,f)=>n+f.missing.length,0);
-    if (!window.confirm((count ? 'Vorläufig mit ' + count + ' offenen Plätzen veröffentlichen?' : 'Vollständige Aufstellung veröffentlichen?') + lineupReview(md))) return;
+    if (!(await askInPage((count ? 'Vorläufig mit ' + count + ' offenen Plätzen veröffentlichen?' : 'Vollständige Aufstellung veröffentlichen?') + lineupReview(md), 'Veröffentlichen'))) return;
     return teamSave('publishLineup', { matchdayId: md.matchdayId, version: md.version, acceptGaps: lineupOverview(md).some(x => x.missing.length) }, 'Veröffentlicht.');
   }
   if (t.id === 'teamConfirmBtn' && md) {
     if (team.saving || team.draft?.dirty || draftProblems(md).length) return;
-    if (!window.confirm('Sind alle Begegnungen beendet und wurde so gespielt? Dann zählt es zur Spielpraxis.' + lineupReview(md))) return;
+    if (!(await askInPage('Sind alle Begegnungen beendet und wurde so gespielt? Dann zählt es zur Spielpraxis.' + lineupReview(md), 'Bestätigen'))) return;
     const playedDespiteDecline = [];
     for (const item of playedExceptions(md)) {
-      if (!window.confirm(item.label + ' trotz Tagesabsage tatsächlich gespielt? Bei Nein bitte zuerst die Aufstellung korrigieren.')) return;
+      if (!(await askInPage(item.label + ' trotz Tagesabsage tatsächlich gespielt? Bei Nein bitte zuerst die Aufstellung korrigieren.', 'Ja, gespielt'))) return;
       playedDespiteDecline.push(item.key);
     }
     return teamSave('confirmLineupPlayed', { matchdayId: md.matchdayId, version: md.version, playedDespiteDecline }, 'Bestätigt.');

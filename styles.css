@@ -1710,7 +1710,7 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .team-choice [value="YES"].is-on { background:var(--success-green-hover); border-color:var(--success-green-hover); }
 .team-avail-list li > span { min-width:0; overflow-wrap:anywhere; }
 .team-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
-.team-tab { border: 1.5px solid var(--gray-300); background: var(--union-white); color: var(--gray-900); border-radius: 99px; padding: 8px 14px; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; min-height: 40px; }
+.team-tab { border: 1.5px solid var(--gray-300); background: var(--union-white); color: var(--gray-900); border-radius: 99px; padding: 8px 14px; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; min-height: 44px; }
 .team-tab[aria-pressed="true"] { border-color: var(--union-red); color: var(--union-red); }
 #teamLineup { scroll-margin-top: 6rem; }
 .team-fixtures-plan { flex-wrap: wrap; }
@@ -1735,7 +1735,7 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .team-squad-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--gray-100); }
 .team-squad-name { flex: 1 1 8em; font-weight: 700; min-width: 0; }
 .team-squad-row select { min-height: 40px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); padding: 4px 8px; font: inherit; background: var(--union-white); }
-.team-link { background: none; border: none; padding: 8px 4px; min-height: 40px; color: var(--union-red-dark); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.team-link { background: none; border: none; padding: 8px 4px; min-height: 44px; color: var(--union-red-dark); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .team-danger { margin-top: 12px; }
 .team-add { display: flex; flex-wrap: wrap; gap: 8px; }
 .team-add select { flex: 1 1 10em; min-height: 46px; border: 1.5px solid var(--gray-300); border-radius: var(--radius-sm); padding: 6px 8px; font: inherit; background: var(--union-white); }
@@ -2237,7 +2237,7 @@ body:has(#tab-team.active) #installBox { display: none; }
 .cert-group-title { margin: 14px 0 2px; font-size: 0.95rem; color: var(--text, #0F172A); }
 .cert-role { margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #FDE8EA; color: #9B0215; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
 .ask-dialog { margin: auto; }
-.ask-dialog p { margin: 0 0 16px; line-height: 1.45; }
+.ask-dialog p { margin: 0 0 16px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
 .ask-actions { display: flex; gap: 10px; }
 .ask-actions .btn { flex: 1 1 0; width: auto; }
 
