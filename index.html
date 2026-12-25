@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.workers.dev; img-src 'self' data:; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.workers.dev; img-src 'self' data: https://www.union-lohne.de; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>BadApp | SV Union Lohne 1920 e.V.</title>
   <meta name="description" content="Offizielle Trainings- und Anwesenheitsverwaltung der Badminton-Abteilung des SV Union Lohne 1920 e.V.">
   <link rel="stylesheet" href="styles.css">
@@ -15,7 +15,7 @@
 </head>
 <body>
   <!-- One set of line symbols for the whole app, used through the class "i" and a use element pointing at #i-NAME -->
-  <svg class="icon-sprite" aria-hidden="true" focusable="false"><defs><symbol id="i-shuttle" viewBox="0 0 24 24"><path d="M9 15 5.5 3.5h13L15 15"/><path d="M12 15V3.5M7.2 9h9.6"/><path d="M9 15h6v.5a3 3 0 0 1-6 0z"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></symbol><symbol id="i-calcheck" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4m-7 11.5 2 2 4-4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 4.8a3 3 0 0 1 0 6M18 14.3a5.6 5.6 0 0 1 3 5.7"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M9 11h6M9 15h6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M18.88 9.87L21.43 10.19L21.43 13.81L18.88 14.13A7.2 7.2 0 0 1 18.37 15.36L19.95 17.38L17.38 19.95L15.36 18.37A7.2 7.2 0 0 1 14.13 18.88L13.81 21.43L10.19 21.43L9.87 18.88A7.2 7.2 0 0 1 8.64 18.37L6.62 19.95L4.05 17.38L5.63 15.36A7.2 7.2 0 0 1 5.12 14.13L2.57 13.81L2.57 10.19L5.12 9.87A7.2 7.2 0 0 1 5.63 8.64L4.05 6.62L6.62 4.05L8.64 5.63A7.2 7.2 0 0 1 9.87 5.12L10.19 2.57L13.81 2.57L14.13 5.12A7.2 7.2 0 0 1 15.36 5.63L17.38 4.05L19.95 6.62L18.37 8.64A7.2 7.2 0 0 1 18.88 9.87Z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></symbol><symbol id="i-whistle" viewBox="0 0 24 24"><circle cx="8" cy="14" r="5"/><path d="M8 9h13v4.5h-8.4M8 14h.01"/></symbol><symbol id="i-euro" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M14.5 8.6a3.3 3.3 0 1 0 0 5.3M8.3 10.4h4.7M8.3 12.2h4.7"/></symbol><symbol id="i-idcard" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10.5" r="2"/><path d="M5.8 15.5a3.3 3.3 0 0 1 6.4 0M14.5 10h3.5M14.5 13.5h3.5"/></symbol><symbol id="i-podium" viewBox="0 0 24 24"><path d="M3 21v-7h6V8h6v9h6v4zM12 11v3"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.2"/><path d="m11 12 9-9M17 6l3 3M14.5 8.5l2 2"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5A2.5 2.5 0 0 0 8 10.5M16 6h2.5A2.5 2.5 0 0 1 16 10.5M12 13v4M9.5 17h5v4h-5z"/></symbol><symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 10v4h3l9 5V5l-9 5zM18.5 9.2a3.2 3.2 0 0 1 0 5.6M7 14l1.4 6h2.4l-1-5"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.4 15h9.2"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7M12 17h.01"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol><symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/><path d="m8.6 13.3-1.6 7.7 5-2.7 5 2.7-1.6-7.7"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3.5h3.5M4 13a8 8 0 0 0 14.6 4.5M20 20v-3.5h-3.5"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2h.01"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol><symbol id="i-ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol></defs></svg>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false"><defs><symbol id="i-shuttle" viewBox="0 0 24 24"><path d="M9 15 5.5 3.5h13L15 15"/><path d="M12 15V3.5M7.2 9h9.6"/><path d="M9 15h6v.5a3 3 0 0 1-6 0z"/></symbol><symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></symbol><symbol id="i-calcheck" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4m-7 11.5 2 2 4-4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0M16 4.8a3 3 0 0 1 0 6M18 14.3a5.6 5.6 0 0 1 3 5.7"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="M9 11h6M9 15h6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><path d="M18.88 9.87L21.43 10.19L21.43 13.81L18.88 14.13A7.2 7.2 0 0 1 18.37 15.36L19.95 17.38L17.38 19.95L15.36 18.37A7.2 7.2 0 0 1 14.13 18.88L13.81 21.43L10.19 21.43L9.87 18.88A7.2 7.2 0 0 1 8.64 18.37L6.62 19.95L4.05 17.38L5.63 15.36A7.2 7.2 0 0 1 5.12 14.13L2.57 13.81L2.57 10.19L5.12 9.87A7.2 7.2 0 0 1 5.63 8.64L4.05 6.62L6.62 4.05L8.64 5.63A7.2 7.2 0 0 1 9.87 5.12L10.19 2.57L13.81 2.57L14.13 5.12A7.2 7.2 0 0 1 15.36 5.63L17.38 4.05L19.95 6.62L18.37 8.64A7.2 7.2 0 0 1 18.88 9.87Z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4"/></symbol><symbol id="i-whistle" viewBox="0 0 24 24"><circle cx="8" cy="14" r="5"/><path d="M8 9h13v4.5h-8.4M8 14h.01"/></symbol><symbol id="i-euro" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M14.5 8.6a3.3 3.3 0 1 0 0 5.3M8.3 10.4h4.7M8.3 12.2h4.7"/></symbol><symbol id="i-idcard" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10.5" r="2"/><path d="M5.8 15.5a3.3 3.3 0 0 1 6.4 0M14.5 10h3.5M14.5 13.5h3.5"/></symbol><symbol id="i-podium" viewBox="0 0 24 24"><path d="M3 21v-7h6V8h6v9h6v4zM12 11v3"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4.2"/><path d="m11 12 9-9M17 6l3 3M14.5 8.5l2 2"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7.5h6"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5.5A2.5 2.5 0 0 0 8 10.5M16 6h2.5A2.5 2.5 0 0 1 16 10.5M12 13v4M9.5 17h5v4h-5z"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><path d="M16 5H5a1 1 0 0 0-1 1v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9h-4M16 5v12a2 2 0 0 0 2 2M7 9h6M7 12.5h6M7 16h4"/></symbol><symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 10v4h3l9 5V5l-9 5zM18.5 9.2a3.2 3.2 0 0 1 0 5.6M7 14l1.4 6h2.4l-1-5"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3M7.4 15h9.2"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7M12 17h.01"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol><symbol id="i-award" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/><path d="m8.6 13.3-1.6 7.7 5-2.7 5 2.7-1.6-7.7"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3.5h3.5M4 13a8 8 0 0 0 14.6 4.5M20 20v-3.5h-3.5"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2h.01"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol><symbol id="i-ext" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol></defs></svg>
 
   <!-- Shows while the app waits for the server: a shuttlecock flying over the net -->
   <div id="loadingIndicator" class="loading-indicator" role="status" aria-live="polite" hidden>
@@ -50,25 +50,25 @@
       <span id="roleBadge" class="badge-role">Spieler</span>
     </div>
     <div class="user-bar">
+      <span id="syncHint" class="sync-hint" role="status" hidden>Aktualisiere …</span>
       <div class="user-info-text">
-        <!-- Navigation 2.0 (DECISIONS 34): name and picture open "Ich", there is no gear any more -->
+        <!-- The only way to "Ich" (DECISIONS 50), there is no tab for it below. The picture stands in the corner. -->
         <button id="settingsBtn" class="me-btn" type="button" aria-label="Ich: Profil und Einstellungen" disabled>
-          <span id="userAvatar" class="user-avatar" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg></span>
           <span id="userName">Lade Profil...</span>
+          <span id="userAvatar" class="user-avatar" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg></span>
         </button>
       </div>
-      <span id="syncHint" class="sync-hint" role="status" hidden>Aktualisiere …</span>
-      <div id="personaWrap" style="display: none;">
-        <select id="personaSelect" class="demo-selector" aria-label="Benutzer-Profil umschalten">
-          <option value="anna">Anna Meier (Spieler)</option>
-          <option value="ben">Ben Schmidt (Spieler)</option>
-          <option value="orga">Olaf Orga (Trainer)</option>
-          <option value="admin">Ada Admin (Administrator)</option>
-          <option value="david">David Dorn (Jugend)</option>
-        </select>
-        <!-- Demo and test app only (web/meldung.js, pageReportAllowed): a report about the page that is open -->
-        <button id="pageReportBtn" class="page-report-btn" type="button" data-page-report hidden>Fehler melden</button>
-      </div>
+    </div>
+    <div id="personaWrap" style="display: none;">
+      <select id="personaSelect" class="demo-selector" aria-label="Benutzer-Profil umschalten">
+        <option value="anna">Anna Meier (Spieler)</option>
+        <option value="ben">Ben Schmidt (Spieler)</option>
+        <option value="orga">Olaf Orga (Trainer)</option>
+        <option value="admin">Ada Admin (Administrator)</option>
+        <option value="david">David Dorn (Jugend)</option>
+      </select>
+      <!-- Demo and test app only (web/meldung.js, pageReportAllowed): a report about the page that is open -->
+      <button id="pageReportBtn" class="page-report-btn" type="button" data-page-report hidden>Fehler melden</button>
     </div>
     <div id="loginBox" style="display: none; margin-top: 12px;">
       <label for="inviteCode" style="display: block; color: #fff; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px;">Einladungscode:</label>
@@ -248,7 +248,7 @@
 
         <details id="closeBox" class="orga-details">
           <summary>Jetzt schon abschließen</summary>
-          <p style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;">Sonst geschieht das automatisch gegen 23 Uhr.</p>
+          <p id="closeHint" style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;"></p>
           <button id="closeSessionBtn" class="btn btn-primary" style="width: 100%; margin-top: 8px; background-color: var(--gray-900);"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg> Jetzt schon abschließen</button>
         </details>
 
@@ -360,7 +360,14 @@
       <p class="settings-note team-bus-note">Fahrt zum Auswärtsspiel? Den <a href="https://www.union-lohne.de/de/verein/vereinsbulli/" target="_blank" rel="noopener noreferrer">Vereinsbulli</a> bucht ihr über <a href="https://union-lohne.ebusy.de/" target="_blank" rel="noopener noreferrer">eBusy</a>. Fest ist er erst nach der Bestätigung, das kann bis zu einer Woche dauern.</p>
     </section>
 
-    <!-- Settings: a page of its own, opened by the gear in the header -->
+    <!-- News: posts of the department from the club website (web/news.js), only with the feature switch "news" -->
+    <section id="tab-news" class="tab-content">
+      <h2 class="section-title">News</h2>
+      <p id="newsState" class="data-state" role="status"></p>
+      <div id="newsList" class="news-list"></div>
+    </section>
+
+    <!-- Ich: a page of its own, opened by the picture in the header -->
     <section id="tab-settings" class="tab-content settings-page" aria-labelledby="settingsTitle">
       <div id="meMain">
       <h2 id="settingsTitle" class="section-title">Ich</h2>
@@ -595,7 +602,7 @@
         <div class="orga-group">
           <h3 class="orga-group-title">Administration</h3>
           <div class="orga-rows">
-          <button id="orgaMenuSystem" class="orga-menu-item" type="button" data-orga-view="system" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-sliders"/></svg> Wertung &amp; Punkte<span>Punktkorrektur, Saison archivieren</span></button>
+          <button id="orgaMenuSystem" class="orga-menu-item" type="button" data-orga-view="system" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-sliders"/></svg> Wertung<span>Anwesenheit korrigieren, Saison archivieren</span></button>
           <button id="orgaMenuCerts" class="orga-menu-item" type="button" data-orga-view="certificates" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-trophy"/></svg> Urkunden &amp; Gesamtbild<span>Ehrenamt und Social-Media-Bild</span></button>
           <button id="orgaMenuHealth" class="orga-menu-item" type="button" data-orga-view="health" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-warn"/></svg> Systemprüfung<span>Sicherung, Automatik, Nachrichten</span></button>
           <button id="orgaMenuFeedback" class="orga-menu-item" type="button" data-orga-view="feedbackInbox" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-mega"/></svg> Meldungen<span id="orgaMenuFeedbackCount">Fehler, Fragen und Ideen</span></button>
@@ -637,7 +644,8 @@
         </details>
         <div id="orgaSessionFilter" class="seg-switch" role="group" aria-label="Welche Termine">
           <button type="button" data-filter="COMING" class="active" aria-pressed="true">Kommende</button>
-          <button type="button" data-filter="PAST" aria-pressed="false">Vorbei, noch offen</button>
+          <button type="button" data-filter="PAST" aria-pressed="false">Vorbei, noch&nbsp;offen</button>
+          <button id="orgaFilterClosed" type="button" data-filter="CLOSED" aria-pressed="false" hidden>Abgeschlossen</button>
         </div>
         <div id="orgaSessionList"></div>
       </div>
@@ -703,7 +711,10 @@
       <div id="orga-trainers" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Trainerplanung <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerSignups" aria-label="Erklärung: Trainerplanung"><span aria-hidden="true">i</span></button></h2>
-        <p id="infoTrainerSignups" class="info-text" hidden>Anmeldungen als Trainer für Jugendtermine im laufenden Jahr, ohne abgesagte. Sie zählen nicht für Ranglisten und Punkte. Was abgerechnet wird, steht in der Abrechnung jedes Trainers.</p>
+        <p id="infoTrainerSignups" class="info-text" hidden>Oben stehen die kommenden Jugendtrainings, für die noch niemand eingetragen ist. Darunter die Anmeldungen als Trainer im laufenden Jahr, ohne abgesagte Termine. Sie zählen nicht für Ranglisten und Punkte. Was abgerechnet wird, steht in der Abrechnung jedes Trainers.</p>
+        <h3 class="profile-subtitle">Noch ohne Trainer</h3>
+        <div id="trainerMissingList" aria-live="polite"></div>
+        <h3 class="profile-subtitle">Eingetragen</h3>
         <div id="trainerSignupList" aria-live="polite"></div>
       </div>
 
@@ -792,20 +803,11 @@
 
       <div id="orga-system" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
-        <h2 class="section-title">Wertung &amp; Punkte</h2>
+        <h2 class="section-title">Wertung</h2>
         <div class="pref-card" style="margin-bottom: 16px;">
-          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);">Punktkorrektur <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoCorrection" aria-label="Erklärung: Punktkorrektur"><span aria-hidden="true">i</span></button></h3>
-          <p id="infoCorrection" class="info-text" hidden>Wird als eigener Eintrag mit Begründung gespeichert, nichts wird überschrieben.</p>
-          <label for="correctPlayer" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Spieler:</label>
-          <select id="correctPlayer" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
-          <label for="correctYear" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Jahr:</label>
-          <select id="correctYear" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
-          <div id="correctInfo" style="font-size: 0.85rem; color: var(--gray-600); margin-top: 6px;"></div>
-          <label for="correctDelta" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Punkte, z. B. 1 oder -1:</label>
-          <input id="correctDelta" type="number" step="1" inputmode="numeric" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
-          <label for="correctReason" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Begründung:</label>
-          <input id="correctReason" type="text" maxlength="200" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;" placeholder="z. B. War am 02.11. dabei">
-          <button id="correctBtn" class="btn btn-primary" style="width: 100%; margin-top: 12px;">Korrektur buchen</button>
+          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);">Anwesenheit korrigieren</h3>
+          <p class="settings-note">Punkte kommen aus der Anwesenheit. Stimmt etwas nicht, öffne den abgeschlossenen Termin und korrigiere dort die Person, mit Begründung.</p>
+          <button id="correctAttendanceBtn" class="btn btn-secondary" type="button" style="width: 100%; margin-top: 12px;">Abgeschlossene Termine zeigen</button>
         </div>
         <div class="pref-card archive-danger">
           <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);"><svg class="i" aria-hidden="true"><use href="#i-warn"/></svg> Saison archivieren <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoArchive" aria-label="Erklärung: Saison archivieren"><span aria-hidden="true">i</span></button></h3>
@@ -845,13 +847,13 @@
       <span class="icon"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span>
       <span>Mannschaft</span>
     </button>
+    <button class="nav-tab" data-tab="news" id="newsNavTab" style="display: none;">
+      <span class="icon"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg></span>
+      <span>News</span>
+    </button>
     <button class="nav-tab" data-tab="profile">
       <span class="icon"><svg class="i" aria-hidden="true"><use href="#i-podium"/></svg></span>
       <span>Erfolge</span>
-    </button>
-    <button class="nav-tab" data-tab="settings" id="meNavTab" style="display: none;">
-      <span class="icon"><svg class="i" aria-hidden="true"><use href="#i-user"/></svg></span>
-      <span>Ich</span>
     </button>
     <button class="nav-tab" data-tab="admin" id="adminNavTab" style="display: none;">
       <span class="icon"><svg class="i" aria-hidden="true"><use href="#i-clip"/></svg></span>
@@ -873,5 +875,6 @@
   <script src="spielerseite.js"></script>
   <script src="antraege.js"></script>
   <script src="urkunden.js"></script>
+  <script src="news.js"></script>
 </body>
 </html>

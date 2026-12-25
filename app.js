@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.22';
+const APP_VERSION = '3.23';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -193,12 +193,6 @@ const dom = {
   orgaSessionHint: document.getElementById('orgaSessionHint'),
   orgaSessionList: document.getElementById('orgaSessionList'),
   closeBox: document.getElementById('closeBox'),
-  correctPlayer: document.getElementById('correctPlayer'),
-  correctYear: document.getElementById('correctYear'),
-  correctInfo: document.getElementById('correctInfo'),
-  correctDelta: document.getElementById('correctDelta'),
-  correctReason: document.getElementById('correctReason'),
-  correctBtn: document.getElementById('correctBtn'),
   orgaRosterContainer: document.getElementById('orgaRosterContainer'),
   closeSessionBtn: document.getElementById('closeSessionBtn'),
   systemHealthBtn: document.getElementById('systemHealthBtn'),
@@ -910,8 +904,8 @@ function berlinToday() {
 // Automatic runs for the demo: one backup is late, so the warning can be seen
 function demoJobs() {
   const ago = hours => new Date(Date.now() - hours * 3600000).toISOString();
-  const job = (name, group, hours, state = 'OK') => ({ name, group, state, lastOk: ago(hours), attention: state !== 'OK' });
-  return [job('backupApp', 'BACKUP', 52, 'LATE'), job('backupTrainer', 'BACKUP', 6), job('dailyCloseSessions', 'AUTO', 5), job('dailyGenerateSessions', 'AUTO', 7),
+  const job = (name, group, hours, state = 'OK', tabs) => ({ name, group, state, lastOk: ago(hours), attention: state !== 'OK', tabs });
+  return [job('backupApp', 'BACKUP', 52, 'LATE', 31), job('backupTrainer', 'BACKUP', 6, 'OK', 8), job('dailyCloseSessions', 'AUTO', 5), job('dailyGenerateSessions', 'AUTO', 7),
     job('dailyNotifications', 'AUTO', 8), job('processNotificationOutbox', 'AUTO', 0.05), job('hourlySyncRoles', 'AUTO', 0.4)];
 }
 
@@ -1000,6 +994,12 @@ function demoCounts(session) {
   return session.status !== 'CANCELED' && session.countsForRanking !== false;
 }
 
+// Like shownSessionView_ and goalSessionView_ of the server (DECISIONS 49): the own choice, otherwise members start
+// with their group and trainers with all sessions. Streak and goal always fall back to the own group.
+function demoSessionView(user, forGoal = false) {
+  return user.sessionView || (forGoal || user.role === 'PLAYER' ? scoringRankingGroup_(user, berlinToday().substring(0, 4)) : 'ALL');
+}
+
 function demoEvents() {
   const visits = [];
   mockDb.sessions.filter(demoCounts).forEach(session => {
@@ -1020,8 +1020,11 @@ function demoProgress(user, seasonYear) {
   const consistency = standings.consistency.find(e => e.playerId === user.playerId);
   const monthly = standings.monthly.find(e => e.playerId === user.playerId);
   const points = annual ? annual.points : 0;
-  const sessionInfo = mockDb.sessions.map(s => ({ dateLocal: s.dateLocal, templateId: s.templateId, counts: demoCounts(s) }));
-  const offered = scoringOfferedDates_(sessionInfo, mockDb.templates.filter(t => t.active), yearMonth, today);
+  const goalView = demoSessionView(user, true);
+  const mine = new Set(events.filter(e => e.playerId === user.playerId).map(e => e.dateLocal));
+  const sessionInfo = mockDb.sessions.filter(s => matchesSessionView(s.audience, goalView) || mine.has(s.dateLocal))
+    .map(s => ({ dateLocal: s.dateLocal, templateId: s.templateId, counts: demoCounts(s) }));
+  const offered = scoringOfferedDates_(sessionInfo, mockDb.templates.filter(t => t.active && matchesSessionView(t.audience, goalView)), yearMonth, today);
   return {
     active: true,
     seasonYear: year,
@@ -1416,11 +1419,14 @@ async function runMockApi(action, data) {
   if (typeof ACHV_CLAIM_ACTIONS !== 'undefined' && ACHV_CLAIM_ACTIONS.has(action)) return achvClaimMockApi(action, data, user);
   // Urkunden (web/urkunden.js) ebenso
   if (typeof CERT_ACTIONS !== 'undefined' && CERT_ACTIONS.has(action)) return certMockApi(action, data, user);
+  // News (web/news.js) ebenso
+  if (action === 'listNews' && typeof newsMockApi === 'function') return newsMockApi();
 
   switch (action) {
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
-      return { sessionView: 'ALL', features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge', 'urkunden'], serverVersion: 'Demo', ...user, rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
+      return { features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge', 'urkunden', 'news'], serverVersion: 'Demo', ...user,
+        sessionView: demoSessionView(user), rankingGroup: scoringRankingGroup_(user, berlinToday().substring(0, 4)),
         canKnowledge: user.role === 'ORGANIZER' || user.role === 'ADMIN',
         // Like actorInTeam_: admins and whoever stands in an active squad
         inTeam: user.role === 'ADMIN' || (typeof teamDemo !== 'undefined' && teamDemo.teams.some(t => t.active && t.members.some(m => m.playerId === user.playerId && m.active))) };
@@ -1615,7 +1621,17 @@ async function runMockApi(action, data) {
 
     case 'listSessions': {
       const today = berlinToday();
-      const view = data.allAudiences === true && user.role !== 'PLAYER' ? 'ALL' : (user.sessionView || 'ALL');
+      // Like listClosedSessions_ of the server: admins only, newest first, one more than a page
+      if (data.closed === true) {
+        if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
+        const skip = data.skip || 0;
+        return mockDb.sessions.filter(s => s.status === 'CLOSED')
+          .sort((a, b) => b.dateLocal.localeCompare(a.dateLocal) || b.startLocal.localeCompare(a.startLocal))
+          .slice(skip, skip + CLOSED_PAGE + 1)
+          .map(s => ({ sessionId: s.sessionId, dateLocal: s.dateLocal, venue: s.venue, startLocal: s.startLocal, endLocal: s.endLocal, status: s.status,
+            audience: s.audience || 'ADULT', groupName: s.groupName || '', presentCount: Object.values(s.attendance).filter(value => value === 'PRESENT').length }));
+      }
+      const view = data.allAudiences === true && user.role !== 'PLAYER' ? 'ALL' : demoSessionView(user);
       const visible = mockDb.sessions
         .filter(s => s.dateLocal >= today || s.status === 'OPEN' || demoWindow(s).state === 'OPEN')
         .filter(s => matchesSessionView(s.audience, view) || s.registrations[user.playerId] === 'CONFIRMED' || s.attendance[user.playerId] === 'PRESENT');
@@ -1905,15 +1921,6 @@ async function runMockApi(action, data) {
       throw apiError('GUEST_NOT_FOUND');
     }
 
-    case 'correctPoints': {
-      if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
-      if (String(data.seasonYear) === berlinToday().substring(0, 4)) throw apiError('POINTS_ARE_DERIVED');
-      const delta = Number(data.delta);
-      if (!data.playerId || !Number.isSafeInteger(delta) || delta === 0 || !String(data.reason || '').trim()) throw apiError('INVALID_CORRECTION_DATA');
-      mockDb.points[data.playerId] = (mockDb.points[data.playerId] || 0) + delta;
-      return { success: true, newDelta: delta };
-    }
-
     case 'listTemplates': {
       const canManage = user.role !== 'PLAYER';
       const trainers = Object.values(mockDb.users).filter(u => u.role !== 'PLAYER').map(u => ({ playerId: u.playerId, name: u.firstName + ' ' + u.lastName }));
@@ -2016,6 +2023,9 @@ function switchTab(tabName) {
     if (tab.dataset.tab === home) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   });
+  // Ich has no tab below, there the picture in the header is marked (DECISIONS 50)
+  if (home === 'settings') dom.settingsBtn.setAttribute('aria-current', 'page');
+  else dom.settingsBtn.removeAttribute('aria-current');
   document.querySelectorAll('[data-erfolge]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.erfolge === tabName)));
   dom.tabContents.forEach(content => {
     content.classList.toggle('active', content.id === `tab-${tabName}`);
@@ -2034,6 +2044,7 @@ function switchTab(tabName) {
   if (tabName === 'admin') loadOrgaTab();
   if (tabName === 'knowledge') loadKnowledge();
   if (tabName === 'team') showTeamView();
+  if (tabName === 'news' && typeof loadNews === 'function') loadNews();
   if (tabName === 'settings') openSettings();
   if (tabName === 'player' && typeof loadPlayerPage === 'function') loadPlayerPage();
 }
@@ -2694,6 +2705,8 @@ function resetPrivateViews() {
   state.orgaSyncProblems = 0;
   state.profileRequestCount = state.feedbackOpenCount = state.achvClaimCount = 0;
   state.orgaSessions = null;
+  state.orgaClosed = null;
+  if (state.orgaSessionFilter === 'CLOSED') setOrgaSessionFilter('COMING');
   knowledge.articles = [];
   knowledge.editing = knowledge.conflict = null;
   knowledge.query = knowledge.category = '';
@@ -2725,14 +2738,15 @@ function showSignedOut(message) {
   renderHeaderAvatar();
   dom.roleBadge.textContent = 'Gast';
   dom.adminNavTab.style.display = 'none';
-  // Without a person there is no Ich and nothing to sign up automatically (Navigation 2.0)
-  document.getElementById('meNavTab').style.display = 'none';
+  // Without a person there is no Ich, no News and nothing to sign up automatically (Navigation 2.0)
+  document.getElementById('newsNavTab').style.display = 'none';
   document.getElementById('autoSignupCard').hidden = true;
   document.querySelector('main.container').before(dom.installBox);
   dom.settingsViewGroup.hidden = true;
   dom.sessionViewToggle.hidden = true;
   dom.settingsBtn.disabled = true;
-  if (state.activeTab === 'settings' || state.activeTab === 'preferences') switchTab('sessions');
+  dom.settingsBtn.setAttribute('aria-label', 'Ich: Profil und Einstellungen');
+  if (['settings', 'preferences', 'news'].includes(state.activeTab)) switchTab('sessions');
   dom.playerRankSummary.replaceChildren();
   dom.loginBox.style.display = state.persona === 'live' && isConfigured && !state.deviceToken ? 'block' : 'none';
   if (state.activeTab === 'admin') switchTab('sessions');
@@ -2772,9 +2786,13 @@ function applyUser(me) {
   // code has to be entered in the installed app.
   dom.sessionList.after(dom.installBox);
   syncSettingsDialog();
-  document.getElementById('meNavTab').style.display = 'flex';
+  const newsTab = featureOn('news');
+  document.getElementById('newsNavTab').style.display = newsTab ? 'flex' : 'none';
+  if (!newsTab && state.activeTab === 'news') switchTab('sessions');
   document.getElementById('autoSignupCard').hidden = false;
   dom.settingsBtn.disabled = false;
+  // The visible name belongs to the spoken one, otherwise voice control does not find the button
+  dom.settingsBtn.setAttribute('aria-label', `Ich: Profil und Einstellungen, ${me.firstName}`);
   dom.settingsRankingNote.hidden = !me.rankingGroup;
   if (me.rankingGroup) dom.settingsRankingNote.textContent = `Du wirst in der Rangliste „${RANKING_GROUP_LABELS[me.rankingGroup]}" gewertet. Das legt dein Trainer oder Admin fest.`;
   state.rankingGroup = null;
@@ -2912,9 +2930,10 @@ function syncSettingsDialog() {
   dom.settingsViewGroup.querySelectorAll('input[name="sessionView"]').forEach(input => {
     input.checked = input.value === view;
   });
-  // The folded line names the choice, a narrowed view is marked so nobody wonders about missing sessions
+  // The folded line names the choice. Marked only while the trainings of the own group are hidden: members start
+  // with their own group (DECISIONS 49), that is no reason for a warning.
   dom.sessionViewCurrent.textContent = SESSION_VIEW_SHORT[view] || view;
-  dom.sessionViewToggle.classList.toggle('is-filtered', view !== 'ALL');
+  dom.sessionViewToggle.classList.toggle('is-filtered', view !== 'ALL' && view !== state.currentUser?.rankingGroup);
 }
 
 function setSessionViewOpen(open) {
@@ -2923,16 +2942,19 @@ function setSessionViewOpen(open) {
 }
 dom.sessionViewToggle.addEventListener('click', () => setSessionViewOpen(dom.sessionViewPanel.hidden));
 
-// Name and picture in the header open "Ich", with a history entry for the back button of the phone
+// Name and picture in the header are the way to "Ich" (DECISIONS 50), with a history entry for the back button of
+// the phone. From a sub page of Ich they lead back to its start, as the tab below used to.
 dom.settingsBtn.addEventListener('click', async () => {
+  if (state.activeTab === 'settings' && (state.orgaView || 'menu') === 'menu') {
+    window.scrollTo(0, 0);
+    return;
+  }
   if (!(await mayLeaveSettings())) return;
-  if (state.activeTab === 'settings') return;
   navigate(() => {
     showOrgaView('menu');
     showSessionPage(null);
     switchTab('settings');
   });
-  window.scrollTo(0, 0);
 });
 
 function openSettings() {
@@ -4906,7 +4928,7 @@ document.querySelectorAll('.orga-back').forEach(btn => {
 document.querySelectorAll('[data-orga-view]').forEach(btn => {
   btn.addEventListener('click', () => {
     navigate(() => showOrgaView(btn.dataset.orgaView));
-    if (btn.dataset.orgaView === 'system') refreshCorrectInfo();
+    if (btn.dataset.orgaView === 'sessions' && state.orgaSessionFilter === 'CLOSED') loadClosedSessions();
     if (btn.dataset.orgaView === 'ranking') loadRankingMembers();
     if (btn.dataset.orgaView === 'profiles') loadProfilesView();
     if (btn.dataset.orgaView === 'trainers') loadTrainerSignups();
@@ -5209,16 +5231,12 @@ function memberFile(member, isAdmin) {
     const points = document.createElement('button');
     points.type = 'button';
     points.className = 'btn btn-secondary';
-    points.textContent = 'Punkte korrigieren';
-    points.addEventListener('click', () => {
-      navigate(() => showOrgaView('system'));
-      refreshCorrectInfo();
-      if ([...dom.correctPlayer.options].some(o => o.value === member.playerId)) {
-        dom.correctPlayer.value = member.playerId;
-        dom.correctPlayer.dispatchEvent(new Event('change'));
-      }
-    });
-    part('Punkte', points);
+    points.textContent = 'Anwesenheit korrigieren';
+    points.addEventListener('click', openClosedSessions);
+    const note = document.createElement('p');
+    note.className = 'settings-note';
+    note.textContent = 'Punkte kommen aus der Anwesenheit. Öffne den Termin und korrigiere sie dort.';
+    part('Punkte', points, note);
   }
   return file;
 }
@@ -5549,15 +5567,20 @@ async function loadOrgaTab() {
   document.getElementById('orgaMenuCerts').hidden = !(isAdmin && featureOn('urkunden'));
   if (achvClaims && typeof refreshAchvClaimCount === 'function') orgaRefresh('achvClaims', 30000, refreshAchvClaimCount);
   dom.orgaMenuProfiles.hidden = !canManage;
+  document.getElementById('orgaFilterClosed').hidden = !isAdmin;
   // Codes are for admins only
   if (canManage && !isAdmin) dom.orgaMenuProfilesCount.textContent = 'Eine Person: Daten und Wertung';
   // The board only gets the group "Verein", nothing to load for that
   if (!canManage) return;
   if (isAdmin) orgaRefresh('profiles', 30000, refreshProfileRequestCount);
+  // Back from a session: a corrected attendance or a new trainer shows at once
+  if (isAdmin && state.orgaView === 'sessions' && state.orgaSessionFilter === 'CLOSED') loadClosedSessions();
+  if (isAdmin && state.orgaView === 'trainers') loadTrainerSignups();
 
   noteOrgaCheck('sessions', 'pending');
   // Says that something is coming, the first load can take some seconds
-  if (!state.orgaSessions) dom.orgaSessionList.textContent = 'Lade …';
+  if (!state.orgaSessions && state.orgaSessionFilter !== 'CLOSED') dom.orgaSessionList.textContent = 'Lade …';
+  renderTrainerMissing();
 
   // Trainers manage every session, whatever they chose to see on their own start page
   await Promise.all([
@@ -5567,7 +5590,8 @@ async function loadOrgaTab() {
       noteOrgaCheck('sessions', 'ok');
     }, { slot: 'orgaSessions', reuseMs: 10000 }).catch(err => {
       noteOrgaCheck('sessions', 'failed');
-      dom.orgaSessionList.textContent = `Fehler: ${err.message}`;
+      if (state.orgaSessionFilter !== 'CLOSED') dom.orgaSessionList.textContent = `Fehler: ${err.message}`;
+      renderTrainerMissing();
     }),
     // The lists for the selection fields, the session page needs them
     orgaRefresh('templates', 10000, loadTemplates),
@@ -5604,8 +5628,7 @@ function orgaTodoItems(sessions, today, profileRequests, isAdmin, extra = {}) {
       add('claimReview', q.toSend, 'Beleg verschicken', 'Belege verschicken', more);
     });
   }
-  const withoutTrainer = (sessions || []).filter(s => s.audience === 'YOUTH' && s.status === 'OPEN' && s.dateLocal >= today && s.dateLocal <= until &&
-    Array.isArray(s.trainerNames) && s.trainerNames.length === 0).map(s => s.dateLocal).sort();
+  const withoutTrainer = (sessions || []).filter(s => lacksTrainer(s, today) && s.dateLocal <= until).map(s => s.dateLocal).sort();
   add(isAdmin ? 'trainers' : 'sessions', withoutTrainer.length, 'Jugendtraining ohne Trainer', 'Jugendtrainings ohne Trainer',
     { due: withoutTrainer[0] || '', note: withoutTrainer.length ? `${withoutTrainer.length > 1 ? 'Das nächste am' : 'Am'} ${day(withoutTrainer[0])}` : '' });
   if (isAdmin) {
@@ -5616,6 +5639,12 @@ function orgaTodoItems(sessions, today, profileRequests, isAdmin, extra = {}) {
   }
   const rank = item => (item.late ? 0 : item.due ? 1 : 2);
   return items.sort((a, b) => rank(a) - rank(b) || a.due.localeCompare(b.due));
+}
+
+// A youth training nobody leads yet. One rule for "Das steht an", the list of sessions and Trainerplanung, so that
+// every session counted above can be found below.
+function lacksTrainer(s, today) {
+  return s.audience === 'YOUTH' && s.status === 'OPEN' && s.dateLocal >= today && Array.isArray(s.trainerNames) && s.trainerNames.length === 0;
 }
 
 const ORGA_CHECK_LABELS = { sessions: 'Jugendtrainings', profiles: 'Profilanfragen', claims: 'Belege', jobs: 'Automatik und Sicherung', feedback: 'Meldungen', achvClaims: 'Turniere und Einsätze' };
@@ -5698,13 +5727,60 @@ function orgaWhen(iso) {
   return `${day.substring(8, 10)}.${day.substring(5, 7)}.${day.substring(0, 4) === berlinToday().substring(0, 4) ? '' : day.substring(0, 4)}, ${time} Uhr`;
 }
 
+// One row of a list of sessions in Orga, a tap opens the session
+function orgaSessionRow(s, parts, mark = '') {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'orga-menu-item';
+  btn.append(sessionLabel(s));
+  const sub = document.createElement('span');
+  sub.textContent = [s.audience === 'YOUTH' ? 'Jugend' : '', s.groupName, ...parts].filter(Boolean).join(' · ');
+  if (mark) {
+    const strong = document.createElement('strong');
+    strong.className = 'orga-mark';
+    strong.textContent = mark;
+    if (sub.textContent) sub.append(' · ');
+    sub.append(strong);
+  }
+  btn.append(sub);
+  btn.addEventListener('click', () => openSession(s.sessionId));
+  return btn;
+}
+
+const signupCountText = s => `${s.confirmedCount} ${s.confirmedCount === 1 ? 'Zusage' : 'Zusagen'}`;
+
+// Trainerplanung, upper part: from the list of sessions that Orga has loaded anyway
+function renderTrainerMissing() {
+  const box = document.getElementById('trainerMissingList');
+  const note = text => {
+    const p = document.createElement('p');
+    p.className = 'settings-note';
+    p.textContent = text;
+    box.replaceChildren(p);
+  };
+  if (!state.orgaSessions) {
+    note(state.orgaChecks?.sessions?.state === 'failed' ? 'Die Termine ließen sich nicht laden. Öffne Orga noch einmal.' : 'Lade …');
+    return;
+  }
+  const missing = state.orgaSessions.filter(s => lacksTrainer(s, berlinToday()))
+    .sort((a, b) => a.dateLocal.localeCompare(b.dateLocal) || a.startLocal.localeCompare(b.startLocal));
+  if (missing.length === 0) note('Kein Jugendtraining ohne Trainer.');
+  else box.replaceChildren(...missing.map(s => orgaSessionRow(s, [signupCountText(s)])));
+}
+
 function renderOrgaMenu() {
   globalThis.appPerf?.frame('admin');
+  renderTrainerMissing();
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
   const sessions = state.orgaSessions || state.sessions;
 
   // Coming sessions first. Past ones only while they are still open, newest first.
   const filter = state.orgaSessionFilter || 'COMING';
+  if (filter === 'CLOSED') {
+    dom.orgaSessionList.replaceChildren();
+    renderClosedSessions();
+    return;
+  }
   const shown = filter === 'COMING'
     ? sessions.filter(s => s.dateLocal >= today)
     : sessions.filter(s => s.dateLocal < today).slice().reverse();
@@ -5712,29 +5788,90 @@ function renderOrgaMenu() {
   if (shown.length === 0) {
     dom.orgaSessionList.innerHTML = `<p class="settings-note">${filter === 'COMING' ? 'Keine kommenden Termine.' : 'Kein vergangener Termin ist mehr offen.'}</p>`;
   }
-  shown.forEach(s => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'orga-menu-item';
-    btn.append(sessionLabel(s));
-    const status = document.createElement('span');
-    status.textContent = `${STATUS_LABELS[s.status] || s.status} · ${s.confirmedCount} ${s.confirmedCount === 1 ? 'Zusage' : 'Zusagen'}`;
-    btn.append(status);
-    btn.addEventListener('click', () => openSession(s.sessionId));
-    dom.orgaSessionList.append(btn);
+  shown.forEach(s => dom.orgaSessionList.append(
+    orgaSessionRow(s, [STATUS_LABELS[s.status] || s.status, signupCountText(s)], lacksTrainer(s, today) ? 'Ohne Trainer' : '')));
+}
+
+// Closed sessions, admins only: only they correct the attendance afterwards (DECISIONS 28), and this is the way
+// there. 30 at a time, newest first. A 31st in the answer says that older ones follow.
+const CLOSED_PAGE = 30;
+
+async function loadClosedSessions(older = false) {
+  if (state.currentUser?.role !== 'ADMIN') return;
+  const isLatest = appPerf.guard('closedSessions');
+  const before = state.orgaClosed || { list: [], more: false };
+  // Back from a session the list comes again as long as it was, the numbers may have changed
+  const wanted = older ? before.list.length + CLOSED_PAGE : Math.max(before.list.length, CLOSED_PAGE);
+  const list = older ? before.list.slice() : [];
+  state.orgaClosed = { ...before, loading: true, error: '' };
+  renderOrgaMenu();
+  try {
+    let more = true;
+    for (let page = 0; more && list.length < wanted && page < 20; page++) {
+      const answer = await callApi('listSessions', { allAudiences: true, menuOnly: true, closed: true, skip: list.length });
+      if (!isLatest()) return;
+      // A session closed in the meantime moves the pages by one, so nothing is listed twice
+      const known = new Set(list.map(s => s.sessionId));
+      more = answer.length > CLOSED_PAGE;
+      list.push(...answer.slice(0, CLOSED_PAGE).filter(s => s.status === 'CLOSED' && !known.has(s.sessionId)));
+    }
+    state.orgaClosed = { list, more, loading: false, error: '' };
+  } catch (err) {
+    if (!isLatest()) return;
+    state.orgaClosed = { ...before, loading: false, error: err.message, older };
+  }
+  renderOrgaMenu();
+}
+
+function renderClosedSessions() {
+  const { list, more, loading, error, older } = state.orgaClosed || { list: [], more: false, loading: true, error: '' };
+  const note = document.createElement('p');
+  note.className = 'settings-note';
+  note.textContent = error ? `Konnte nicht geladen werden: ${error}`
+    : list.length ? 'Termin öffnen und dort die Anwesenheit korrigieren. Dafür brauchst du eine Begründung.'
+      : loading ? 'Lade …' : 'Noch kein abgeschlossener Termin. Archivierte Jahre stehen hier nicht.';
+  if (error) note.setAttribute('role', 'alert');
+  dom.orgaSessionList.append(note, ...list.map(s => orgaSessionRow(s, [`${s.presentCount} anwesend`])));
+  if (!error && !(more && list.length)) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-secondary orga-more';
+  btn.disabled = Boolean(loading);
+  btn.textContent = error ? 'Erneut versuchen' : loading ? 'Lade …' : 'Ältere zeigen';
+  btn.addEventListener('click', async () => {
+    await loadClosedSessions(error ? older : true);
+    if (state.orgaSessionFilter !== 'CLOSED') return;
+    // Drawn anew: the keyboard goes on with the first added row, after an error with the button
+    const next = dom.orgaSessionList.querySelectorAll('.orga-menu-item')[list.length] || dom.orgaSessionList.querySelector('.orga-more');
+    next?.focus({ preventScroll: true });
+  });
+  dom.orgaSessionList.append(btn);
+}
+
+function setOrgaSessionFilter(filter) {
+  state.orgaSessionFilter = filter;
+  document.querySelectorAll('#orgaSessionFilter button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === filter);
+    btn.setAttribute('aria-pressed', String(btn.dataset.filter === filter));
   });
 }
 
 document.querySelectorAll('#orgaSessionFilter button').forEach(btn => {
   btn.addEventListener('click', () => {
-    state.orgaSessionFilter = btn.dataset.filter;
-    document.querySelectorAll('#orgaSessionFilter button').forEach(b => {
-      b.classList.toggle('active', b === btn);
-      b.setAttribute('aria-pressed', String(b === btn));
-    });
-    renderOrgaMenu();
+    setOrgaSessionFilter(btn.dataset.filter);
+    if (btn.dataset.filter === 'CLOSED') loadClosedSessions();
+    else renderOrgaMenu();
   });
 });
+
+// "Anwesenheit korrigieren" under Wertung and in the member file: points come from the attendance, so that is
+// where a mistake is put right. It takes the place of the point correction (DECISIONS 49).
+function openClosedSessions() {
+  setOrgaSessionFilter('CLOSED');
+  navigate(() => showOrgaView('sessions'));
+  loadClosedSessions();
+}
+document.getElementById('correctAttendanceBtn').addEventListener('click', openClosedSessions);
 
 function fillSelect(select, entries) {
   const selected = select.value;
@@ -5836,7 +5973,6 @@ async function loadPlayerLinks() {
     if (!isLatest()) return;
     state.playerLinks = players;
     markMemberAccess();
-    fillSelect(dom.correctPlayer, players.map(p => [p.playerId, `${p.firstName} ${p.lastName}`]));
     return true;
   } catch (err) {
     if (!isLatest()) return;
@@ -5863,14 +5999,24 @@ function signupSessionHint(status) {
   return 'Termin verwalten. Wer bis 9 Uhr am Morgen nach dem Training zugesagt hat, gilt beim Abschluss als anwesend.';
 }
 
+// When a session closes by itself depends on the rules of its day: since 2027 at 09:00 the morning after
+// (DECISIONS 28), under the shared list one evening later, under the old rules the same evening.
+function autoCloseText(session, shared) {
+  if (session?.signupUntil) return `am ${formatDeadline(session.signupUntil)}`;
+  return shared ? 'am Abend danach gegen 23 Uhr' : 'am selben Abend gegen 23 Uhr';
+}
+
 function renderRoster(sessionId, roster, session, otherPlayers) {
   dom.orgaRosterContainer.replaceChildren();
 
   const isOpen = session.status === 'OPEN';
+  // The roster itself does not say until when one can sign up, the page of the session does
+  state.autoClose = autoCloseText(state.detailSession?.sessionId === sessionId ? state.detailSession : session, session.sharedAttendance);
+  document.getElementById('closeHint').textContent = `Sonst geschieht das automatisch ${state.autoClose}.`;
   const hints = {
-    OPEN: 'Gegen 23 Uhr wird automatisch abgeschlossen. Bis dahin kannst du hier korrigieren.',
+    OPEN: `Wird ${state.autoClose} automatisch abgeschlossen. Bis dahin kannst du hier korrigieren.`,
     CLOSING: 'Der Abschluss wurde begonnen, die Liste ist gesperrt.',
-    CLOSED: 'Abgeschlossen. Korrekturen macht ein Admin über die Punktkorrektur.',
+    CLOSED: 'Abgeschlossen nach den alten Regeln. Hier lässt sich nichts mehr ändern.',
     CANCELED: 'Dieser Termin ist abgesagt.',
     PLANNED: 'Dieser Termin ist noch nicht geöffnet.'
   };
@@ -5942,10 +6088,7 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
   dom.editVenue.value = session.venue || '';
 }
 
-// Point corrections (admin only). Every correction is its own entry with a reason.
 const thisYear = new Date().getFullYear();
-fillSelect(dom.correctYear, [thisYear, thisYear - 1].map(year => [String(year), String(year)]));
-dom.correctYear.value = String(thisYear);
 // In December the running season too: 2026 can be archived from 30.12. on, the server decides
 const lastArchiveYear = new Date().getMonth() === 11 ? thisYear : thisYear - 1;
 fillSelect(dom.archiveYear, [lastArchiveYear, lastArchiveYear - 1].map(year => [String(year), String(year)]));
@@ -5999,58 +6142,14 @@ dom.archiveApplyBtn.addEventListener('click', async () => {
   }
 });
 
-// The archive of 2026 is made from the old tab, bookings of the app do not get there (docs/JAHRESWECHSEL-CHECKLISTE.md)
-function correctionNote(year) {
-  return String(year) === '2026' ? ' Achtung: Ins Archiv 2026 kommt nur der Tab „Datengrundlage Jahressieger“ im Sheet, diese Buchung nicht. Fehler für das Archiv bitte dort in Spalte B berichtigen.' : '';
-}
-
-async function refreshCorrectInfo() {
-  dom.correctInfo.textContent = '';
-  if (!dom.correctPlayer.value) return;
-  try {
-    const { standings } = await callApi('getLeaderboard', { seasonYear: dom.correctYear.value });
-    const entry = (standings || []).find(s => s.playerId === dom.correctPlayer.value);
-    dom.correctInfo.textContent = `Aktuell: ${entry ? entry.points : 0} Punkte in ${dom.correctYear.value}.${correctionNote(dom.correctYear.value)}`;
-  } catch (err) {
-    showToast(`Fehler: ${err.message}`);
-  }
-}
-
-dom.correctPlayer.addEventListener('change', refreshCorrectInfo);
-dom.correctYear.addEventListener('change', refreshCorrectInfo);
-
-dom.correctBtn.addEventListener('click', async () => {
-  const name = dom.correctPlayer.options[dom.correctPlayer.selectedIndex]?.textContent || '';
-  const delta = dom.correctDelta.value;
-  if (!(await askInPage(`${delta} Punkte für ${name} im Jahr ${dom.correctYear.value} buchen?${correctionNote(dom.correctYear.value)}`, 'Buchen'))) {
-    return;
-  }
-  dom.correctBtn.disabled = true;
-  try {
-    await callApi('correctPoints', {
-      playerId: dom.correctPlayer.value,
-      delta: Number(delta),
-      reason: dom.correctReason.value.trim(),
-      seasonYear: dom.correctYear.value
-    });
-    dom.correctDelta.value = '';
-    dom.correctReason.value = '';
-    showToast('Korrektur gebucht.');
-    await refreshCorrectInfo();
-  } catch (err) {
-    showToast(`Fehler: ${err.message}`, 6000);
-  } finally {
-    dom.correctBtn.disabled = false;
-  }
-});
-
 dom.closeSessionBtn.addEventListener('click', async () => {
   const sessionId = state.detailSessionId;
-  const question = state.signupSession
-    ? 'Termin jetzt schon abschließen? Sonst geschieht das automatisch um 9 Uhr am Morgen nach dem Training. Danach sind keine Zu- und Absagen mehr möglich, und alle Zugesagten gelten als anwesend.'
+  const then = state.signupSession
+    ? 'Danach sind keine Zu- und Absagen mehr möglich, und alle Zugesagten gelten als anwesend.'
     : state.sharedSession
-      ? 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Danach sind keine Zu- und Absagen mehr möglich, die Anwesenheit bleibt bis zur Frist offen.'
-      : 'Termin jetzt schon abschließen? Sonst geschieht das automatisch gegen 23 Uhr. Alle als anwesend Markierten bekommen +1 Punkt, danach sind keine Änderungen mehr möglich.';
+      ? 'Danach sind keine Zu- und Absagen mehr möglich, die Anwesenheit bleibt bis zur Frist offen.'
+      : 'Alle als anwesend Markierten bekommen +1 Punkt, danach sind keine Änderungen mehr möglich.';
+  const question = `Termin jetzt schon abschließen? Sonst geschieht das automatisch ${state.autoClose}. ${then}`;
   if (!(await askInPage(question, 'Abschließen'))) {
     return;
   }
@@ -6295,8 +6394,10 @@ const HEALTH_JOB_LABELS = {
 // One line of the page: tone ok, bad (needs you) or open (nothing known)
 function healthJobRow(job) {
   const last = job.lastOk ? `zuletzt ${orgaWhen(job.lastOk)}` : 'noch nie erfolgreich';
+  // A backup counts only after its copy was compared with the original, table by table
+  const tabs = job.tabs > 0 ? `, ${job.tabs} Tabellen` : '';
   const note = {
-    OK: job.lastOk ? orgaWhen(job.lastOk) : '',
+    OK: job.lastOk ? orgaWhen(job.lastOk) + tabs : '',
     LATE: `Überfällig, ${last}`,
     FAILED: `Fehlgeschlagen, ${last}`,
     NEVER: 'Überfällig, noch nie erfolgreich',
@@ -6312,8 +6413,9 @@ function healthGroups(res) {
   const unknown = { label: 'Letzte Läufe', note: 'Noch nicht geprüft, der Server ist älter als die App', tone: 'open' };
   const box = res.outbox || { pending: 0, stuck: 0, failed: 0 };
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const checked = jobs.some(job => job.group === 'BACKUP' && job.tabs > 0);
   return [
-    { title: 'Sicherung', rows: res.jobs ? rows('BACKUP') : [unknown] },
+    { title: checked ? 'Letzte geprüfte Sicherung' : 'Sicherung', rows: res.jobs ? rows('BACKUP') : [unknown] },
     { title: 'Automatik', rows: res.jobs ? rows('AUTO') : [unknown] },
     { title: 'Nachrichten', rows: res.outbox ? [
       { label: 'Warteschlange', note: box.pending ? `${count(box.pending, 'Nachricht wartet', 'Nachrichten warten')}${res.oldestPendingAt ? `, älteste vom ${orgaWhen(res.oldestPendingAt)}` : ''}` : 'Leer', tone: 'ok' },

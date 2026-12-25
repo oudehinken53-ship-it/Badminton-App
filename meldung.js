@@ -52,7 +52,7 @@ function feedbackMime() {
 }
 
 const FEEDBACK_PAGE_NAMES = { sessions: 'Training', preferences: 'Automatische Zusagen', leaderboard: 'Erfolge: Rangliste', profile: 'Erfolge',
-  knowledge: 'Wissen', team: 'Mannschaft', settings: 'Ich', admin: 'Orga' };
+  knowledge: 'Wissen', team: 'Mannschaft', news: 'News', settings: 'Ich', admin: 'Orga' };
 
 function feedbackCurrentPage() {
   const name = FEEDBACK_PAGE_NAMES[state.activeTab] || state.activeTab || '';

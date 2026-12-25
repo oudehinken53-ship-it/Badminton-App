@@ -1630,10 +1630,18 @@ header.app-header #personaWrap { margin-top: 4px; }
   background: transparent; border: 1px solid var(--union-white); border-radius: var(--radius-sm); cursor: pointer; }
 .page-report-btn[hidden] { display: none; }
 .feedback-json { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 0.72rem; background: var(--gray-100); padding: 8px; border-radius: var(--radius-sm); }
-/* Demo only: the person picker gets its own row instead of pushing logo and name together */
-header.app-header .user-bar:has(#personaWrap[style*="block"]) { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; }
+/* "Aktualisiere …" hangs below the header. Inside it, the name of the app had to make room with every refresh. */
+header.app-header .sync-hint { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); padding: 1px 12px 3px; background: var(--union-red-dark); border-radius: 0 0 10px 10px; opacity: 1; white-space: nowrap; pointer-events: none; }
 @media (max-width: 359px) { header.app-header #userName { max-width: 5em; } }
+/* With the badge of a trainer or admin the name gets shorter, on the smallest phones the picture alone is left */
+@media (max-width: 400px) { header.app-header:has(.badge-role:not([hidden])) #userName { max-width: 5em; } }
+@media (max-width: 359px) {
+  header.app-header:has(.badge-role:not([hidden])) .me-btn:not(:disabled) { padding: 0 4px; }
+  header.app-header:has(.badge-role:not([hidden])) .me-btn:not(:disabled) #userName { display: none; }
+}
 @media (max-width: 359px) { .nav-tab { font-size: 0.7rem; } }
+/* With large text the names would run into each other: "Mannschaft" has a fifth of the width, no more */
+.nav-tab > span:not(.icon) { font-size: min(1em, 3.5vw); }
 
 /* The hall link keeps its small pill, a transparent border makes it a 44 px target */
 .wk-where .hall-chip { border: 8px solid transparent; background-clip: padding-box; margin: -4px -4px -4px -8px; }
@@ -1777,7 +1785,6 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .avatar-face.is-on { border-color: var(--gray-900, #0F172A); font-weight: 700; box-shadow: inset 0 0 0 1px var(--gray-900, #0F172A); }
 .avatar-face:disabled { opacity: 0.5; cursor: default; }
 .profile-avatar .profile-photo-actions { margin-top: 12px; }
-header.app-header .user-info-text .user-avatar { margin-right: 4px; }
 /* On the card: from right to left, six per row, the next row starts again on the right */
 .wk-faces { display: grid; grid-template-columns: repeat(6, 34px); gap: 6px; direction: rtl; justify-content: start; margin: 0 0 10px; }
 .wk-faces > span { display: inline-grid; direction: ltr; }
@@ -1869,8 +1876,15 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .wk-key-icon svg.i { width: 17px; height: 17px; stroke-width: 2; }
 
 /* Navigation 2.0 (DECISIONS 34, docs/NAVIGATION-2-PLAN.md) */
-.me-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px 0 0; background: none; border: 0; color: inherit; font: inherit; font-weight: 600; cursor: pointer; border-radius: var(--radius-sm); }
+/* The way to "Ich" (DECISIONS 50): a pill with the picture in the corner, filled white while the page is open */
+.me-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 12px; background: rgba(0, 0, 0, 0.16); border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; border-radius: 9999px; }
+.me-btn:disabled { padding: 0; background: none; cursor: default; }
 .me-btn:focus-visible { outline: 2px solid var(--union-white); outline-offset: 2px; }
+.me-btn[aria-current="page"] { background: var(--union-white); color: var(--union-red-dark); }
+.me-btn .user-avatar { width: 36px; height: 36px; border-radius: 50%; }
+.me-btn .user-avatar .avatar-head { width: 36px; height: 36px; border-width: 2px; }
+.me-btn .user-avatar > svg.i { width: 24px; height: 24px; }
+.me-btn .user-avatar:has(> svg.i) { box-sizing: border-box; border: 2px solid currentColor; }
 .wk-filter { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
 .wk-filter-label { display: flex; align-items: center; gap: 2px; padding: 0; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gray-600); }
 .wk-filter .segmented { flex: 1 1 auto; min-width: 0; margin-bottom: 4px; }
@@ -2266,3 +2280,31 @@ body:has(#tab-team.active) #installBox { display: none; }
 .attendance-when > summary, .manage-box > summary { display: flex; align-items: center; min-height: 44px; margin: 0; cursor: pointer; }
 .attendance-when > summary::after, .manage-box > summary::after { content: "+"; margin-left: auto; font-size: 1.25rem; line-height: 1; }
 .attendance-when[open] > summary::after, .manage-box[open] > summary::after { content: "\2212"; }
+
+/* Orga: a youth training without a trainer in the list of sessions, more closed sessions */
+.orga-mark { font-weight: 800; color: #92400e; }
+.orga-more { width: 100%; }
+/* Three words of different length: side by side also on a small phone, below each other only with very large text */
+#orgaSessionFilter { flex-wrap: wrap; gap: 1px; background: var(--gray-300); }
+#orgaSessionFilter button { min-width: min-content; padding: 4px 3px; border-left: 0; }
+#orgaSessionFilter button[hidden] { display: none; }
+
+/* ========================================================
+   News (web/news.js)
+   ======================================================== */
+.news-list { display: grid; gap: 14px; }
+.news-list > .btn { justify-self: start; }
+.news-card { overflow: hidden; scroll-margin-top: 110px; background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-md); }
+/* Most pictures are 4:3, some are upright graphics with writing on them, so nothing is cut off. Until a picture is
+   there its place is kept, otherwise the text would jump. */
+.news-img { display: block; width: 100%; height: auto; aspect-ratio: auto 4 / 3; max-height: 420px; object-fit: contain; background: var(--gray-100); }
+.news-body { padding: 14px 16px 8px; }
+.news-date { font-size: 0.85rem; color: var(--gray-600); }
+.news-title { margin: 2px 0 0; font-size: 1.15rem; line-height: 1.3; color: var(--gray-900); overflow-wrap: anywhere; hyphens: auto; }
+.news-sub { margin: 4px 0 0; font-weight: 700; color: var(--gray-700); overflow-wrap: anywhere; }
+.news-text { margin: 8px 0 6px; line-height: 1.5; color: var(--gray-700); white-space: pre-line; overflow-wrap: anywhere; }
+.news-text.is-short { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.news-actions { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.news-more, .news-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0; background: none; border: 0; font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--union-red-dark); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.news-more:focus-visible, .news-link:focus-visible { outline: 2px solid var(--union-red); outline-offset: 2px; border-radius: 4px; }
+.news-all { margin: 0; text-decoration: none; }

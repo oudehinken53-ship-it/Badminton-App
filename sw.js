@@ -1,7 +1,7 @@
 // Service Worker for Badminton Management System 2.0
 // Caches ONLY static assets. Never caches API responses, private user data or tokens.
 
-const CACHE_NAME = 'bms-static-v3.22';
+const CACHE_NAME = 'bms-static-v3.23';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const STATIC_ASSETS = [
   './spielerseite.js',
   './antraege.js',
   './urkunden.js',
+  './news.js',
   './config.js',
   './manifest.json',
   './hilfe.html',
