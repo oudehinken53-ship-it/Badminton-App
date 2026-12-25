@@ -2031,6 +2031,14 @@ function switchTab(tabName) {
     content.classList.toggle('active', content.id === `tab-${tabName}`);
   });
 
+  // The start from the device shows the menu before the files after this one have run (team, News, claims). A tap
+  // in that moment gets its page as soon as they are there, not an empty one (test environment, 25.12.2026).
+  if (document.readyState === 'loading' && tabName !== 'sessions') {
+    document.addEventListener('DOMContentLoaded', () => {
+      if (state.activeTab === tabName) switchTab(tabName);
+    }, { once: true });
+    return;
+  }
   if (!state.currentUser) return;
   if (tabName === 'sessions') loadSessions(true);
   if (tabName === 'preferences') loadPreferences();
@@ -4420,9 +4428,17 @@ function attendancePickBox(person, label) {
   return wrap;
 }
 
+// After closing nothing changes without a reason. Said first, before anybody is asked whether they are sure.
+function attendanceReasonMissing(data) {
+  if (!data.canCorrect || dom.attendanceReason.value.trim()) return false;
+  showToast(ERROR_MESSAGES.CORRECTION_REASON_REQUIRED);
+  dom.attendanceReason.focus();
+  return true;
+}
+
 async function saveAttendanceBulk(people, nextState) {
   const data = state.attendance;
-  if (!data || people.length === 0) return;
+  if (!data || people.length === 0 || attendanceReasonMissing(data)) return;
   const sessionId = data.sessionId;
   const me = state.currentUser?.playerId;
   const takenBack = people.filter(p => p.playerId !== me && p.attendanceState === 'PRESENT' && nextState !== 'PRESENT');
@@ -4529,7 +4545,7 @@ function renderAttendanceSearch() {
 
 async function changeAttendance(entry, nextState, controls) {
   const data = state.attendance;
-  if (!data) return;
+  if (!data || attendanceReasonMissing(data)) return;
   const sessionId = data.sessionId;
   const me = state.currentUser ? state.currentUser.playerId : null;
 
@@ -4540,12 +4556,6 @@ async function changeAttendance(entry, nextState, controls) {
   }
 
   const reason = dom.attendanceReason.value.trim();
-  if (data.canCorrect && !reason) {
-    showToast(ERROR_MESSAGES.CORRECTION_REASON_REQUIRED);
-    dom.attendanceReason.focus();
-    return;
-  }
-
   const buttons = controls ? [...controls.querySelectorAll('button')] : [];
   buttons.forEach(b => { b.disabled = true; });
   try {
