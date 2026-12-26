@@ -65,6 +65,11 @@ const TEAM_ANSWERS = { YES: 'Ja', NO: 'Nein' };
 const chosenAnswer = (value, chosen) => value === chosen ? ` is-${value.toLowerCase()}` : '';
 const validTeamAnswer = value => value === 'YES' || value === 'NO' ? value : '';
 const TEAM_ART = { E: 'Einzel', D: 'Doppel', X: 'Mixed' };
+// In der Planung stehen die Plätze nach Doppel, Einzel und Mixed. Der Server schickt sie gemischt.
+const LINEUP_ORDER = ['D', 'E', 'X'];
+const inLineupOrder = list => LINEUP_ORDER.flatMap(art => list.filter(x => x.art === art));
+const placeCount = n => n === 1 ? '1 Platz' : n + ' Plätze';
+const answerTag = answer => `<span class="team-tag is-${answer.toLowerCase()}">${TEAM_ANSWERS[answer]}</span>`;
 const TEAM_STATE_TEXT = {
   OPEN: 'Vorabfrage läuft',
   DRAFT: 'Aufstellung in Arbeit',
@@ -199,9 +204,9 @@ function teamPreviewHtml(short=false) {
     const dates=days.slice(0,3).filter(m=>/^\d{4}-\d\d-\d\d$/.test(m.date) && m.date>=berlinToday() &&
       /^(?:\d\d:\d\d)?$/.test(m.start));
     if (!dates.length) { clearTeamPreview(); return ''; }
-    if (short) return `<span class="link-card-text"><strong>Mannschaft · ${esc(teamDate(dates[0].date))} ${esc(dates[0].start)}</strong><span>Vorschau · ${esc(dataStateText(at,false))}</span></span>`;
+    if (short) return `<span class="link-card-text"><strong>Mannschaft · ${dateHtml(dates[0].date)} ${esc(dates[0].start)}</strong><span>Vorschau · ${esc(dataStateText(at,false))}</span></span>`;
     return `<section class="session-card"><strong>Nächste Spieltage · ${esc(dataStateText(at,false))}</strong>
-      ${dates.map(m=>`<p>${esc(teamDate(m.date,true))} ${esc(m.start)}</p>`).join('')}
+      ${dates.map(m=>`<p>${dateHtml(m.date,true)} ${esc(m.start)}</p>`).join('')}
       <small>Gespeicherte Vorschau · Änderungen möglich</small></section>`;
   } catch { return ''; }
 }
@@ -590,8 +595,8 @@ function renderTeam() {
 function teamSwitcherHtml() {
   const visible = (team.teams || []).filter(t => t.active || t.teamId === team.teamId);
   if (visible.length < 2) return '';
-  return `<div class="team-tabs team-switch" role="group" aria-label="Mannschaft">${visible.map(t =>
-    `<button class="team-tab" aria-pressed="${t.teamId === team.teamId}" data-team-switch="${esc(t.teamId)}">${esc(t.name)}${t.isMember || t.canPlan ? '' : ' <small>(nur Spielplan)</small>'}${t.active ? '' : ' <small>(stillgelegt)</small>'}</button>`).join('')}</div>`;
+  return `<div class="segmented team-switch" role="group" aria-label="Mannschaft">${visible.map(t =>
+    `<button aria-pressed="${t.teamId === team.teamId}" data-team-switch="${esc(t.teamId)}">${esc(t.name)}${t.isMember || t.canPlan ? '' : ' <small>(nur Spielplan)</small>'}${t.active ? '' : ' <small>(stillgelegt)</small>'}</button>`).join('')}</div>`;
 }
 
 // --- Hilfen ---
@@ -600,6 +605,11 @@ function teamDate(iso, withYear = false) {
   const [y, m, d] = iso.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.toLocaleDateString('de-DE', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit', ...(withYear ? { year: 'numeric' } : {}) });
+}
+
+// In der Seite bleiben Wochentag und Datum in einer Zeile. Als Funktion, weil die Vorschau der Startseite schon beim Laden läuft.
+function dateHtml(iso, withYear) {
+  return esc(teamDate(iso, withYear)).replace(' ', '&nbsp;');
 }
 
 function memberName(playerId) {
@@ -791,11 +801,11 @@ function teamHeaderHtml(d) {
   if (!sections.some(([key]) => key === team.section)) team.section = 'days';
   const head = `
     <div class="team-head">
-      <div><h3 class="team-title">${esc(d.team.name)}</h3>${d.team.league ? `<p class="settings-note">${esc(d.team.league)}</p>` : ''}</div>
-      ${d.whatsappGroupUrl ? `<a class="btn btn-secondary team-wa" href="${esc(d.whatsappGroupUrl)}" target="_blank" rel="noopener">WhatsApp-Gruppe</a>` : ''}
+      <div><h3 class="team-title">${esc(d.team.name)}</h3>${d.team.league ? `<p class="team-note">${esc(d.team.league)}</p>` : ''}</div>
+      ${d.whatsappGroupUrl ? `<a class="team-link" href="${esc(d.whatsappGroupUrl)}" target="_blank" rel="noopener">WhatsApp-Gruppe</a>` : ''}
     </div>`;
   const switcher = sections.length > 1
-    ? `<div class="ranking-tabs team-sections" role="group" aria-label="Bereich">${sections.map(([key, label]) =>
+    ? `<div class="line-tabs" role="group" aria-label="Bereich">${sections.map(([key, label]) =>
         `<button type="button" data-team-section="${key}" aria-pressed="${team.section === key}">${label}</button>`).join('')}</div>`
     : '';
   const stamp=team.scope.snapshot;
@@ -818,9 +828,9 @@ function teamDaysHtml() {
   if (!d.isMember && !d.canPlan) parts.push('<p class="settings-note">Du stehst nicht im Kader. Du siehst den Spielplan.</p>');
   parts.push(next ? matchdayCardHtml(next, true) : '<p class="settings-note">Kein Spieltag geplant.</p>');
   if (rest.length) {
-    parts.push(`<h3 class="team-sub">Weitere Spieltage</h3><ul class="team-list">${rest.map(matchdayRowHtml).join('')}</ul>`);
+    parts.push(`<h3 class="team-group">Weitere Spieltage</h3><ul class="team-list">${rest.map(matchdayRowHtml).join('')}</ul>`);
   }
-  if (archive.length) parts.push(`<details class="team-ratings"><summary>Archiv · ${archive.length}</summary><ul class="team-list">${archive.map(matchdayRowHtml).join('')}</ul></details>`);
+  if (archive.length) parts.push(`<details class="fold"><summary>Archiv · ${archive.length}</summary><ul class="team-list">${archive.map(matchdayRowHtml).join('')}</ul></details>`);
   if (calendarMatchdays(d).length) {
     parts.push(`<div class="team-calendar">
       <button class="btn btn-secondary" id="teamCalendarBtn">Spieltage in meinen Kalender</button>
@@ -839,7 +849,7 @@ function teamSquadHtml() {
     const list = members.filter(m => m.category === cat);
     if (!list.length) return '';
     return `<p class="team-group">${title}</p><ul class="team-squad">${list.map(m => `<li class="team-squad-row">
-      <span class="team-squad-name">${esc(m.name)}</span>${roleText[m.role] ? `<span class="team-chip">${roleText[m.role]}</span>` : ''}</li>`).join('')}</ul>`;
+      <span class="team-squad-name">${esc(m.name)}</span>${roleText[m.role] ? `<span class="team-tag">${roleText[m.role]}</span>` : ''}</li>`).join('')}</ul>`;
   };
   const list = group('M', 'Herren') + group('W', 'Damen') || '<p class="settings-note">Noch niemand im Kader.</p>';
   return `<h3 class="team-sub">Kader (${members.length})</h3>${list}
@@ -860,15 +870,14 @@ function pairStatsHtml(games) {
       const part = list.filter(g => g.band === b);
       return part.length ? b + ' · ' + tally(part) : '';
     }).filter(Boolean);
-    return `<details class="team-pair"><summary><span>${first.art === 'X' ? 'Mixed' : 'Doppel'} · ${first.ids.map(id => esc(memberName(id))).join(' + ')}
+    return `<details class="fold team-pair"><summary><span>${first.art === 'X' ? 'Mixed' : 'Doppel'} · ${first.ids.map(id => esc(memberName(id))).join(' + ')}
       <small>${tally(list)} gewonnen · ${list.length < 5 ? 'kaum Daten' : Math.round(100*list.filter(g => g.win).length/list.length) + ' %'}</small></span></summary>
       <p>Siege nach Gegnerstärke</p><p>${bands.join(' / ')}</p>
-      ${list.map(g => `<p><b>${g.win ? 'Sieg' : 'Niederlage'}</b> · ${esc(teamDate(g.date,true))}<br>${esc(g.opponent)} · ${esc(g.band)}<br>${esc(g.sets)}</p>`).join('')}</details>`;
+      ${list.map(g => `<p><b>${g.win ? 'Sieg' : 'Niederlage'}</b> · ${dateHtml(g.date,true)}<br>${esc(g.opponent)} · ${esc(g.band)}<br>${esc(g.sets)}</p>`).join('')}</details>`;
   });
-  return `<details id="teamPairs" class="team-ratings"><summary>Doppel und Mixed · ${groups.size} Paarungen</summary>
+  return `<details id="teamPairs" class="fold"><summary>Doppel und Mixed · ${groups.size} Paarungen</summary>
     ${team.data.pairsUnavailable ? '<p role="alert">Paarstatistik derzeit nicht lesbar. Bitte neu berechnen.</p>' : ''}
-    ${team.data.strengthComputedAt ? `<p>Stand · ${esc(teamDate(team.data.strengthComputedAt.slice(0,10),true))}</p>` : ''}
-    ${teamInfo('Pairs','Paarstatistik','Nur vollständig gespielte Partien aus den ausgewerteten nuLiga-Berichten. Häufige Paare zuerst. Unter fünf Spielen ist die Bilanz besonders unsicher. Gegnerstärke nach geschätzter Disziplinstufe beider Gegner, bei zu wenigen Spielen offen. Keine Prognose.')}
+    <p class="team-note">${team.data.strengthComputedAt ? 'Stand · ' + dateHtml(team.data.strengthComputedAt.slice(0,10),true) : 'Aus nuLiga'} ${teamInfo('Pairs','Paarstatistik','Nur vollständig gespielte Partien aus den ausgewerteten nuLiga-Berichten. Häufige Paare zuerst. Unter fünf Spielen ist die Bilanz besonders unsicher. Gegnerstärke nach geschätzter Disziplinstufe beider Gegner, bei zu wenigen Spielen offen. Keine Prognose.')}</p>
     ${rows.join('') || '<p>Keine auswertbaren Paare. Unter Spielstärke aus nuLiga berechnen.</p>'}</details>`;
 }
 
@@ -915,21 +924,21 @@ function teamStatsHtml() {
   if (d.practice) parts.push(practiceHtml());
   // Spielstärke only for planners (DECISIONS 30), the server sends it only to them
   if (d.canPlan) parts.push(d.pairGames ? pairStatsHtml(d.pairGames) :
-    '<details id="teamPairs" class="team-ratings"><summary>Doppel und Mixed</summary><div data-pair-body></div></details>');
-  if (d.canPlan && d.partnerGroups?.length) parts.push(`<details class="team-ratings"><summary>Gemeinsame Partnerwünsche</summary>
-    ${teamInfo('Wishes','Gemeinsame Partnerwünsche','Nur beidseitige Angaben anderer Paare. Ohne Einfluss auf Stufen und Vorschläge.')}
+    '<details id="teamPairs" class="fold"><summary>Doppel und Mixed</summary><div data-pair-body></div></details>');
+  if (d.canPlan && d.partnerGroups?.length) parts.push(`<details class="fold"><summary>Gemeinsame Partnerwünsche</summary>
+    <p class="team-note">Von beiden angegeben ${teamInfo('Wishes','Gemeinsame Partnerwünsche','Nur beidseitige Angaben anderer Paare. Ohne Einfluss auf Stufen und Vorschläge.')}</p>
     ${d.partnerGroups.map(p=>`<p><b>${p.ids.map(id=>esc(memberName(id))).join(' + ')}</b> · ${esc(p.label)}</p>`).join('')}</details>`);
   if (d.canPlan) parts.push(ratingsHtml());
   return parts.join('') || '<p class="settings-note">Noch keine Statistik.</p>';
 }
 
 function matchdayRowHtml(md) {
-  const mine = md.mine && validTeamAnswer(md.mine.answer) ? `<span class="team-chip team-${md.mine.answer.toLowerCase()}">${TEAM_ANSWERS[md.mine.answer]}</span>` : '';
+  const mine = md.mine && validTeamAnswer(md.mine.answer) ? answerTag(md.mine.answer) : '';
   const results = md.fixtures.filter(f => f.result).map(f => `${f.result} ${f.opponent}`).join(', ');
   const status = md.status === 'CANCELED' ? 'Abgesagt' : md.status === 'MOVED' ? 'Verschoben' : (results || planLabel(md));
-  return `<li><button class="team-row" data-team-open="${esc(md.matchdayId)}">
-      <span class="team-row-date">${md.number ? esc(md.number) + '. ' : ''}${esc(teamDate(md.date))}${md.rescheduled ? '<small>verlegt</small>' : ''}</span>
-      <span class="team-row-text">${esc(md.fixtures.map(f => f.opponent).join(' · ') || 'Begegnungen folgen')}<small>${esc(status)}</small></span>
+  return `<li><button class="matchday-row" data-team-open="${esc(md.matchdayId)}">
+      <span class="matchday-when"><strong>${dateHtml(md.date)}</strong>${md.number ? `<small>${esc(md.number)}. Spieltag</small>` : ''}${md.rescheduled ? '<small>verlegt</small>' : ''}</span>
+      <span class="matchday-what">${esc(md.fixtures.map(f => f.opponent).join(' · ') || 'Begegnungen folgen')}<small>${esc(status)}</small></span>
       ${md.request?.mine && md.request.status === 'PENDING' ? '<strong>Ersatzanfrage</strong>' : mine}
     </button></li>`;
 }
@@ -971,7 +980,7 @@ function requestControls(md,key) {
   active.forEach(r => { places[r.key] = r.playerId; });
   const options = replacementOptions(md,key,places);
   if (!options.length) return '';
-  return `<details class="team-ratings"><summary>Ersatz anfragen</summary>
+  return `<details class="fold"><summary>Ersatz anfragen</summary>
     <p>Reihenfolge mit den Pfeilen ändern. Push ist keine Zustellgarantie.</p>
     <div>${options.map(m => `<div class="team-order"><label><input type="checkbox" value="${esc(m.playerId)}" ${m.pushReady ? 'checked' : 'disabled'}>
       ${esc(m.name)} · ${m.pushReady ? 'Push eingerichtet' : 'direkt kontaktieren'}</label>
@@ -984,6 +993,8 @@ function matchdayCardHtml(md, withOpen) {
   const published = md.lineupState === 'PUBLISHED' || md.lineupState === 'CONFIRMED';
   const past = md.date < berlinToday();
   const closed = md.status === 'CANCELED' || md.lineupState === 'CONFIRMED';
+  // Grüner Rand wie auf der Startseite: nur für die eigene Zusage zu einem Spieltag, der stattfindet
+  const saidYes = md.status === 'PLANNED' && md.mine?.answer === 'YES';
   let action = '';
   if (md.status === 'MOVED') {
     action = '<p class="team-note">Verschoben · nur zur Ansicht</p>';
@@ -993,7 +1004,7 @@ function matchdayCardHtml(md, withOpen) {
     action = `
       <p class="team-question">Hättest du Zeit? ${teamInfo('Day','Vorabfrage','Deine Antwort gilt für den ganzen Spieltag. Du kannst sie später ändern.')}</p>
       ${answerButtonsHtml(md)}
-      <p class="team-note">Unverbindlich · Besprechung ${esc(teamDate(md.meetingDate))}</p>`;
+      <p class="team-note">Unverbindlich · Besprechung ${dateHtml(md.meetingDate)}</p>`;
   } else if (md.mine && published && !closed && !past) {
     const games = myGames(md);
     action = games.length
@@ -1005,27 +1016,27 @@ function matchdayCardHtml(md, withOpen) {
          <p class="team-question">Ich fahre mit</p>${tripButtonsHtml(md)}`;
   }
   return `
-    <article class="session-card team-card">
-      <div class="team-card-top">
-        <span class="team-chip">${md.number ? esc(md.number) + '. Spieltag' : 'Spieltag'}${md.rescheduled ? ' · verlegtes Spiel' : ''}</span>
-        <span class="team-state">${esc(planLabel(md))}</span>
-      </div>
-      <h3 class="team-date">${esc(teamDate(md.date, true))}</h3>
+    <article class="session-card team-card${saidYes ? ' confirmed' : ''}">
+      <p class="team-card-top">
+        <span>${md.number ? esc(md.number) + '. Spieltag' : 'Spieltag'}${md.rescheduled ? ' · verlegtes Spiel' : ''}</span>
+        <span>${esc(planLabel(md))}</span>
+      </p>
+      <h3 class="team-date">${dateHtml(md.date, true)}</h3>
       ${venueLine(md) ? `<p class="team-venue">${esc(venueLine(md))}</p>` : ''}
       <ul class="team-fixtures">${md.fixtures.map(f => `
         <li><span>${esc(f.start || '')}</span><span>${f.home ? 'gegen' : 'bei'} ${esc(f.opponent)}</span>${f.result ? `<strong>${esc(f.result)}</strong>` : ''}</li>`).join('')}
       </ul>
-      ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${esc(teamDate(md.replayFrom, true))} · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
+      ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${dateHtml(md.replayFrom, true)} · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
       ${team.data.canPlan ? md.fixtures.filter(f=>f.candidate).map(f=>`<div class="team-msg">
         <b>nuLiga-Vorschlag · ${esc(f.opponent)} · ${esc(f.candidate.score)}</b>
-        <p>Berichtsdatum ${esc(teamDate(f.candidate.date,true))}. Prüfe Mannschaft, Ergebnis und Bericht.</p>
-        ${/^https:\/\/[a-z0-9.-]+\.liga\.nu\//i.test(f.candidate.url) ? `<a href="${esc(f.candidate.url)}" target="_blank" rel="noopener noreferrer">Spielbericht ansehen</a>` : 'Kein Bericht verlinkt.'}
+        <p>Berichtsdatum ${dateHtml(f.candidate.date,true)}. Prüfe Mannschaft, Ergebnis und Bericht.</p>
+        ${/^https:\/\/[a-z0-9.-]+\.liga\.nu\//i.test(f.candidate.url) ? `<a class="team-link" href="${esc(f.candidate.url)}" target="_blank" rel="noopener noreferrer">Spielbericht ansehen</a>` : 'Kein Bericht verlinkt.'}
         <button class="team-link" data-result="${esc(f.fixtureId)}" data-md="${esc(md.matchdayId)}">Ergebnis übernehmen</button>
         <button class="team-link" data-later>Offen lassen</button></div>`).join('') : ''}
       ${requestHtml(md)}
       ${action}
       ${published ? lineupReadHtml(md) : ''}
-      ${withOpen && (team.data.canPlan || team.data.isMember || md.availability) ? `<button class="btn btn-secondary team-more" data-team-open="${esc(md.matchdayId)}">${team.data.canPlan ? 'Planen' : 'Wer hätte Zeit'}</button>` : ''}
+      ${withOpen && (team.data.canPlan || team.data.isMember || md.availability) ? `<button class="team-more" data-team-open="${esc(md.matchdayId)}">${team.data.canPlan ? 'Planen' : 'Wer hätte Zeit'}</button>` : ''}
     </article>`;
 }
 
@@ -1048,7 +1059,7 @@ function lineupReadHtml(md) {
       const names = f.lineup.filter(l => l.slot === s.slot).sort((a, b) => a.position - b.position).map(l => l.name);
       return names.length ? `<li><span>${esc(s.name)}</span><span>${esc(names.join(' / '))}</span></li>` : '';
     }).join('');
-    return `<details class="team-lineup-read"><summary>Aufstellung gegen ${esc(f.opponent)}</summary><ul>${rows}</ul></details>`;
+    return `<details class="fold team-lineup-read"><summary>Aufstellung gegen ${esc(f.opponent)}</summary><ul>${rows}</ul></details>`;
   }).join('');
 }
 
@@ -1096,7 +1107,7 @@ function squadPageHtml() {
       ? `<select data-team-role="${esc(m.playerId)}" aria-label="Rolle von ${esc(m.name)}">${['PLAYER', 'RESERVE', 'CAPTAIN'].map(r =>
           `<option value="${r}"${m.role === r ? ' selected' : ''}>${roleText[r]}</option>`).join('')}</select>`
       : m.role === 'CAPTAIN'
-        ? '<span class="team-chip">Mannschaftsführer</span>'
+        ? '<span class="team-tag">Mannschaftsführer</span>'
         : `<select data-team-role="${esc(m.playerId)}" aria-label="Rolle von ${esc(m.name)}">${['PLAYER', 'RESERVE'].map(r =>
             `<option value="${r}"${m.role === r ? ' selected' : ''}>${roleText[r]}</option>`).join('')}</select>`;
     const remove = m.role === 'CAPTAIN' && !d.isAdmin ? '' : `<button class="team-link" data-team-remove="${esc(m.playerId)}">Aus dem Kader nehmen</button>`;
@@ -1179,7 +1190,7 @@ function importHtml() {
       <li>${p.matchdaysFound} Spieltage schon da, ${p.matchdaysCreated} neu, ${p.fixturesCreated} neue Begegnungen</li>
       <li>${p.answers} Antworten, ${p.lineupPlaces} Plätze in Aufstellungen</li>
       <li>${p.confirmed} gespielte Spieltage zählen sofort zur Spielpraxis</li>
-      ${(p.movedFixtures || []).map(m => `<li>${esc(m.opponent)}: in der Tabelle am ${esc(teamDate(m.date))}, in nuLiga am ${esc(teamDate(m.to))}. Die Aufstellung kommt zum nuLiga-Termin.</li>`).join('')}</ul>` : '';
+      ${(p.movedFixtures || []).map(m => `<li>${esc(m.opponent)}: in der Tabelle am ${dateHtml(m.date)}, in nuLiga am ${dateHtml(m.to)}. Die Aufstellung kommt zum nuLiga-Termin.</li>`).join('')}</ul>` : '';
   return `<section class="team-form team-import">
       <h3 class="team-sub">Übernahme aus der Spieltagsplanung</h3>
       <p class="settings-note">Liest den Saisonplan aus der Google-Tabelle und legt Kader, Spieltage, Antworten und Aufstellungen an.
@@ -1235,12 +1246,12 @@ function ratingsHtml() {
       if (!sug) return '';
       return `${TEAM_ART[a]} ${sug.level} ${strengthCertainty(sug)} · ${String(sug.share).replace('.', ',')} % · ${sug.games}+${sug.gamesPrev} Sp.`;
     }).filter(Boolean);
-    return parts.length ? `<small class="team-suggest">nuLiga: ${esc(parts.join(' · '))}</small>` : '';
+    return parts.length ? `<small class="team-estimate">nuLiga: ${esc(parts.join(' · '))}</small>` : '';
   };
   const when = team.data.strengthComputedAt
     ? `Zuletzt berechnet am ${new Date(team.data.strengthComputedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr.`
     : 'Noch nicht berechnet.';
-  return `<details class="team-ratings" id="teamRatings"${team.ratingsOpen ? ' open' : ''}><summary>Spielstärke (nur für Planer sichtbar)</summary>
+  return `<details class="fold" id="teamRatings"${team.ratingsOpen ? ' open' : ''}><summary>Spielstärke (nur für Planer sichtbar)</summary>
       <p>Stufen von 1 bis 5 ${teamInfo('Levels','Spielstärke','Bewerte Einzel, Doppel und Mixed getrennt. Die nuLiga-Schätzung (~) bleibt unabhängig. Sie zeigt die Unsicherheit, erwartete Ballpunkte und Spiele je Saison. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</p>
       ${team.data.modelIncomplete ? '<p role="alert">Berechnung unterbrochen. Bitte neu berechnen.</p>' : ''}
       ${(team.data.aliases || []).map(a => `<label class="team-field">${esc(a.label)}
@@ -1259,18 +1270,18 @@ function matchdayPageHtml(md) {
   const d = team.data;
   const plan = d.canPlan && md.status === 'PLANNED' && md.fixtures.length;
   const parts = [`<div class="team-day-back"><button class="orga-back" data-team-back>${ico('back')} Spieltage</button>
-    <strong>${esc(teamDate(md.date,true))}<small>${esc(d.team.name)}</small></strong></div>`];
+    <strong>${dateHtml(md.date,true)}<small>${esc(d.team.name)}</small></strong></div>`];
   if (plan) {
     const panel = team.panel || 'info';
     parts.push(`
-      <div class="team-tabs team-panels team-day-nav" role="group" aria-label="Spieltag">
+      <div class="line-tabs" role="group" aria-label="Spieltag">
       ${[['info','Übersicht'],['answers','Antworten' + (team.answerDraft ? ' *' : '')],['edit','Aufstellung' + (team.draft?.dirty ? ' *' : '')]].map(([key,label]) =>
-        `<button class="team-tab" data-panel="${key}" aria-pressed="${key === panel}">${label}</button>`).join('')}</div>`);
+        `<button data-panel="${key}" aria-pressed="${key === panel}">${label}</button>`).join('')}</div>`);
     if (panel === 'edit') return parts.join('') + lineupEditorHtml(md);
     if (panel === 'answers') return parts.join('') + availabilityHtml(md);
   }
   parts.push(matchdayCardHtml(md, false));
-  if (plan) parts.push('<button class="btn btn-secondary" data-team-jump>Zur Aufstellung</button>');
+  if (plan) parts.push('<button class="btn btn-secondary claim-wide" data-team-jump>Zur Aufstellung</button>');
   if (plan && !['PUBLISHED', 'CONFIRMED'].includes(md.lineupState)) {
     const choices = md.fixtures.filter(f => !(f.lineup || []).length);
     if (choices.length) parts.push(replayFormHtml(md, choices));
@@ -1281,7 +1292,7 @@ function matchdayPageHtml(md) {
 }
 
 function replayFormHtml(md, choices) {
-  return `<details class="team-ratings team-md-edit" id="teamReplay"><summary>Nachholspiel planen</summary>
+  return `<details class="fold" id="teamReplay"><summary>Nachholspiel planen</summary>
     <section class="team-form">
       <p class="settings-note">Nur Begegnungen ohne Aufstellung. Der alte Spielstand entfällt. Alle antworten für den neuen Termin erneut. Andere Begegnungen bleiben am bisherigen Tag.</p>
       <label class="team-field"><span>Begegnung</span><select id="teamReplayFixture">${choices.map(f =>
@@ -1324,7 +1335,7 @@ function matchdayEditHtml(md) {
   const venues = team.data.venues || [];
   const canceled = md.status === 'CANCELED';
   const past = md.date < berlinToday();
-  return `<details class="team-ratings team-md-edit"${team.editOpen === md.matchdayId ? ' open' : ''}><summary>Spieltag bearbeiten</summary>
+  return `<details class="fold"${team.editOpen === md.matchdayId ? ' open' : ''}><summary>Spieltag bearbeiten</summary>
       <section class="team-form">
         <label class="team-field"><span>Halle</span>
           <select id="teamMdVenue"><option value="">keine Angabe</option>${venues.map(v =>
@@ -1454,7 +1465,7 @@ function availabilityHtml(md) {
       ? `<div class="team-choice" role="group" aria-label="Antwort von ${esc(m.name)}">
           ${Object.keys(TEAM_ANSWERS).map(v=>`<button type="button" class="team-answer${chosenAnswer(v, a)}" aria-pressed="${a===v}" aria-label="${esc(m.name)}: ${TEAM_ANSWERS[v]}" data-team-for="${esc(m.playerId)}" data-md="${esc(md.matchdayId)}" value="${v}" ${team.saving?'disabled':''}>${TEAM_ANSWERS[v]}</button>`).join('')}
         </div>`
-      : `<span class="team-chip${a ? ' team-' + a.toLowerCase() : ''}">${a ? TEAM_ANSWERS[a] : 'keine Antwort'}</span>`;
+      : a ? answerTag(a) : '<span class="team-tag">keine Antwort</span>';
     return `<li><span>${esc(m.name)}${stale ? `<small class="team-error">Gespeichert: ${TEAM_ANSWERS[saved?.answer] || 'offen'}</small>` : edit ? ' <small>geändert</small>' : ''}${trip(m.playerId) ? ' <small>fährt mit</small>' : ''}</span>${control}</li>`;
   };
   return `<section class="team-avail">
@@ -1548,7 +1559,7 @@ function lineupOverview(md) {
       const a = answers.get(id);
       return memberName(id) + ' (' + (a === 'NO' ? 'abgesagt' : 'keine Antwort') + ')';
     });
-    const gaps = [...declined,...missing];
+    const gaps = inLineupOrder([...declined,...missing]);
     const needs = ['M','W'].map(cat => {
       const places = gaps.filter(g => g.cat === cat);
       if (!places.length) return '';
@@ -1583,11 +1594,10 @@ function usageHtml(md) {
     const cells = games.map(g => Object.keys(g).filter(k => g[k] === m.playerId).map(k => k.split(':')[0]));
     return { m, cells, count: cells.flat().length };
   }).filter(r => r.count || yes.has(r.m.playerId)).sort((a,b) => a.count - b.count);
-  return `<details class="team-ratings" id="teamUsage"${team.draft.usage ? ' open' : ''}>
+  return `<details class="fold" id="teamUsage"${team.draft.usage ? ' open' : ''}>
     <summary>Einsatzübersicht · ${yes.size ? rows.filter(r => !r.count).length + ' ohne Einsatz' : 'Noch keine Zusage'}</summary>
-    ${team.draft.dirty ? '<small>Mit ungespeichertem Entwurf</small>' : ''}
-    ${teamInfo('Usage','Einsätze und Kürzel','Die Saison zählt nur bestätigte Spiele. HE und DE stehen für Einzel, HD und DD für Doppel, MX für Mixed.')}
-    <div class="team-scroll"><table><caption>Zusagen und Aufgestellte</caption>
+    <p class="team-note">Zusagen und Aufgestellte${team.draft.dirty ? ' · mit deinem Entwurf' : ''} ${teamInfo('Usage','Einsätze und Kürzel','Die Saison zählt nur bestätigte Spiele. HE und DE stehen für Einzel, HD und DD für Doppel, MX für Mixed.')}</p>
+    <div class="team-scroll"><table aria-label="Zusagen und Aufgestellte">
     <thead><tr><th>Name</th>${md.fixtures.map(f => `<th>${esc(f.start)}<br>${esc(f.opponent)}</th>`).join('')}<th>Tag</th><th>Saison</th></tr></thead>
     <tbody>${rows.map(({m,cells,count}) => `<tr><th scope="row">${esc(m.name)}${yes.has(m.playerId) ? '' : md.availability.some(a=>a.playerId===m.playerId && a.answer==='NO') ? ' (abgesagt)' : ' (offen)'}</th>
       ${cells.map(g => `<td>${esc(g.join(' · ') || '–')}</td>`).join('')}<td><b>${count}</b></td><td>${practiceOf(m.playerId).games}</td></tr>`).join('')}</tbody></table></div></details>`;
@@ -1596,7 +1606,7 @@ function usageHtml(md) {
 function lineupReview(md) {
   return lineupOverview(md).map(x => {
     const issues = [...x.notes];
-    if (x.missing.length) issues.unshift(x.missing.length === 1 ? '1 Platz frei' : x.missing.length + ' Plätze frei');
+    if (x.missing.length) issues.unshift(placeCount(x.missing.length) + ' frei');
     return issues.length ? '\n' + x.opponent + ': ' + issues.join(', ') : '';
   }).join('');
 }
@@ -1692,7 +1702,7 @@ function suggestionsHtml(md) {
   const d = team.draft;
   const pins = d.pins || [];
   const modes = { fair: 'Gleichmäßig', mix: 'Ausgewogen', sport: 'Sportlich' };
-  const controls = team.data.slots.filter(s => s.places.some((_,i) => d.places[s.slot + ':' + (i+1)])).map(s =>
+  const controls = inLineupOrder(team.data.slots).filter(s => s.places.some((_,i) => d.places[s.slot + ':' + (i+1)])).map(s =>
     `<label><input type="checkbox" data-pin="${s.slot}" ${pins.includes(s.slot) ? 'checked' : ''}> ${esc(s.name)} festhalten</label>`).join('');
   let preview = '';
   if (d.mode) {
@@ -1704,7 +1714,7 @@ function suggestionsHtml(md) {
         const delta = count(proposed) - count(ref);
         return delta ? esc(m.name) + (delta > 0 ? ' +' : ' ') + delta : '';
       }).filter(Boolean).join(' · ') || 'gleiche Einsatzanzahl';
-      const lines = team.data.slots.map(s => `<li><b>${s.slot}</b> ${s.places.map((cat,i) => {
+      const lines = inLineupOrder(team.data.slots).map(s => `<li><b>${s.slot}</b> ${s.places.map((cat,i) => {
         const id = proposed[s.slot + ':' + (i+1)];
         return id ? esc(memberName(id)) : '<strong>frei (' + cat + ')</strong>';
       }).join(' + ')}</li>`).join('');
@@ -1725,10 +1735,10 @@ function suggestionsHtml(md) {
         <button class="btn btn-secondary" id="teamApplyProposal" ${Object.keys(proposed).length ? '' : 'disabled'}>Als Entwurf übernehmen</button><button class="team-link" id="teamCloseProposal">Zurück zum Entwurf</button></div>`;
     }
   }
-  return `<details class="team-ratings team-suggest" ${d.mode || pins.length ? 'open' : ''}><summary>Aufstellung vorschlagen</summary><p>Empfehlung · Ausgewogen</p>
-    ${teamInfo('Modes','Vorschläge','Nur Zusagen für diesen Gegner. Gleichmäßig berücksichtigt Saison und andere Einsätze heute. Sportlich nutzt deine Stufen je Disziplin, sonst die nuLiga-Schätzung, bei Unsicherheit näher an 3. Ausgewogen verbindet beides. Rangfolge vor Freigabe prüfen.')}
-    ${controls}<div class="team-tabs team-panels">${Object.entries(modes).map(([key,label]) =>
-      `<button class="team-tab" aria-pressed="${d.mode === key}" data-mode-team="${key}">${label}</button>`).join('')}</div>${preview}</details>`;
+  return `<details class="fold team-suggest" ${d.mode || pins.length ? 'open' : ''}><summary>Aufstellung vorschlagen</summary>
+    <p class="team-note">Empfehlung · Ausgewogen ${teamInfo('Modes','Vorschläge','Nur Zusagen für diesen Gegner. Gleichmäßig berücksichtigt Saison und andere Einsätze heute. Sportlich nutzt deine Stufen je Disziplin, sonst die nuLiga-Schätzung, bei Unsicherheit näher an 3. Ausgewogen verbindet beides. Rangfolge vor Freigabe prüfen.')}</p>
+    ${controls}<div class="segmented team-modes" role="group" aria-label="Verteilung">${Object.entries(modes).map(([key,label]) =>
+      `<button aria-pressed="${d.mode === key}" data-mode-team="${key}">${label}</button>`).join('')}</div>${preview}</details>`;
 }
 
 function lineupEditorHtml(md) {
@@ -1757,23 +1767,32 @@ function lineupEditorHtml(md) {
     }).join('');
   const invalid = new Set();
   const problems = draftProblems(md, invalid);
-  const slotRows = team.data.slots.map(s => `
-    <div class="team-slot">
-      <span class="team-slot-name">${esc(s.name)}</span>
-      <span class="team-slot-places">${s.places.map((cat, i) => {
-        const key = s.slot + ':' + (i + 1);
-        const current = places[key] || '';
-        const declined = current && answers.get(current) === 'NO';
-        return `<select aria-invalid="${invalid.has(current)}" class="${declined ? 'team-declined' : ''}" data-team-place="${key}" ${locked || team.saving ? 'disabled' : ''} aria-label="${esc(s.name)} Platz ${i + 1}">
-          <option value="">${cat === 'M' ? 'Herr' : 'Dame'} wählen</option>${options(cat, s.art, current)}</select>
-          ${declined && !locked ? `<div class="team-replacement"><strong>Ersatz für ${esc(memberName(current))}</strong>
-            ${replacementOptions(md, key, places).map(m => `<button class="team-link" data-replace="${key}" data-id="${esc(m.playerId)}">${esc(m.name)} einsetzen</button>`).join('') || 'Keine passende Zusage'}${requestControls(md,key)}</div>` : ''}`;
-      }).join('')}</span>
+  const slotHtml = s => {
+    const replacements = [];
+    const fields = s.places.map((cat, i) => {
+      const key = s.slot + ':' + (i + 1);
+      const current = places[key] || '';
+      const declined = current && answers.get(current) === 'NO';
+      if (declined && !locked) replacements.push(`<div class="team-replacement"><strong>Ersatz für ${esc(memberName(current))}</strong>
+        ${replacementOptions(md, key, places).map(m => `<button class="team-link" data-replace="${key}" data-id="${esc(m.playerId)}">${esc(m.name)} einsetzen</button>`).join('') || 'Keine passende Zusage'}${requestControls(md,key)}</div>`);
+      return `<select aria-invalid="${invalid.has(current)}" class="${declined ? 'team-declined' : ''}" data-team-place="${key}" ${locked || team.saving ? 'disabled' : ''} aria-label="${esc(s.name)} Platz ${i + 1}">
+        <option value="">${cat === 'M' ? 'Herr' : 'Dame'} wählen</option>${options(cat, s.art, current)}</select>`;
+    });
+    // Das Mixed heißt wie seine Überschrift und braucht keinen zweiten Namen
+    const name = s.name === TEAM_ART[s.art] ? '' : `<span class="team-slot-name">${esc(s.name)}</span>`;
+    return `<div class="team-slot${fields.length > 1 ? ' is-pair' : ''}">${name}<span class="team-slot-places">${fields.join('')}</span>${replacements.join('')}</div>`;
+  };
+  const slotRows = LINEUP_ORDER.map(art => `
+    <div class="team-slot-group" role="group" aria-labelledby="teamSlots${art}">
+      <h4 class="team-group" id="teamSlots${art}">${TEAM_ART[art]}</h4>${team.data.slots.filter(s => s.art === art).map(slotHtml).join('')}
     </div>`).join('');
 
   const hints = locked ? [] : fairnessHints(md);
   const overview = lineupOverview(md);
   const active = overview[team.fixtureIdx];
+  const open = overview.reduce((n, f) => n + f.missing.length, 0);
+  const firstGap = inLineupOrder(active.missing)[0];
+  const firstDeclined = inLineupOrder(active.declined)[0];
   const dirty = team.draft.dirty;
   const conflict = dirty && team.draft.version !== md.version;
   const saved = md.fixtures[team.fixtureIdx].lineup || [];
@@ -1788,29 +1807,29 @@ function lineupEditorHtml(md) {
   return `<section class="team-editor">
       <h3 class="team-sub" id="teamLineup" tabindex="-1">${esc(planLabel(md))} · Stand ${md.version} ${teamInfo('Order','Spielerauswahl','Auswahl sortiert nach Zusage und wenig Spielpraxis. „Sp." sind die Spiele der Saison mit heute.')}</h3>
       ${md.demoComparison ? '<p class="team-msg">Demospieltag mit acht Zusagen und Beispielstärken pro Person. Vergleiche die Varianten.</p>' : ''}
-      <p class="settings-note">${['M','W'].map(cat=>members.filter(m=>m.category===cat && answers.get(m.playerId)==='YES').length + (cat==='M'?' Herren':' Damen')).join(' · ')} zugesagt</p>
-      <div class="team-tabs team-fixtures-plan" role="group" aria-label="Begegnung">${overview.map((f, i) =>
-        `<button class="team-tab" aria-pressed="${i === team.fixtureIdx}" data-team-fixture="${i}">${esc(md.fixtures[i].start || '')} ${esc(f.opponent)}<small>${f.filled - f.declined.length}/${f.total} besetzt${f.declined.length ? ' · ' + f.declined.length + ' ausgefallen' : ''}${f.needs.length ? '<br>Fehlt · ' + esc(f.needs.join(' / ')) : ''}</small></button>`).join('')}</div>
+      <p class="team-note">${['M','W'].map(cat=>members.filter(m=>m.category===cat && answers.get(m.playerId)==='YES').length + (cat==='M'?' Herren':' Damen')).join(' · ')} zugesagt</p>
+      <div class="segmented team-fixtures-plan" role="group" aria-label="Begegnung">${overview.map((f, i) =>
+        `<button aria-pressed="${i === team.fixtureIdx}" data-team-fixture="${i}">${esc(md.fixtures[i].start || '')} ${esc(f.opponent)}<small>${f.filled - f.declined.length}/${f.total} besetzt${f.declined.length ? ' · ' + f.declined.length + ' ausgefallen' : ''}${f.needs.length ? '<br>Fehlt · ' + esc(f.needs.join(' / ')) : ''}</small></button>`).join('')}</div>
       ${conflict ? `<div class="team-msg team-error" role="alert">Der Spieltag wurde geändert. Vergleiche beide Stände.<ul>${differences || '<li>Keine abweichende Fremdänderung an diesen Plätzen. Bitte auch den anderen Gegner und Termin prüfen.</li>'}</ul><button class="team-link" id="teamDiscard">Gespeicherten Stand laden</button><button class="team-link" id="teamRebase">Eigene Fassung zum Ersetzen vormerken</button></div>` : ''}
       ${team.draft.to ? `<div class="team-msg" role="alert">Ungespeicherte Änderungen
         <button class="team-link" id="teamSwitchSave" ${conflict || problems.length ? 'disabled' : ''}>Speichern und wechseln</button>
         <button class="team-link" id="teamStay">Bleiben</button><button class="team-link" id="teamDrop">Verwerfen und wechseln</button></div>` : ''}
-      ${!locked && active.declined.length ? `<button class="team-link team-danger" data-team-gap="${active.declined[0].key}">Zum Ausfall · ${esc(memberName(active.declined[0].id))}</button>` : ''}
+      ${!locked && firstDeclined ? `<button class="team-link team-danger" data-team-gap="${esc(firstDeclined.key)}">Zum Ausfall · ${esc(memberName(firstDeclined.id))}</button>` : ''}
       ${requestHtml(md,true)}
       ${usageHtml(md)}
       ${!locked && !conflict ? suggestionsHtml(md) : ''}
-      ${!locked && !team.draft.mode && active.missing.length ? `<button class="team-link" data-team-gap="${esc(active.missing[0].key)}">Zum ersten freien Platz · ${esc(active.missing[0].name)}</button>` : ''}
+      ${!locked && !team.draft.mode && firstGap ? `<button class="team-link" data-team-gap="${esc(firstGap.key)}">Zum ersten freien Platz · ${esc(firstGap.name)}</button>` : ''}
       ${problems.map(p => `<p class="team-msg team-error">${esc(p)}</p>`).join('')}
       ${!locked && active.notes.length ? `<p class="team-msg">Ohne feste Zusage: ${esc(active.notes.join(', '))}</p>` : ''}
       ${hints.length ? `<p class="settings-note"><strong>Zugesagt, noch ohne Einsatz am Spieltag</strong><br>${esc(hints.join(' · '))}</p>` : ''}
       <div class="team-picker">${team.draft.mode ? '<strong>Bisheriger Entwurf</strong>' : ''}<div class="team-slots">${slotRows}</div>
       ${locked ? '<p class="settings-note">Gespielt und bestätigt. Die Aufstellung zählt jetzt zur Spielpraxis.</p>' : `
       <div class="action-buttons team-save">
-        <small role="status">${dirty ? 'Ungespeichert' : 'Stand ' + md.version}</small>
+        <small role="status">${dirty ? 'Ungespeichert' : 'Stand ' + md.version}${open ? ` · <strong>${placeCount(open)} noch offen</strong>` : ''}</small>
         <button class="btn btn-secondary" id="teamSaveBtn" ${conflict || problems.length || team.saving ? 'disabled' : ''}>${team.saving ? 'Speichert …' : md.lineupState === 'PUBLISHED' ? 'Änderungen speichern und Betroffene informieren' : 'Speichern'}</button>
         ${md.lineupState === 'PUBLISHED' && past
           ? `<button class="btn btn-primary" id="teamConfirmBtn" ${team.saving || dirty || problems.length ? 'disabled' : ''}>Als gespielt bestätigen</button>`
-          : md.lineupState === 'PUBLISHED' ? '' : `<button class="btn btn-primary" id="teamPublishBtn" ${empty || md.lineupState === 'OPEN' || team.saving || dirty || problems.length ? 'disabled' : ''}>${overview.some(f => f.missing.length) ? 'Vorläufig mit ' + overview.reduce((n,o)=>n+o.missing.length,0) + ' offenen Plätzen veröffentlichen' : 'Veröffentlichen'}</button>`}
+          : md.lineupState === 'PUBLISHED' ? '' : `<button class="btn btn-primary" id="teamPublishBtn" ${empty || md.lineupState === 'OPEN' || team.saving || dirty || problems.length ? 'disabled' : ''}>${open ? 'Vorläufig veröffentlichen' : 'Veröffentlichen'}</button>`}
       </div>
       <p class="settings-note">${md.lineupState === 'PUBLISHED' ? 'Für den Kader sichtbar' : 'Nur für Planer sichtbar'}
         ${teamInfo('Visibility','Sichtbarkeit','Der Kader sieht die Aufstellung erst nach der Veröffentlichung. Danach sind gespeicherte Änderungen sofort sichtbar.')}</p>`}
@@ -2147,7 +2166,7 @@ document.addEventListener('click', async event => {
   if (t.id === 'teamPublishBtn' && md) {
     if (team.saving || team.draft?.dirty || draftProblems(md).length) return;
     const count = lineupOverview(md).reduce((n,f)=>n+f.missing.length,0);
-    if (!(await askInPage((count ? 'Vorläufig mit ' + count + ' offenen Plätzen veröffentlichen?' : 'Vollständige Aufstellung veröffentlichen?') + lineupReview(md), 'Veröffentlichen'))) return;
+    if (!(await askInPage((count ? `Vorläufig veröffentlichen? ${placeCount(count)} ${count === 1 ? 'ist' : 'sind'} noch offen.` : 'Vollständige Aufstellung veröffentlichen?') + lineupReview(md), 'Veröffentlichen'))) return;
     return teamSave('publishLineup', { matchdayId: md.matchdayId, version: md.version, acceptGaps: lineupOverview(md).some(x => x.missing.length) }, 'Veröffentlicht.');
   }
   if (t.id === 'teamConfirmBtn' && md) {
