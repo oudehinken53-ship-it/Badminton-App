@@ -61,6 +61,8 @@ const TEAM_IMPORT_PROBLEMS = {
 };
 
 const TEAM_ANSWERS = { YES: 'Ja', NO: 'Nein' };
+// Only the chosen answer gets a color: "Ja" green, "Nein" dark grey (DECISIONS 51)
+const chosenAnswer = (value, chosen) => value === chosen ? ` is-${value.toLowerCase()}` : '';
 const validTeamAnswer = value => value === 'YES' || value === 'NO' ? value : '';
 const TEAM_ART = { E: 'Einzel', D: 'Doppel', X: 'Mixed' };
 const TEAM_STATE_TEXT = {
@@ -1030,13 +1032,13 @@ function matchdayCardHtml(md, withOpen) {
 function answerButtonsHtml(md) {
   const current = md.mine ? md.mine.answer : '';
   return `<div class="team-answers" role="group" aria-label="Hättest du Zeit?">${Object.keys(TEAM_ANSWERS).map(a =>
-    `<button class="btn team-answer${current === a ? ' is-on' : ''}" aria-pressed="${current === a}" data-team-answer="${a}" data-md="${esc(md.matchdayId)}">${TEAM_ANSWERS[a]}</button>`).join('')}</div>`;
+    `<button class="btn team-answer${chosenAnswer(a, current)}" aria-pressed="${current === a}" data-team-answer="${a}" data-md="${esc(md.matchdayId)}">${TEAM_ANSWERS[a]}</button>`).join('')}</div>`;
 }
 
 function tripButtonsHtml(md) {
   const current = md.mine ? md.mine.joinsTrip : '';
   return `<div class="team-answers" role="group" aria-label="Ich fahre mit">${[['YES', 'Ja'], ['NO', 'Nein']].map(([v, label]) =>
-    `<button class="btn team-answer${current === v ? ' is-on' : ''}" aria-pressed="${current === v}" data-team-trip="${v}" data-md="${esc(md.matchdayId)}">${label}</button>`).join('')}</div>`;
+    `<button class="btn team-answer${chosenAnswer(v, current)}" aria-pressed="${current === v}" data-team-trip="${v}" data-md="${esc(md.matchdayId)}">${label}</button>`).join('')}</div>`;
 }
 
 function lineupReadHtml(md) {
@@ -1247,7 +1249,7 @@ function ratingsHtml() {
       ${team.data.aliases?.length ? '<p>Abweichende Namen prüfen. Die nächste Berechnung speichert deine Auswahl.</p>' : ''}
       <div class="action-buttons"><button class="btn btn-secondary" id="teamStrengthBtn">Aus nuLiga berechnen</button></div>
       <p class="settings-note">${esc(when)}</p>
-      ${members.map(m => `<div class="team-rating-row"><span>${esc(m.name)}</span>${['E', 'D', 'X'].map(a => select(m, a)).join('')}</div>${suggestion(m)}`).join('')}
+      ${members.map(m => `<div class="team-rating-row"><span>${esc(m.name)}</span><span class="team-rating-set">${['E', 'D', 'X'].map(a => select(m, a)).join('')}</span></div>${suggestion(m)}`).join('')}
     </details>`;
 }
 
@@ -1450,7 +1452,7 @@ function availabilityHtml(md) {
     const stale=edit && edit.answerVersion!==(saved?.version || 0);
     const control = canEdit
       ? `<div class="team-choice" role="group" aria-label="Antwort von ${esc(m.name)}">
-          ${Object.keys(TEAM_ANSWERS).map(v=>`<button type="button" class="team-answer${a===v?' is-on':''}" aria-pressed="${a===v}" aria-label="${esc(m.name)}: ${TEAM_ANSWERS[v]}" data-team-for="${esc(m.playerId)}" data-md="${esc(md.matchdayId)}" value="${v}" ${team.saving?'disabled':''}>${TEAM_ANSWERS[v]}</button>`).join('')}
+          ${Object.keys(TEAM_ANSWERS).map(v=>`<button type="button" class="team-answer${chosenAnswer(v, a)}" aria-pressed="${a===v}" aria-label="${esc(m.name)}: ${TEAM_ANSWERS[v]}" data-team-for="${esc(m.playerId)}" data-md="${esc(md.matchdayId)}" value="${v}" ${team.saving?'disabled':''}>${TEAM_ANSWERS[v]}</button>`).join('')}
         </div>`
       : `<span class="team-chip${a ? ' team-' + a.toLowerCase() : ''}">${a ? TEAM_ANSWERS[a] : 'keine Antwort'}</span>`;
     return `<li><span>${esc(m.name)}${stale ? `<small class="team-error">Gespeichert: ${TEAM_ANSWERS[saved?.answer] || 'offen'}</small>` : edit ? ' <small>geändert</small>' : ''}${trip(m.playerId) ? ' <small>fährt mit</small>' : ''}</span>${control}</li>`;

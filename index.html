@@ -73,7 +73,7 @@
     <div id="loginBox" style="display: none; margin-top: 12px;">
       <label for="inviteCode" style="display: block; color: #fff; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px;">Einladungscode:</label>
       <div style="display: flex; gap: 8px;">
-        <input id="inviteCode" type="text" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" class="demo-selector" style="flex: 1; min-width: 0; padding: 10px; font-size: 1rem;" placeholder="XXXXX-XXXXX">
+        <input id="inviteCode" type="text" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" class="demo-selector" style="flex: 1;" placeholder="XXXXX-XXXXX">
         <button id="redeemBtn" class="btn btn-decline" style="flex: none;">Anmelden</button>
       </div>
       <a href="hilfe.html" style="display: inline-block; min-height: 44px; line-height: 44px; color: #fff; font-size: 0.85rem; text-decoration: underline;">Anleitung: App installieren</a>
@@ -142,13 +142,13 @@
         <!-- Fixed order (docs/ux/GESAMTEMPFEHLUNG.md, P2-B): my sign-up, trainer duty, attendance, people, management.
              Trainers see their duty first at a youth session (drawSessionPage) -->
         <section id="detailMine" class="detail-section">
-          <h3 id="detailMineTitle" class="detail-section-title">Meine Anmeldung</h3>
+          <h3 id="detailMineTitle" class="detail-section-title">Meine Zusage</h3>
           <p id="detailMyState" class="wk-state"></p>
           <button id="detailRegBtn" class="btn wk-btn" type="button" hidden></button>
         </section>
         <section id="detailTrainerSection" class="detail-section" hidden>
           <h3 class="detail-section-title"><span id="detailTrainerTitle">Trainer-Einsatz</span> <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerDuty" aria-label="Erklärung: Trainer-Einsatz"><span aria-hidden="true">i</span></button></h3>
-          <p id="infoTrainerDuty" class="info-text" hidden>Die Trainer-Anmeldung zählt nicht als Teilnahme.</p>
+          <p id="infoTrainerDuty" class="info-text" hidden>Die Zusage als Trainer zählt nicht als Teilnahme.</p>
           <p id="detailTrainerText" class="settings-note"></p>
           <button id="detailTrainerBtn" class="btn trainer-signup-btn" type="button" hidden></button>
         </section>
@@ -208,7 +208,7 @@
             <p class="guest-list-label">Neuer Gast</p>
           </div>
           <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <input id="guestName" type="text" maxlength="40" autocomplete="off" aria-label="Name des Gastes" placeholder="Name" class="demo-selector" style="flex: 1; min-width: 0; padding: 10px; font-size: 0.9rem;">
+            <input id="guestName" type="text" maxlength="40" autocomplete="off" aria-label="Name des Gastes" placeholder="Name" class="demo-selector" style="flex: 1;">
             <button id="guestAddBtn" class="btn btn-confirm" style="flex: none;">Anmelden</button>
           </div>
           <p id="guestJoinNote" class="guest-join-note" hidden>Nur Vorname und Anfangsbuchstabe, keine Telefonnummer. Wer bleiben möchte: Beitrittserklärung im <a href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener">Download-Center des Vereins</a>.</p>
@@ -224,7 +224,7 @@
         <details id="walkInBox" class="orga-details">
           <summary>+ Weiteres Mitglied eintragen</summary>
           <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <select id="walkInSelect" aria-label="Person auswählen" class="demo-selector" style="flex: 1; min-width: 0; padding: 10px; font-size: 0.9rem;"></select>
+            <select id="walkInSelect" aria-label="Person auswählen" class="demo-selector" style="flex: 1;"></select>
             <button id="walkInBtn" class="btn btn-confirm" style="flex: none;">Eintragen</button>
           </div>
         </details>
@@ -234,15 +234,15 @@
           <div style="display: flex; gap: 8px;">
             <div style="flex: 1; min-width: 0;">
               <label for="editStart" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Beginn:</label>
-              <input id="editStart" type="time" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+              <input id="editStart" type="time" class="demo-selector field">
             </div>
             <div style="flex: 1; min-width: 0;">
               <label for="editEnd" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Ende:</label>
-              <input id="editEnd" type="time" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+              <input id="editEnd" type="time" class="demo-selector field">
             </div>
           </div>
           <label for="editVenue" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Halle:</label>
-          <select id="editVenue" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
+          <select id="editVenue" class="demo-selector field"></select>
           <button id="saveSessionBtn" class="btn btn-primary" style="width: 100%; margin-top: 10px;">Termin ändern</button>
         </details>
 
@@ -255,7 +255,7 @@
         <details id="cancelSessionBox" class="orga-details">
           <summary>Termin absagen</summary>
           <label for="cancelReason" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Grund:</label>
-          <input id="cancelReason" type="text" maxlength="200" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;" placeholder="z. B. Halle gesperrt">
+          <input id="cancelReason" type="text" maxlength="200" class="demo-selector field" placeholder="z. B. Halle gesperrt">
           <button id="cancelSessionBtn" class="btn btn-decline" style="width: 100%; margin-top: 8px;"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Termin absagen</button>
         </details>
           </details>
@@ -617,26 +617,26 @@
         <details class="orga-details" id="newSessionCard">
           <summary>+ Termin anlegen</summary>
           <label for="newDate" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Datum:</label>
-          <input id="newDate" type="date" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+          <input id="newDate" type="date" class="demo-selector field">
           <div style="display: flex; gap: 8px;">
             <div style="flex: 1; min-width: 0;">
               <label for="newStart" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Beginn:</label>
-              <input id="newStart" type="time" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+              <input id="newStart" type="time" class="demo-selector field">
             </div>
             <div style="flex: 1; min-width: 0;">
               <label for="newEnd" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Ende:</label>
-              <input id="newEnd" type="time" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+              <input id="newEnd" type="time" class="demo-selector field">
             </div>
           </div>
           <label for="newVenue" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Halle:</label>
-          <select id="newVenue" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
+          <select id="newVenue" class="demo-selector field"></select>
           <label for="newAudience" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Für:</label>
-          <select id="newAudience" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+          <select id="newAudience" class="demo-selector field">
             <option value="ADULT">Erwachsene</option>
             <option value="YOUTH">Jugend</option>
           </select>
           <label for="newGroup" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Gruppe (freiwillig):</label>
-          <input id="newGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+          <input id="newGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis" class="demo-selector field">
           <label style="display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 0.85rem;">
             <input id="newCounts" type="checkbox" checked> Zählt für die Wertung
           </label>
@@ -660,7 +660,7 @@
           <select id="templateSelect" class="demo-selector template-select-legacy"></select>
           <h3 id="templateFormTitle" class="orga-group-title">Neuer Standardtermin</h3>
           <label for="templateWeekday" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Wochentag:</label>
-          <select id="templateWeekday" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+          <select id="templateWeekday" class="demo-selector field">
             <option value="1">Montag</option>
             <option value="2">Dienstag</option>
             <option value="3">Mittwoch</option>
@@ -672,24 +672,24 @@
           <div style="display: flex; gap: 8px;">
             <div style="flex: 1; min-width: 0;">
               <label for="templateStart" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Beginn:</label>
-              <input id="templateStart" type="time" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+              <input id="templateStart" type="time" class="demo-selector field">
             </div>
             <div style="flex: 1; min-width: 0;">
               <label for="templateEnd" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Ende:</label>
-              <input id="templateEnd" type="time" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+              <input id="templateEnd" type="time" class="demo-selector field">
             </div>
           </div>
           <label for="templateVenue" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Halle:</label>
-          <select id="templateVenue" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
+          <select id="templateVenue" class="demo-selector field"></select>
           <label for="templateTrainer" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Verantwortlicher Trainer:</label>
-          <select id="templateTrainer" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
+          <select id="templateTrainer" class="demo-selector field"></select>
           <label for="templateAudience" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Für:</label>
-          <select id="templateAudience" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+          <select id="templateAudience" class="demo-selector field">
             <option value="ADULT">Erwachsene</option>
             <option value="YOUTH">Jugend</option>
           </select>
           <label for="templateGroup" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Gruppe (freiwillig):</label>
-          <input id="templateGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis, Aufbau, Leistung" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;">
+          <input id="templateGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis, Aufbau, Leistung" class="demo-selector field">
           <label style="display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 0.85rem;">
             <input id="templateActive" type="checkbox"> Aktiv, neue Termine werden erzeugt
           </label>
@@ -704,14 +704,14 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Wertungszuordnung <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoRankingMembers" aria-label="Erklärung: Wertungszuordnung"><span aria-hidden="true">i</span></button></h2>
         <p id="infoRankingMembers" class="info-text" hidden>Jede Person steht in genau einer Rangliste. „Automatisch“ heißt: unter 18 laut Jahrgang in der Jugend, sonst bei den Erwachsenen. Von Hand gesetzte stehen oben.</p>
-        <input id="rankingMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; padding: 10px; font-size: 0.9rem; margin-bottom: 10px;">
+        <input id="rankingMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; margin-bottom: 10px;">
         <div id="rankingMemberList" aria-live="polite"></div>
       </div>
 
       <div id="orga-trainers" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Trainerplanung <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerSignups" aria-label="Erklärung: Trainerplanung"><span aria-hidden="true">i</span></button></h2>
-        <p id="infoTrainerSignups" class="info-text" hidden>Oben stehen die kommenden Jugendtrainings, für die noch niemand eingetragen ist. Darunter die Anmeldungen als Trainer im laufenden Jahr, ohne abgesagte Termine. Sie zählen nicht für Ranglisten und Punkte. Was abgerechnet wird, steht in der Abrechnung jedes Trainers.</p>
+        <p id="infoTrainerSignups" class="info-text" hidden>Oben stehen die kommenden Jugendtrainings, für die noch niemand eingetragen ist. Darunter die Zusagen als Trainer im laufenden Jahr, ohne abgesagte Termine. Sie zählen nicht für Ranglisten und Punkte. Was abgerechnet wird, steht in der Abrechnung jedes Trainers.</p>
         <h3 class="profile-subtitle">Noch ohne Trainer</h3>
         <div id="trainerMissingList" aria-live="polite"></div>
         <h3 class="profile-subtitle">Eingetragen</h3>
@@ -740,7 +740,7 @@
         </div>
         <h3 class="profile-subtitle">Mitgliederakte <button class="info-btn" type="button" aria-expanded="false" aria-controls="profileEditNote" aria-label="Erklärung: Mitgliederakte"><span aria-hidden="true">i</span></button></h3>
         <p id="profileEditNote" class="info-text" hidden></p>
-        <input id="profileMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; padding: 10px; font-size: 0.9rem; margin-bottom: 10px;">
+        <input id="profileMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; margin-bottom: 10px;">
         <div id="profileMemberList" aria-live="polite"></div>
       </div>
 
@@ -814,7 +814,7 @@
           <p id="infoArchive" class="info-text" hidden>Sichert den endgültigen Stand einer abgeschlossenen Saison. Danach sind keine Änderungen an ihr mehr möglich.</p>
           <p class="archive-warning">Nicht umkehrbar. Erst „Prüfen“, dann nur archivieren, wenn die Saison wirklich abgeschlossen ist.</p>
           <label for="archiveYear" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Saison:</label>
-          <select id="archiveYear" class="demo-selector" style="width: 100%; margin-top: 4px; padding: 10px; font-size: 0.9rem;"></select>
+          <select id="archiveYear" class="demo-selector field"></select>
           <div id="archiveInfo" role="status" style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;"></div>
           <div style="display: flex; gap: 8px; margin-top: 12px;">
             <button id="archivePreviewBtn" class="btn btn-primary" style="flex: 1;">Prüfen</button>

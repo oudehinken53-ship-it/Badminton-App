@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.24';
+const APP_VERSION = '3.25';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -467,7 +467,7 @@ const ERROR_MESSAGES = {
   OPEN_SESSIONS: 'In dieser Saison sind noch Termine offen.',
   NO_SOURCE_FOR_SEASON: 'Für diese Saison liegen keine Daten vor.',
   ALREADY_ARCHIVED: 'Diese Saison ist bereits archiviert.',
-  TRAINER_SIGNUP_YOUTH_ONLY: 'Als Trainer anmelden geht nur bei Jugendterminen.',
+  TRAINER_SIGNUP_YOUTH_ONLY: 'Als Trainer zusagen geht nur bei Jugendterminen.',
   INVALID_KNOWLEDGE_DATA: 'Bitte Titel und Kategorie ausfüllen. Links müssen mit http:// oder https:// beginnen. Text höchstens 6000 Zeichen, höchstens 10 Links mit je 300 Zeichen.',
   KNOWLEDGE_NOT_FOUND: 'Dieser Artikel wurde nicht gefunden.',
   KNOWLEDGE_ARCHIVED: 'Dieser Artikel ist archiviert. Stelle ihn zuerst wieder her.',
@@ -2401,7 +2401,7 @@ function drawMyRegistration(session, myRegistration, version) {
   dom.detailMyState.textContent = canChangeRegistration_(session, berlinToday()) || session.status !== 'OPEN'
     ? mine.text : `${mine.text}. Der Termin ist vorbei.`;
   const lead = leadsYouth(session);
-  document.getElementById('detailMineTitle').textContent = lead ? 'Meine Teilnahme' : 'Meine Anmeldung';
+  document.getElementById('detailMineTitle').textContent = lead ? 'Meine Teilnahme' : 'Meine Zusage';
   if (lead && session.status === 'OPEN') dom.detailMyState.textContent = myRegistration === 'CONFIRMED' ? '✓ Du spielst mit' : 'Du spielst nicht mit';
   const target = registrationTarget_(myRegistration);
   const waits = session.signupWaits === 'NOT_IN_SHEET';
@@ -2460,7 +2460,7 @@ function drawSessionPage(detail) {
 
     // Under the old rules trainers see the same people with actions in the attendance list
     dom.detailParticipantsBox.hidden = canManage && !state.sharedSession;
-    dom.detailParticipantsTitle.textContent = `Angemeldet (${participants.length})`;
+    dom.detailParticipantsTitle.textContent = `Zusagen (${participants.length})`;
     dom.detailParticipants.replaceChildren();
     participants.forEach(name => {
       const row = document.createElement('div');
@@ -2672,7 +2672,7 @@ document.getElementById('detailTrainerBtn').addEventListener('click', async even
   const sessionId = state.detailSessionId;
   try {
     await callApi('setTrainerSignup', { sessionId, active: button.dataset.active !== 'true' });
-    showToast(button.dataset.active === 'true' ? 'Trainer-Anmeldung zurückgenommen.' : 'Als Trainer angemeldet.');
+    showToast(button.dataset.active === 'true' ? 'Zusage als Trainer zurückgenommen.' : 'Als Trainer zugesagt.');
     // The week shows who trains: reloaded alongside, so it may stand in for a page again
     loadSessions();
     if (state.detailSessionId === sessionId) await loadSessionPage(sessionId);
@@ -2692,12 +2692,12 @@ async function loadTrainerSignups() {
     if (!isLatest()) return;
     appPerf.frame('trainers');
     if (report.entries.length === 0) {
-      box.innerHTML = '<p class="settings-note">Noch keine Anmeldungen.</p>';
+      box.innerHTML = '<p class="settings-note">Noch keine Zusagen.</p>';
       return;
     }
     box.innerHTML = `
       <table class="trainer-report">
-        <thead><tr><th>Trainer</th><th>Stattgefunden</th><th>Geplant</th></tr></thead>
+        <thead><tr><th>Trainer</th><th>Statt&shy;gefunden</th><th>Geplant</th></tr></thead>
         <tbody>${report.totals.map(t => `<tr><td>${esc(t.name)}</td><td>${esc(t.done)}</td><td>${esc(t.planned)}</td></tr>`).join('')}</tbody>
       </table>
       <table class="trainer-report">
@@ -3884,16 +3884,16 @@ function shortDate(isoDate) {
 
 function guestText(session) {
   const g = Number(session.guestCount) || 0;
-  return g > 0 ? ` + ${g} ${g === 1 ? 'Gast' : 'Gäste'}` : '';
+  return g > 0 ? ` + ${g}\u00a0${g === 1 ? 'Gast' : 'Gäste'}` : '';
 }
 
 function countText(session) {
   const n = Number(session.confirmedCount) || 0;
-  return `${n} ${n === 1 ? 'Zusage' : 'Zusagen'}${guestText(session)}`;
+  return `${n}\u00a0${n === 1 ? 'Zusage' : 'Zusagen'}${guestText(session)}`;
 }
 
 // Two states from the server, nothing when it sends none (past, canceled, older backend). Never red by guess.
-// Only the symbol, green or red and struck through (wish of the operator), the words are for screen readers.
+// Only the symbol, plain grey or red and struck through (DECISIONS 51), the words are for screen readers.
 function keyIconHtml(session) {
   if (session.keyCovered !== true && session.keyCovered !== false) return '';
   const label = session.keyCovered ? 'Schlüssel dabei' : 'Kein Schlüssel dabei';
@@ -3912,13 +3912,22 @@ function avatarHtml(person, cls = '') {
   return `<span class="avatar avatar-initials ${cls}" title="${esc(name)}" aria-label="${esc(name)}">${esc(person && person.initials ? person.initials : '?')}</span>`;
 }
 
-// From right to left in the order of the sign-ups, six per row, then the next row starts
+// A small card stays one row high: five heads, then the number of the others (DECISIONS 51)
+const FACES_ON_SMALL_CARD = 5;
+
+// Yourself first, the others in the order of their sign-ups. All names are on the session page.
 function facesHtml(session, size) {
   const signups = Array.isArray(session.signups) ? session.signups : [];
   if (signups.length === 0) return '';
   // Erfolge am Avatar: on the big card the ring shows level, cup, stars and streak, a tap opens the page
   if (size === 'big' && window.BmsRing && signups.some(p => p.achv)) return ringFacesHtml(signups);
-  return `<div class="wk-faces" role="list" aria-label="Zusagen">${signups.map(p => `<span role="listitem">${avatarHtml(p)}</span>`).join('')}</div>`;
+  const ownId = state.currentUser?.playerId;
+  const people = [...signups.filter(p => p.playerId === ownId), ...signups.filter(p => p.playerId !== ownId)];
+  const shown = size === 'big' ? people : people.slice(0, FACES_ON_SMALL_CARD);
+  const rest = people.length - shown.length;
+  const more = rest > 0
+    ? `<span role="listitem"><span class="avatar avatar-initials wk-more" aria-hidden="true">+${rest}</span><span class="sr-only">und ${rest} weitere ${rest === 1 ? 'Zusage' : 'Zusagen'}</span></span>` : '';
+  return `<div class="wk-faces" role="list" aria-label="Zusagen">${shown.map(p => `<span role="listitem">${avatarHtml(p)}</span>`).join('')}${more}</div>`;
 }
 
 const RING_ON_CARD = 84;
@@ -4036,15 +4045,15 @@ async function loadPhotos() {
 
 // Variant B (wish of the operator): on the cards the sign-up shows as a green edge, the words only for screen readers
 function signedUpText(session) {
-  return session.myRegistration === 'CONFIRMED' ? 'Du bist angemeldet' : 'Du bist nicht angemeldet';
+  return session.myRegistration === 'CONFIRMED' ? 'Du hast zugesagt' : 'Du hast nicht zugesagt';
 }
 
 function sessionStateText(session, long) {
   if (session.status === 'CANCELED') return { cls: 'wk-off', text: 'Abgesagt' };
   if (session.status === 'CLOSING') return { cls: 'wk-off', text: 'Wird abgeschlossen' };
   if (session.status === 'CLOSED') return { cls: 'wk-off', text: 'Abgeschlossen' };
-  if (session.myRegistration === 'CONFIRMED') return { cls: 'wk-yes', text: long ? '✓ Du bist angemeldet' : '✓ angemeldet' };
-  return { cls: 'wk-no', text: long ? '○ Du bist nicht angemeldet' : 'nicht angemeldet' };
+  if (session.myRegistration === 'CONFIRMED') return { cls: 'wk-yes', text: long ? '✓ Du hast zugesagt' : '✓ zugesagt' };
+  return { cls: 'wk-no', text: long ? '○ Du hast nicht zugesagt' : 'nicht zugesagt' };
 }
 
 // One button. It sends the target state, so an old picture from the cache cannot send the opposite.
@@ -4070,7 +4079,7 @@ function weekCard(session, size, tag) {
   const state = sessionStateText(session, size === 'big');
   const struck = session.status === 'CANCELED' ? ' wk-struck' : '';
   const signedUp = session.status === 'OPEN' && session.myRegistration === 'CONFIRMED';
-  card.className = `wk-card wk-${size}${session.status !== 'OPEN' ? ' wk-closed' : ''}${tag === 'NÄCHSTES TRAINING' ? ' wk-next' : ''}${signedUp ? ' wk-in' : ''}`;
+  card.className = `wk-card wk-${size}${session.status !== 'OPEN' ? ' wk-closed' : ''}${signedUp ? ' wk-in' : ''}`;
   // Closed or canceled sessions still say so in words, the own sign-up only as the edge
   const stateHtml = session.status === 'OPEN'
     ? `<span class="sr-only">${esc(signedUpText(session))}</span>`
@@ -4079,10 +4088,10 @@ function weekCard(session, size, tag) {
   const time = `ab ${esc(session.startLocal)}`;
   if (size === 'big') {
     const group = groupLabel(session);
-    const where = [session.audience === 'YOUTH' ? 'Jugend' : '', group ? `<strong class="wk-group">${group}</strong>` : '', session.trainerName ? `Trainer: ${esc(session.trainerName)}` : ''].filter(Boolean).join(' · ');
+    const where = [session.audience === 'YOUTH' ? 'Jugend' : '', group, session.trainerName ? `Trainer: ${esc(session.trainerName)}` : ''].filter(Boolean).join(' · ');
     const n = Number(session.confirmedCount) || 0;
     card.innerHTML = `
-      <span class="wk-tag">${esc(tag)}</span>
+      <span class="wk-tag${tag === 'Heute' ? ' wk-today' : ''}">${esc(tag)}</span>
       ${keyIconHtml(session) ? `<div class="wk-corner">${keyIconHtml(session)}</div>` : ''}
       <div class="wk-when${struck}">${esc(shortDate(session.dateLocal))} · ${time}</div>
       <div class="wk-where">${hallChipHtml(session.venue)}${where ? `<span>${where}</span>` : ''}</div>
@@ -4094,11 +4103,15 @@ function weekCard(session, size, tag) {
       ${facesHtml(session, 'big')}
     `;
   } else {
-    const trainerMissing = session.needsTrainer === true ? ' · <span class="wk-warn">kein Trainer</span>' : '';
+    // A line break comes after a dot, never before one, and never between a number and its word
+    const facts = [esc(session.venue), session.audience === 'YOUTH' ? 'Jugend' : '', groupLabel(session), esc(countText(session)),
+      session.status === 'OPEN' ? '' : stateHtml, session.needsTrainer === true ? '<span class="wk-warn">kein Trainer</span>' : ''].filter(Boolean);
     card.innerHTML = `
-      <div class="wk-l1${struck}">${esc(shortDate(session.dateLocal))} · ${time}</div>
+      <div class="wk-text">
+        <div class="wk-l1${struck}">${esc(shortDate(session.dateLocal))} · ${time}</div>
+        <div class="wk-l2">${facts.join('&nbsp;· ')}${session.status === 'OPEN' ? stateHtml : ''}</div>
+      </div>
       <div class="wk-side">${keyIconHtml(session)}${registrationButtonHtml(session)}</div>
-      <div class="wk-l2">${esc(session.venue)}${session.audience === 'YOUTH' ? ' · Jugend' : ''}${groupLabel(session) ? ` · <span class="wk-group">${groupLabel(session)}</span>` : ''} · <strong>${esc(countText(session))}</strong>${session.status === 'OPEN' ? stateHtml : ` · ${stateHtml}`}${trainerMissing}</div>
       ${facesHtml(session)}
     `;
   }
@@ -4143,7 +4156,7 @@ function wireWeekCard(card, session) {
 // Sign-ups one after the other without waiting (AT-001, a member ticks three trainings in a row). Each click goes into
 // a queue and is sent in turn: the server writes under its lock anyway, and one at a time no request waits there
 // for long. Only the tapped button waits and says "Speichert …", the others stay free. The card only
-// shows "angemeldet" once the server has confirmed it (AGENTS.md, rule 10). One reload of the week when the queue
+// shows the sign-up once the server has confirmed it (AGENTS.md, rule 10). One reload of the week when the queue
 // is empty, not one per click.
 async function saveRegistration(button, session) {
   if (button.disabled || state.regPending.has(session.sessionId)) return;
@@ -4230,7 +4243,7 @@ function renderSessions(allSessions) {
   if (plan.featured.length === 0) {
     dom.sessionList.innerHTML = '<p class="wk-empty">Keine anstehenden Termine.</p>';
   } else {
-    const tag = plan.featuredIsToday ? 'HEUTE' : 'NÄCHSTES TRAINING';
+    const tag = plan.featuredIsToday ? 'Heute' : 'Nächstes Training';
     plan.featured.forEach(session => dom.sessionList.append(weekCard(session, 'big', tag)));
     plan.week.forEach(session => dom.sessionList.append(weekCard(session, 'compact')));
   }
@@ -4474,7 +4487,7 @@ function attendanceStatusText(data, sessionStatus) {
   if (data.mode === 'SIGNUP') {
     // Closed before 09:00 (a trainer closed early): the sign-ups have already become attendance
     if (data.windowState === 'NOT_YET' && sessionStatus === 'CLOSED') return 'Abgeschlossen: Alle Zugesagten waren dabei.';
-    if (data.windowState === 'NOT_YET') return `Wer bis ${formatDeadline(data.deadline)} zugesagt hat, bekommt die Punkte. Zu- und Absagen geht bis dahin oben bei „Meine Anmeldung“.`;
+    if (data.windowState === 'NOT_YET') return `Wer bis ${formatDeadline(data.deadline)} zugesagt hat, bekommt die Punkte. Zu- und Absagen geht bis dahin oben bei „Meine Zusage“.`;
     if (data.windowState === 'LOCKED') return data.canCorrect ? 'Abgeschlossen: Alle Zugesagten waren dabei. Als Admin kannst du mit Begründung korrigieren.' : 'Abgeschlossen: Alle Zugesagten waren dabei.';
   }
   if (data.windowState === 'NOT_YET') return `Ab Trainingsbeginn kannst du hier eintragen, wer tatsächlich da ist, bis ${formatDeadline(data.deadline)}.`;
@@ -6342,7 +6355,7 @@ dom.cancelSessionBtn.addEventListener('click', async () => {
     showToast(ERROR_MESSAGES.INVALID_CANCEL_DATA);
     return;
   }
-  if (!(await askInPage('Möchtest du diesen Termin wirklich absagen? Anmeldungen bleiben gespeichert, Zu- und Absagen sind danach nicht mehr möglich.', 'Termin absagen'))) {
+  if (!(await askInPage('Möchtest du diesen Termin wirklich absagen? Zusagen bleiben gespeichert, Zu- und Absagen sind danach nicht mehr möglich.', 'Termin absagen'))) {
     return;
   }
   dom.cancelSessionBtn.disabled = true;
@@ -6478,7 +6491,7 @@ dom.saveSessionBtn.addEventListener('click', async () => {
       startLocal: dom.editStart.value,
       endLocal: dom.editEnd.value
     });
-    showToast('Termin geändert. Anmeldungen bleiben bestehen.');
+    showToast('Termin geändert. Zusagen bleiben bestehen.');
     await loadOrgaTab();
   } catch (err) {
     showToast(`Fehler: ${err.message}`, 6000);

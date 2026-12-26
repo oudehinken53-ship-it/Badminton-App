@@ -10,8 +10,9 @@
   <meta name="theme-color" content="#E1031F">
   <style>
     .help { max-width: 640px; margin: 0 auto; padding: 16px; line-height: 1.5; }
-    .help h1 { font-size: 1.4rem; margin: 8px 0; }
-    .help h2 { font-size: 1.1rem; margin: 0 0 8px; }
+    .help h1, .help .help-title { font-size: var(--text-lg); line-height: 1.25; color: var(--gray-900); overflow-wrap: anywhere; }
+    .help h1 { margin: 8px 0; }
+    .help h2 { font-size: var(--text-md); color: var(--gray-900); margin: 0 0 8px; }
     .help section { background: #fff; border-radius: 12px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
     .help ol, .help ul { padding-left: 22px; margin: 8px 0; }
     .help li { margin-bottom: 6px; }
@@ -19,15 +20,16 @@
     .help section h2:not(:first-child) { margin-top: 20px; }
     .help summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
     .help details p { margin: 0 0 12px; }
-    .help .help-title { font-size: 1.4rem; margin: 24px 0 8px; }
+    .help .help-title { margin: 24px 0 8px; }
     .help-nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
     .help-nav a { min-height: 44px; line-height: 44px; font-weight: 600; }
     .help .back { display: inline-block; min-height: 44px; line-height: 44px; font-weight: 600; }
+    .help .back svg { margin-right: 4px; vertical-align: -0.25em; }
   </style>
 </head>
 <body>
   <main class="help">
-    <a class="back" href="./index.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.25em"><path d="m15 6-6 6 6 6"/></svg> Zur App</a>
+    <a class="back" href="./index.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Zur App</a>
     <h1>Hilfe</h1>
     <nav class="help-nav" aria-label="Inhalt">
       <a href="#faq">Häufige Fragen</a>
@@ -79,7 +81,11 @@
       <h2>Termine und Zusagen</h2>
       <details>
         <summary>Wie sage ich zu oder ab?</summary>
-        <p>Jeder Termin hat einen Knopf: „Zusagen“, solange du nicht angemeldet bist, und „Absagen“, wenn du schon zugesagt hast. Das geht bis 9 Uhr am Morgen nach dem Training. Wer spontan da war, sagt also noch nachträglich zu, wer nicht konnte, sagt ab. Ein Tipp auf die übrige Karte öffnet nur die Details und speichert nichts. Du kannst mehrere Termine direkt hintereinander zusagen. Solange auf einem Knopf „Speichert …“ steht, ist die Zusage noch unterwegs; schließe die App erst, wenn das weg ist. Nutzt du mehrere Geräte und hast woanders schon etwas geändert, sagt dir die App das und zeigt den neuen Stand. Dann bitte noch einmal schauen und bei Bedarf neu tippen.</p>
+        <p>Jeder Termin hat einen Knopf: „Zusagen“ und, wenn du schon zugesagt hast, „Absagen“. Dann ist auch der linke Rand der Karte grün. Das geht bis 9 Uhr am Morgen nach dem Training. Wer spontan da war, sagt also noch nachträglich zu, wer nicht konnte, sagt ab. Ein Tipp auf die übrige Karte öffnet nur die Details und speichert nichts. Du kannst mehrere Termine direkt hintereinander zusagen. Solange auf einem Knopf „Speichert …“ steht, ist die Zusage noch unterwegs; schließe die App erst, wenn das weg ist. Nutzt du mehrere Geräte und hast woanders schon etwas geändert, sagt dir die App das und zeigt den neuen Stand. Dann bitte noch einmal schauen und bei Bedarf neu tippen.</p>
+      </details>
+      <details>
+        <summary>Wer hat schon zugesagt?</summary>
+        <p>Auf den kleinen Karten siehst du bis zu fünf Bilder, dein eigenes zuerst. „+3“ daneben heißt: Drei weitere haben zugesagt. Tippe auf die Karte, dann stehen dort alle Namen.</p>
       </details>
       <details>
         <summary>Was sind feste Tage (Stammtage)?</summary>
@@ -88,7 +94,7 @@
       <details>
         <summary>Warum sehe ich nur manche Termine?</summary>
         <p>Am Anfang zeigt die App die Trainings deiner Gruppe: Erwachsene sehen die der Erwachsenen, Jugendliche die der Jugend. Trainer und Admins sehen alle.</p>
-        <p>Oben unter „Training“ steht neben „Diese Woche“, was du gerade siehst. Tippe darauf und wähle „Alle“, „Erwachsene“ oder „Jugend“; danach klappt die Auswahl wieder zu. Rot umrandet ist sie nur, wenn die Trainings deiner eigenen Gruppe ausgeblendet sind. In welcher Rangliste du gewertet wirst, ändert sich dadurch nicht. Termine, zu denen du zugesagt hast, bleiben immer sichtbar.</p>
+        <p>Oben unter „Training“ steht neben „Diese Woche“, was du gerade siehst. Tippe darauf und wähle „Alle“, „Erwachsene“ oder „Jugend“; danach klappt die Auswahl wieder zu. Einen Rand hat sie nur, wenn die Trainings deiner eigenen Gruppe ausgeblendet sind. In welcher Rangliste du gewertet wirst, ändert sich dadurch nicht. Termine, zu denen du zugesagt hast, bleiben immer sichtbar.</p>
       </details>
       <details>
         <summary>Kann ich jemanden mitbringen?</summary>
@@ -102,7 +108,7 @@
       <h2>Jugendtraining</h2>
       <details>
         <summary>Was bedeutet „Noch kein Trainer"?</summary>
-        <p>Bei Jugendterminen melden sich Trainer eigens an, am Termin mit „Ich leite das Training“. Mitspielen ist davon getrennt: „Ich spiele mit“. Solange das niemand getan hat, steht dieser Hinweis am Termin. Das Training fällt deshalb nicht automatisch aus.</p>
+        <p>Bei Jugendterminen sagen Trainer eigens zu, am Termin mit „Ich leite das Training“. Mitspielen ist davon getrennt: „Ich spiele mit“. Solange das niemand getan hat, steht dieser Hinweis am Termin. Das Training fällt deshalb nicht automatisch aus.</p>
       </details>
       <details>
         <summary>Warum kann ich kein Foto hochladen?</summary>
@@ -112,7 +118,7 @@
       <h2 id="schluessel">Hallenschlüssel</h2>
       <details>
         <summary>Was bedeutet „Schlüssel dabei"?</summary>
-        <p>Mindestens eine Person mit Hallenschlüssel hat für diesen Termin zugesagt oder ist als Trainer angemeldet. Auf der Startseite zeigt das ein grünes Schlüsselsymbol.</p>
+        <p>Mindestens eine Person mit Hallenschlüssel hat für diesen Termin zugesagt oder leitet das Training. Auf der Startseite zeigt das ein graues Schlüsselsymbol.</p>
       </details>
       <details>
         <summary>Was bedeutet „Kein Schlüssel dabei"?</summary>
@@ -180,7 +186,7 @@
       </details>
       <details>
         <summary>Wo sehe ich, welches Jugendtraining noch keinen Trainer hat?</summary>
-        <p>Unter Orga → Termine steht bei diesen Trainings „Ohne Trainer“. Admins finden sie auch gesammelt unter Orga → Trainerplanung, darunter stehen die Anmeldungen des Jahres. Ein Tipp öffnet den Termin. Dort trägt sich ein Trainer mit „Ich leite das Training“ ein.</p>
+        <p>Unter Orga → Termine steht bei diesen Trainings „Ohne Trainer“. Admins finden sie auch gesammelt unter Orga → Trainerplanung, darunter stehen die Zusagen der Trainer im laufenden Jahr. Ein Tipp öffnet den Termin. Dort trägt sich ein Trainer mit „Ich leite das Training“ ein.</p>
       </details>
       <details>
         <summary>Wie korrigiere ich als Admin eine Anwesenheit?</summary>
@@ -388,14 +394,14 @@
 
     <section id="eltern">
       <h2>Für Eltern: was über Ihr Kind gespeichert wird</h2>
-      <p>Die App dient der Anmeldung zum Training, der Anwesenheit und vereinsinternen Ranglisten. Jugend und Erwachsene haben getrennte Ranglisten.</p>
+      <p>Die App dient den Zusagen zum Training, der Anwesenheit und vereinsinternen Ranglisten. Jugend und Erwachsene haben getrennte Ranglisten.</p>
       <p><strong>Gespeichert werden:</strong> Vor- und Nachname, Geburtsdatum, Zu- und Absagen zu Trainings, Anwesenheit, Punkte der Rangliste und bei Mannschaftsspielern die Verfügbarkeit für Spieltage, Aufstellungen, Ersatzanfragen, Antworten, Stärken, gemeinsame Spielergebnisse und freiwillige Partnerbewertungen.</p>
       <p><strong>Kein Foto, keine Sprachnachricht:</strong> Solange Ihr Kind in der Jugend gewertet wird, kann es kein Foto hochladen und keine Sprachnachricht senden. Stattdessen wählt es ein Maskottchen (Figur, Frisur, Haarfarbe, Federfarbe, Brille).</p>
       <p><strong>Bis wann das gilt:</strong> Entscheidend ist der Jahrgang, nicht der 18. Geburtstag. Ab dem 1. Januar des Jahres, in dem Ihr Kind 18 wird, zählt es zu den Erwachsenen. Foto und Sprachnachricht sind dann möglich, auch schon vor dem Geburtstag. Beispiel: Jahrgang 2009 zählt ab dem 1. Januar 2027 zu den Erwachsenen. Trainer und Admins können die Gruppe von Hand anders festlegen, dann gilt diese Einteilung. Ohne Geburtsdatum und ohne Einteilung zählt Ihr Kind zu den Erwachsenen.</p>
       <p><strong>Wer sieht was:</strong> Name, Maskottchen, Zusagen und Anwesenheit sehen alle angemeldeten Mitglieder der Abteilung. Platz und Punkte in der Jugend-Rangliste sehen die Mitglieder der Jugend-Rangliste, die Trainer und die Admins. Das Geburtsdatum sehen nur Ihr Kind, die Trainer und die Admins. Außerhalb des Vereins ist nichts sichtbar. Die Daten werden nicht weitergegeben und nicht für Werbung genutzt.</p>
       <p><strong>Wo:</strong> Die Daten liegen in einem Google-Konto der Abteilung. Die Anmeldung läuft über einen Einladungscode, ein Google-Konto braucht Ihr Kind nicht.</p>
       <p><strong>Auskunft und Löschung:</strong> Sie können jederzeit Auskunft verlangen oder die Löschung beantragen, beim Abteilungsleiter. Bei Austritt werden Maskottchen, Gerätezugänge und Vorlieben gelöscht. Anwesenheit und Punkte bleiben bis zum Ende der übernächsten Saison für die Rangliste, danach wird der Name entfernt.</p>
-      <p><strong>Freiwillig:</strong> Die Teilnahme am Training geht auch ohne App. Das Training wird dann wie bisher beim Trainer angemeldet.</p>
+      <p><strong>Freiwillig:</strong> Die Teilnahme am Training geht auch ohne App. Zugesagt wird dann wie bisher beim Trainer.</p>
       <p>Alles ausführlich, auch zu Speicherorten und Rechten: <a href="datenschutz.html">Datenschutz in der BadApp</a>.</p>
     </section>
 
