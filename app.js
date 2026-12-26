@@ -2889,13 +2889,19 @@ function showSignedOut(message) {
 }
 
 // Init User Profile
-function applyUser(me) {
+// since: when this start began to ask the server
+function applyUser(me, since) {
   const previous = state.currentUser;
   if (previous && (previous.playerId !== me.playerId || previous.role !== me.role ||
       previous.canKnowledge !== me.canKnowledge || previous.inTeam !== me.inTeam ||
       JSON.stringify(previous.features) !== JSON.stringify(me.features))) {
+    // What this start has fetched already belongs to the person and role of now. It stays, or the next start would know
+    // neither who it is nor the week until the server answers, and without a network not at all.
+    const fetched = [...readCache].filter(([key, entry]) => key === 'whoami{}' || entry.at >= since);
     resetPrivateViews();
     markWritten();
+    fetched.forEach(([key, entry]) => readCache.set(key, entry));
+    storeReads();
     globalThis.appPerf?.reset();
     resetTeamView();
   }
@@ -2953,6 +2959,7 @@ function applyUser(me) {
 
 async function initUser() {
   globalThis.appPerf?.begin('sessions');
+  const since = Date.now();
   // The week and the pictures do not need the answer of whoami: all three start together. Before, the list
   // waited for whoami, about 2 s more on a start without stored answers (measured 05.12.2026).
   const week = loadSessions();
@@ -2960,7 +2967,7 @@ async function initUser() {
   try {
     let confirmed;
     await cachedRead('whoami', {}, me => {
-      applyUser(me);
+      applyUser(me, since);
       if (typeof showTeamPreview==='function') showTeamPreview();
       // A week drawn before the person was known gets the hint of the own view now
       if (state.sessionsInfo && !state.detailSessionId) {
