@@ -911,7 +911,8 @@ input:checked + .slider:before, .switch-input:checked + .switch-track::after, .s
 /* Toast Messages */
 .toast {
   position: fixed;
-  bottom: 96px;
+  /* Above the tab bar, or above the on-screen keyboard: --covered comes from keepAboveKeyboard() in app.js */
+  bottom: max(96px, var(--covered, 0px) + 12px);
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -1146,7 +1147,7 @@ input:checked + .slider:before, .switch-input:checked + .switch-track::after, .s
 .loading-indicator {
   position: fixed;
   left: 50%;
-  bottom: 96px;
+  bottom: max(96px, var(--covered, 0px) + 12px);
   transform: translateX(-50%);
   z-index: 190;
   display: flex;

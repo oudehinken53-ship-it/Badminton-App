@@ -505,6 +505,22 @@ function apiError(code, writing = false) {
   return err;
 }
 
+// The on-screen keyboard lies over the page without making it smaller, so what is fixed at the bottom ends up behind
+// it. After a wrong code and "Enter" there was nothing to see at all (emulator, 27.12.2026). Message and shuttle are
+// told how much is covered, the distance itself is in styles.css. Measured at the message itself and not with
+// innerHeight, which Safari and Chrome do not understand the same way.
+function keepAboveKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const place = () => {
+    const pageBottom = dom.toast.getBoundingClientRect().bottom + parseFloat(getComputedStyle(dom.toast).bottom);
+    const covered = Math.max(0, Math.round(pageBottom - view.offsetTop - view.height));
+    for (const el of [dom.toast, loadingIndicator]) el.style.setProperty('--covered', `${covered}px`);
+  };
+  view.addEventListener('resize', place);
+  view.addEventListener('scroll', place);
+}
+
 // Shown while waiting for the server. A short delay, so that a quick answer does not make it flicker.
 // It never blocks the page, the buttons of an action are disabled by the action itself.
 // Wish of the operator (09.11.2026): the shuttle only while saving, and only when it takes a moment. Reading
@@ -7162,6 +7178,7 @@ function showAppVersion() {
 
 // Start Application
 function startApp() {
+  keepAboveKeyboard();
   dom.currentYear.textContent = String(new Date().getFullYear());
   showAppVersion();
 
