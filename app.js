@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.27';
+const APP_VERSION = '3.28';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -189,16 +189,18 @@ const dom = {
   orgaMenuSystem: document.getElementById('orgaMenuSystem'),
   trainingList: document.getElementById('trainingList'),
   trainingDetail: document.getElementById('trainingDetail'),
+  detailCard: document.getElementById('detailCard'),
   detailHead: document.getElementById('detailHead'),
   detailMyState: document.getElementById('detailMyState'),
+  detailMyNote: document.getElementById('detailMyNote'),
   detailRegBtn: document.getElementById('detailRegBtn'),
   detailTrainerSection: document.getElementById('detailTrainerSection'),
   detailTrainerText: document.getElementById('detailTrainerText'),
-  detailParticipantsBox: document.getElementById('detailParticipantsBox'),
-  detailParticipantsTitle: document.getElementById('detailParticipantsTitle'),
+  detailPeople: document.getElementById('detailPeople'),
+  detailPeopleTitle: document.getElementById('detailPeopleTitle'),
   detailParticipants: document.getElementById('detailParticipants'),
-  detailGuestsTitle: document.getElementById('detailGuestsTitle'),
   detailGuests: document.getElementById('detailGuests'),
+  guestToggle: document.getElementById('guestToggle'),
   guestBox: document.getElementById('guestBox'),
   guestName: document.getElementById('guestName'),
   guestAddBtn: document.getElementById('guestAddBtn'),
@@ -218,12 +220,10 @@ const dom = {
   cancelSessionBox: document.getElementById('cancelSessionBox'),
   cancelReason: document.getElementById('cancelReason'),
   cancelSessionBtn: document.getElementById('cancelSessionBtn'),
-  linkCard: document.getElementById('linkCard'),
   syncRolesBtn: document.getElementById('syncRolesBtn'),
   navTabs: document.querySelectorAll('.nav-tab'),
   tabContents: document.querySelectorAll('.tab-content'),
   prefList: document.getElementById('prefList'),
-  adminToolsCard: document.getElementById('adminToolsCard'),
   sessionEditBox: document.getElementById('sessionEditBox'),
   editStart: document.getElementById('editStart'),
   editEnd: document.getElementById('editEnd'),
@@ -310,7 +310,9 @@ const dom = {
   saveTemplateBtn: document.getElementById('saveTemplateBtn'),
   attendanceDue: document.getElementById('attendanceDue'),
   attendanceBox: document.getElementById('attendanceBox'),
-  attendanceSub: document.getElementById('attendanceSub'),
+  attendanceWhen: document.getElementById('attendanceWhen'),
+  attendanceUntil: document.getElementById('attendanceUntil'),
+  attendanceTools: document.getElementById('attendanceTools'),
   attendanceStatus: document.getElementById('attendanceStatus'),
   attendanceSelf: document.getElementById('attendanceSelf'),
   attendanceSelfPresent: document.getElementById('attendanceSelfPresent'),
@@ -1478,11 +1480,19 @@ function demoKnowledge(action, data, user) {
   return keep(item, 'EDIT');
 }
 
+// Like trainerDutyFields_ of the server: the names always, "needs one" only for a coming session
 function demoTrainers(session, user) {
-  if (session.audience !== 'YOUTH' || session.status !== 'OPEN') return {};
+  if (session.audience !== 'YOUTH') return {};
   const ids = session.trainerIds || [];
   const names = Object.values(mockDb.users).filter(u => ids.includes(u.playerId)).map(u => `${u.firstName} ${u.lastName}`);
-  return { trainerNames: names, needsTrainer: names.length === 0, iAmTrainer: ids.includes(user.playerId) };
+  const coming = session.status === 'OPEN' && session.dateLocal >= berlinToday();
+  return { trainerNames: names, iAmTrainer: ids.includes(user.playerId), ...(coming ? { needsTrainer: names.length === 0 } : {}) };
+}
+
+// In the demo Olaf and Ada have a hall key; only open sessions from today on, like the server
+function demoKeyCovered(session) {
+  if (session.status !== 'OPEN' || session.dateLocal < berlinToday()) return null;
+  return ['p-orga', 'p-admin'].some(id => session.registrations[id] === 'CONFIRMED');
 }
 
 const demoPersonOf = playerId => Object.keys(mockDb.users).find(key => mockDb.users[key].playerId === playerId);
@@ -1742,8 +1752,7 @@ async function runMockApi(action, data) {
           signups: demoSignups(s),
           ...demoTrainers(s, user),
           guestCount: (s.guests || []).length,
-          // In the demo Olaf and Ada have a hall key; only open sessions from today on, like the server
-          keyCovered: s.status === 'OPEN' && s.dateLocal >= today ? ['p-orga', 'p-admin'].some(id => s.registrations[id] === 'CONFIRMED') : null,
+          keyCovered: demoKeyCovered(s),
           audience: s.audience || 'ADULT',
           trainerName: s.trainerName || '',
           groupName: s.groupName || '',
@@ -1958,7 +1967,7 @@ async function runMockApi(action, data) {
       const names = Object.values(mockDb.users).filter(u => session.registrations[u.playerId] === 'CONFIRMED').map(u => u.firstName + ' ' + u.lastName);
       const canManage = user.role !== 'PLAYER';
       return {
-        session: { ...session, ...demoTrainers(session, user), attendance: demoAttendanceInfo(session, user.playerId), signupUntil: demoSignupUntil(session) },
+        session: { ...session, ...demoTrainers(session, user), keyCovered: demoKeyCovered(session), attendance: demoAttendanceInfo(session, user.playerId), signupUntil: demoSignupUntil(session) },
         myRegistration: session.registrations[user.playerId] || 'UNDECIDED',
         myRegistrationVersion: session.regVersions?.[user.playerId] || (session.registrations[user.playerId] ? 1 : 0),
         participants: names,
@@ -2305,17 +2314,23 @@ function showSessionPage(sessionId) {
   dom.trainingList.hidden = Boolean(sessionId);
   dom.trainingDetail.hidden = !sessionId;
   if (!sessionId) return;
+  dom.detailCard.className = 'wk-card wk-big detail-own';
   dom.detailHead.textContent = 'Lade …';
+  // How old the data is belongs to this page, not to the one opened before
+  dom.detailDataState.textContent = '';
+  dom.detailDataState.classList.remove('data-stale');
   dom.detailRegBtn.hidden = true;
   dom.detailMyState.textContent = '';
+  dom.detailMyNote.hidden = true;
   dom.detailTrainerSection.hidden = true;
-  dom.detailParticipantsBox.hidden = true;
+  dom.detailPeople.hidden = true;
   dom.orgaSessionTools.hidden = true;
-  dom.guestBox.hidden = true;
-  dom.detailGuests.replaceChildren();
-  dom.detailGuestsTitle.textContent = '';
-  [dom.walkInBox, dom.sessionEditBox, dom.closeBox, dom.cancelSessionBox, dom.guestBox].forEach(box => { box.open = false; });
+  dom.guestName.value = '';
+  openGuestBox(false);
+  [dom.walkInBox, dom.sessionEditBox, dom.closeBox, dom.cancelSessionBox].forEach(box => { box.open = false; });
   resetAttendanceBox();
+  state.detailPage = null;
+  state.rosterShown = null;
   state.detailOpenedAt = Date.now();
   state.detailFirstDraw = null;
   const preview = sessionPreview(sessionId);
@@ -2380,17 +2395,32 @@ function trainerChipHtml(session) {
   return '';
 }
 
-function sessionHeadHtml(session) {
-  const extras = [
+// Group and trainer of a session in words, the same on the big card of the week and on the page
+function sessionWhere(session) {
+  return [
     session.audience === 'YOUTH' ? 'Jugend' : '',
     groupLabel(session),
     session.trainerName ? `Trainer: ${esc(session.trainerName)}` : ''
-  ].filter(Boolean).join(' &bull; ');
+  ].filter(Boolean);
+}
+
+const canManageSessions = () => state.currentUser?.role === 'ORGANIZER' || state.currentUser?.role === 'ADMIN';
+
+// Like the big card of the week, with the whole date and the end of the training
+function sessionHeadHtml(session) {
+  const key = keyIconHtml(session);
+  const where = sessionWhere(session);
+  // Who leads: for trainers at an open youth session the part "Training leiten" says it right below.
+  // Afterwards it matters for the billing, so trainers and admins also see that nobody was entered.
+  const nobody = Array.isArray(session.trainerNames) && session.trainerNames.length === 0 && canManageSessions() && session.status !== 'CANCELED';
+  const trainer = leadsYouth(session) ? ''
+    : trainerChipHtml(session) || (nobody ? `<span class="trainer-chip trainer-yes">${ico('whistle')} Kein Trainer eingetragen</span>` : '');
   return `
-    <div class="session-date">${esc(formatDate(session.dateLocal))}</div>
-    <div class="session-when">${esc(session.startLocal)}–${esc(session.endLocal)} Uhr</div>
-    ${hallChipHtml(session.venue)}${keyIconHtml(session)}
-    ${extras ? `<div class="session-venue">${extras}</div>` : ''}
+    ${key ? `<div class="wk-corner">${key}</div>` : ''}
+    <h2><span class="wk-tag">${esc(formatDate(session.dateLocal))}${attendanceSettled(session) ? '&nbsp;· abgeschlossen' : ''}</span>
+      <span class="wk-when${session.status === 'CANCELED' ? ' wk-struck' : ''}">${esc(session.startLocal)}–${esc(session.endLocal)} Uhr</span></h2>
+    <div class="wk-where">${hallChipHtml(session.venue)}${where.length ? `<span>${where.join('&nbsp;· ')}</span>` : ''}</div>
+    ${trainer ? `<div class="wk-trainer">${trainer}</div>` : ''}
   `;
 }
 
@@ -2425,7 +2455,6 @@ async function loadSessionPage(sessionId) {
   }
 }
 
-// My own sign-up and its one button, also drawn at once from the answer of a save
 // The one word on every sign-up button. "Abmelden" sounded like signing out of the app.
 function registrationLabel(target) {
   return target === 'CONFIRMED' ? 'Zusagen' : 'Absagen';
@@ -2433,21 +2462,47 @@ function registrationLabel(target) {
 
 // Trainers and admins at an open youth session: leading comes first, playing along is a separate choice
 function leadsYouth(session) {
-  const role = state.currentUser?.role;
-  return (role === 'ORGANIZER' || role === 'ADMIN') && session.audience === 'YOUTH' && session.status === 'OPEN';
+  return canManageSessions() && session.audience === 'YOUTH' && session.status === 'OPEN';
 }
 
-function drawMyRegistration(session, myRegistration, version) {
+// From here on it is about who was there, no longer about who signed up: once the session is closed, or in the
+// mode SHARED after the time for entries. Under the old rules the page does not know it.
+function attendanceSettled(session) {
+  if (!session.attendance) return false;
+  return session.signupUntil ? session.status === 'CLOSED' : session.attendance.windowState === 'LOCKED';
+}
+
+// My own part in one line, and a second one only where something has to be explained
+function ownStateText(session, myRegistration) {
+  if (attendanceSettled(session)) {
+    if (session.attendance.myState === 'PRESENT') return { cls: 'wk-yes', text: '✓ Du warst dabei' };
+    return session.iAmTrainer ? { cls: 'wk-yes', text: '✓ Du hast das Training geleitet' } : { cls: 'wk-no', text: 'Du warst nicht dabei' };
+  }
   const mine = sessionStateText({ ...session, myRegistration }, true);
-  dom.detailMyState.className = `wk-state ${mine.cls}`;
-  dom.detailMyState.textContent = canChangeRegistration_(session, berlinToday()) || session.status !== 'OPEN'
-    ? mine.text : `${mine.text}. Der Termin ist vorbei.`;
+  if (session.status === 'CANCELED') return { ...mine, note: 'Der Termin fällt aus und zählt nicht für die Wertung.' };
+  if (session.status !== 'OPEN') return mine;
+  if (leadsYouth(session)) mine.text = myRegistration === 'CONFIRMED' ? '✓ Du spielst mit' : 'Du spielst nicht mit';
+  if (session.signupWaits === 'NOT_IN_SHEET') mine.note = 'Zusagen geht, sobald der Termin in der Teilnehmerliste im Sheet steht.';
+  else if (!canChangeRegistration_(session, berlinToday())) mine.note = 'Der Termin ist vorbei.';
+  return mine;
+}
+
+// My own sign-up and its one button, also drawn at once from the answer of a save
+function drawMyRegistration(session, myRegistration, version) {
+  const mine = ownStateText(session, myRegistration);
   const lead = leadsYouth(session);
-  document.getElementById('detailMineTitle').textContent = lead ? 'Meine Teilnahme' : 'Meine Zusage';
-  if (lead && session.status === 'OPEN') dom.detailMyState.textContent = myRegistration === 'CONFIRMED' ? '✓ Du spielst mit' : 'Du spielst nicht mit';
+  // The same edge as on the card of the week: green only with a sign-up for a session that is still open
+  dom.detailCard.className = `wk-card wk-big detail-own${session.status !== 'OPEN' ? ' wk-closed' : ''}${session.status === 'OPEN' && myRegistration === 'CONFIRMED' ? ' wk-in' : ''}`;
+  dom.detailMyState.className = `wk-state ${mine.cls}`;
+  dom.detailMyState.textContent = mine.text;
+  dom.detailMyNote.textContent = mine.note || '';
+  dom.detailMyNote.hidden = !mine.note;
+  // One part needs no heading, two do. For screen readers it is always there.
+  const title = document.getElementById('detailMineTitle');
+  title.textContent = lead ? 'Meine Teilnahme' : 'Meine Zusage';
+  title.classList.toggle('sr-only', !lead);
   const target = registrationTarget_(myRegistration);
   const waits = session.signupWaits === 'NOT_IN_SHEET';
-  if (waits) dom.detailMyState.textContent = `${mine.text}. Zusagen geht, sobald der Termin in der Teilnehmerliste im Sheet steht.`;
   dom.detailRegBtn.hidden = waits || !canChangeRegistration_(session, berlinToday());
   dom.detailRegBtn.disabled = false;
   dom.detailRegBtn.removeAttribute('aria-busy');
@@ -2463,64 +2518,123 @@ function drawMyRegistration(session, myRegistration, version) {
   }
 }
 
+// Trainer duty for the youth is a separate thing and does not count as taking part (behind the info symbol)
+function drawTrainerDuty(session) {
+  const lead = leadsYouth(session);
+  dom.detailTrainerSection.hidden = !lead;
+  if (!lead) return;
+  const names = session.trainerNames || [];
+  // The own name is in the list too: once taken out, the others are left
+  const others = names.slice();
+  if (session.iAmTrainer) others.splice(Math.max(0, others.indexOf(fullName(state.currentUser))), 1);
+  const list = others.join(' und ');
+  dom.detailTrainerText.className = `wk-state ${session.iAmTrainer ? 'wk-yes' : others.length ? 'wk-no' : 'wk-warn'}`;
+  dom.detailTrainerText.textContent = session.iAmTrainer ? `✓ Du leitest das Training${list ? `, zusammen mit ${list}` : ''}`
+    : list ? `${list} ${others.length === 1 ? 'leitet' : 'leiten'} das Training` : 'Noch kein Trainer eingetragen';
+  const button = document.getElementById('detailTrainerBtn');
+  button.textContent = session.iAmTrainer ? 'Ich leite das Training nicht' : 'Ich leite das Training';
+  // Green only while somebody is still missing
+  const missing = names.length === 0;
+  button.className = `btn wk-btn ${session.iAmTrainer ? 'wk-leave' : 'wk-join'}${missing || session.iAmTrainer ? '' : ' wk-quiet'}`;
+  button.dataset.active = session.iAmTrainer ? 'true' : 'false';
+}
+
 function drawSessionPage(detail) {
   globalThis.appPerf?.frame('detail');
-    const { session, myRegistration, myRegistrationVersion, participants, guests } = detail;
-    // From the list only (sessionPreview): no guest names and no attendance yet
-    const partial = guests === null;
-    const isOpen = session.status === 'OPEN';
-    const canManage = state.currentUser?.role === 'ORGANIZER' || state.currentUser?.role === 'ADMIN';
+  const { session, myRegistration, myRegistrationVersion } = detail;
+  dom.detailHead.innerHTML = sessionHeadHtml(session);
+  state.sharedSession = Boolean(session.attendance);
+  state.detailSession = session;
+  state.detailShown = session.sessionId;
+  state.detailShownAt = Date.now();
+  state.detailPage = detail;
 
-    dom.detailHead.innerHTML = sessionHeadHtml(session);
-    state.sharedSession = Boolean(session.attendance);
-    state.detailSession = session;
-    state.detailShown = session.sessionId;
-    state.detailShownAt = Date.now();
+  // The same one button as on the start page
+  drawMyRegistration(session, myRegistration, myRegistrationVersion);
+  drawTrainerDuty(session);
+  // The attendance comes last and never from the cache. Until when a sign-up counts is known before that,
+  // so the row stands there from the start and the names below do not move.
+  if (session.signupUntil && session.attendance && !state.attendance) {
+    const topic = attendanceTopic({ mode: 'SIGNUP', ...session.attendance }, session.status);
+    drawAttendanceTopic(topic);
+    dom.attendanceBox.hidden = !topic;
+  }
+  drawPeople();
+  if (detail.guests !== null && !dom.guestBox.hidden) loadGuestList();
+  // Editing and closing need the roster of exactly this session, it only comes from the server (renderRoster)
+  dom.orgaSessionTools.hidden = !canManageSessions() || state.rosterShown !== session.sessionId;
+  // Under the old rules the list to confirm is in there, so it starts open
+  const manage = document.getElementById('manageBox');
+  if (manage.dataset.session !== session.sessionId) {
+    manage.dataset.session = session.sessionId;
+    manage.open = !state.sharedSession;
+  }
+}
 
-    // The same one button as on the start page, until midnight of the training day
-    drawMyRegistration(session, myRegistration, myRegistrationVersion);
+// --- Who comes, or after the close who was there: one list with picture and name (Umsetzungsplan, Runde B) ---
 
-    // Trainer duty for the youth is a separate thing and does not count as taking part
-    const trainerBtn = document.getElementById('detailTrainerBtn');
-    const trainerDuty = session.audience === 'YOUTH' && Array.isArray(session.trainerNames);
-    dom.detailTrainerSection.hidden = !(trainerDuty || (canManage && session.audience === 'YOUTH' && isOpen));
-    // That it does not count as taking part stands behind the info symbol of the heading
-    dom.detailTrainerText.textContent = session.trainerNames && session.trainerNames.length ? session.trainerNames.join(', ') : 'Noch kein Trainer eingetragen';
-    if (session.iAmTrainer) dom.detailTrainerText.textContent = `✓ Du leitest das Training. Eingetragen: ${session.trainerNames.join(', ')}`;
-    const lead = leadsYouth(session);
-    trainerBtn.hidden = !lead;
-    document.getElementById('detailTrainerTitle').textContent = lead ? 'Training leiten' : 'Trainer-Einsatz';
-    trainerBtn.textContent = session.iAmTrainer ? 'Ich leite das Training nicht' : 'Ich leite das Training';
-    // Green only while somebody is still missing
-    const missing = !(session.trainerNames && session.trainerNames.length);
-    trainerBtn.className = `btn wk-btn trainer-signup-btn ${session.iAmTrainer ? 'wk-leave' : 'wk-join'}${missing || session.iAmTrainer ? '' : ' wk-quiet'}`;
-    // Moved only when needed, so a redraw does not take the focus away
-    const mine = document.getElementById('detailMine');
-    if (lead && mine.nextElementSibling === dom.detailTrainerSection) dom.detailTrainerSection.after(mine);
-    if (!lead && dom.detailTrainerSection.nextElementSibling === mine) dom.detailTrainerSection.before(mine);
-    trainerBtn.dataset.active = session.iAmTrainer ? 'true' : 'false';
+const byName = (a, b) => a.name.localeCompare(b.name, 'de');
 
-    // Under the old rules trainers see the same people with actions in the attendance list
-    dom.detailParticipantsBox.hidden = canManage && !state.sharedSession;
-    dom.detailParticipantsTitle.textContent = `Zusagen (${participants.length})`;
-    dom.detailParticipants.replaceChildren();
-    participants.forEach(name => {
-      const row = document.createElement('div');
-      row.className = 'detail-name';
-      row.textContent = name;
-      dom.detailParticipants.append(row);
-    });
+function nameInitials(name) {
+  const words = String(name || '').trim().split(/\s+/);
+  return `${words[0].charAt(0)}${words.length > 1 ? words[words.length - 1].charAt(0) : ''}`.toUpperCase();
+}
 
-    if (partial) renderGuestsLoading(detail.guestCount);
-    else renderGuests(guests, isOpen);
-    // Editing and closing work on the full answer only
-    dom.orgaSessionTools.hidden = !canManage || partial;
-    // Under the old rules the list to confirm is in there, so it starts open
-    const manage = document.getElementById('manageBox');
-    if (manage.dataset.session !== session.sessionId) {
-      manage.dataset.session = session.sessionId;
-      manage.open = !state.sharedSession;
-    }
+// The details name the sign-ups without an id. The attendance knows it, until that is loaded the week does:
+// with the id come the picture and "Du". Two people of the same name are taken one after the other.
+function sessionPeople({ session, participants, myRegistration }) {
+  const data = state.attendance && state.attendance.sessionId === session.sessionId ? state.attendance : null;
+  if (data) {
+    const settled = attendanceSettled(session);
+    return data.entries
+      .filter(e => e.registrationState === 'CONFIRMED' || (settled && e.attendanceState === 'PRESENT'))
+      .map(e => ({ playerId: e.playerId, name: fullName(e), initials: nameInitials(fullName(e)), attendanceState: settled ? e.attendanceState : '' }));
+  }
+  const listed = (state.sessions || []).find(s => s.sessionId === session.sessionId);
+  const known = ((listed && listed.signups) || []).slice();
+  const me = state.currentUser;
+  if (me && myRegistration === 'CONFIRMED' && !known.some(p => p.playerId === me.playerId)) known.push({ playerId: me.playerId, name: fullName(me) });
+  return participants.map(name => {
+    const at = known.findIndex(p => p.name === name);
+    return { ...(at < 0 ? {} : known.splice(at, 1)[0]), name, initials: nameInitials(name), attendanceState: '' };
+  });
+}
+
+// One row: picture, name, a second line only where there is something to say, on the right a word or a button
+function personRow(person, { note = '', more = '' } = {}) {
+  const row = document.createElement('li');
+  row.className = 'person-row';
+  // The name stands right next to the picture, so screen readers skip the picture
+  row.innerHTML = `<span aria-hidden="true">${avatarHtml(person)}</span><span class="person-name">${esc(person.name)}${note ? `<small>${esc(note)}</small>` : ''}</span>${more ? `<span class="person-more">${esc(more)}</span>` : ''}`;
+  return row;
+}
+
+function drawPeople() {
+  const detail = state.detailPage;
+  if (!detail) return;
+  const { session, guests } = detail;
+  const isMe = p => Boolean(p.playerId) && p.playerId === state.currentUser?.playerId;
+  const settled = attendanceSettled(session) && Boolean(state.attendance);
+  const there = p => !settled || p.attendanceState === 'PRESENT';
+  // You first, the others by name. After the close whoever signed up and was not there stands at the end.
+  const people = sessionPeople(detail).sort((a, b) => there(b) - there(a) || isMe(b) - isMe(a) || byName(a, b));
+  // Under the old rules trainers see the same people with actions in "Termin verwalten"
+  const elsewhere = canManageSessions() && !state.sharedSession;
+  const shown = elsewhere ? [] : people;
+  dom.detailParticipants.replaceChildren(...shown.map(p => personRow({ ...p, name: isMe(p) ? 'Du' : p.name },
+    { more: there(p) ? '' : p.attendanceState !== 'ABSENT' ? 'ungeklärt' : isMe(p) ? 'warst nicht da' : 'war nicht da' })));
+
+  const guestCount = guests === null ? detail.guestCount : guests.length;
+  const n = shown.filter(there).length;
+  const guestWords = guestText({ guestCount });
+  dom.detailPeopleTitle.textContent = elsewhere ? (guestWords ? guestWords.replace(' + ', '') : 'Gäste')
+    : settled ? `${n}\u00a0${n === 1 ? 'war' : 'waren'} dabei${guestWords}`
+      : session.status === 'CANCELED' ? `${n}\u00a0${n === 1 ? 'hatte' : 'hatten'} zugesagt${guestWords}`
+        : countText({ confirmedCount: n, guestCount });
+  if (guests === null) renderGuestsLoading(guestCount);
+  else renderGuests(guests, session.status === 'OPEN');
+  // Nobody to name and nothing to do: no empty card
+  dom.detailPeople.hidden = !shown.length && guestCount === 0 && (elsewhere ? session.status !== 'OPEN' : session.status === 'CANCELED');
 }
 
 async function loadManageTemplates() {
@@ -2530,38 +2644,25 @@ async function loadManageTemplates() {
 
 // The list knows how many guests there are, not who: never shown as "no guests"
 function renderGuestsLoading(count) {
-  dom.detailGuestsTitle.textContent = `Gäste (${count})`;
-  dom.detailGuests.replaceChildren();
-  if (count > 0) {
-    const row = document.createElement('div');
-    row.className = 'detail-name detail-loading';
-    row.textContent = 'Namen werden geladen …';
-    dom.detailGuests.append(row);
-  }
-  dom.guestBox.hidden = true;
+  const row = document.createElement('li');
+  row.className = 'person-row person-loading';
+  row.textContent = `${count === 1 ? 'Name des Gastes wird' : 'Namen der Gäste werden'} geladen …`;
+  dom.detailGuests.replaceChildren(...(count > 0 ? [row] : []));
+  dom.guestToggle.hidden = true;
 }
 
 function renderGuests(guests, isOpen) {
   state.detailGuestListIds = new Set(guests.map(g => g.listGuestId).filter(Boolean));
-  dom.detailGuestsTitle.textContent = `Gäste (${guests.length})`;
-  dom.detailGuests.replaceChildren();
-  guests.forEach(guest => {
-    const row = document.createElement('div');
-    row.className = 'orga-roster-row';
-    const name = document.createElement('div');
-    name.className = 'detail-name';
-    name.style.borderBottom = 'none';
-    name.textContent = guest.label;
-    if (guest.invitedByName) {
-      const by = document.createElement('small');
-      by.textContent = `Eingeladen von ${guest.invitedByName}`;
-      name.append(by);
-    }
-    row.append(name);
+  const own = state.currentUser ? fullName(state.currentUser) : '';
+  dom.detailGuests.replaceChildren(...guests.map(guest => {
+    const by = guest.invitedByName;
+    const row = personRow({ name: guest.label, initials: nameInitials(guest.label) }, { note: !by ? 'Gast' : by === own ? 'Dein Gast' : `Gast von ${by}` });
     if (isOpen && guest.canRemove) {
       const btn = document.createElement('button');
-      btn.className = 'btn btn-decline';
+      btn.type = 'button';
+      btn.className = 'team-link';
       btn.textContent = 'Entfernen';
+      btn.setAttribute('aria-label', `Gast ${guest.label} entfernen`);
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         try {
@@ -2576,10 +2677,16 @@ function renderGuests(guests, isOpen) {
       });
       row.append(btn);
     }
-    dom.detailGuests.append(row);
-  });
-  dom.guestBox.hidden = !isOpen;
-  if (isOpen && dom.guestBox.open) loadGuestList();
+    return row;
+  }));
+  dom.guestToggle.hidden = !isOpen;
+  if (!isOpen) openGuestBox(false);
+}
+
+// The form for a guest opens below the heading of the list, the button there says whether it is open
+function openGuestBox(open) {
+  dom.guestBox.hidden = !open;
+  dom.guestToggle.setAttribute('aria-expanded', String(open));
 }
 
 // --- Guest list (docs/GAESTELISTE.md): pick a known guest, the server counts the visits ---
@@ -2593,7 +2700,7 @@ async function loadGuestList() {
   dom.guestName.placeholder = on ? 'z. B. Lea K.' : 'Name';
   if (!on) return;
   if (!state.guestList) {
-    dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'settings-note', textContent: 'Gästeliste wird geladen …' }));
+    dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'detail-note', textContent: 'Gästeliste wird geladen …' }));
   }
   try {
     const guests = await callApi('listGuests', {}, { quiet: true });
@@ -2601,7 +2708,7 @@ async function loadGuestList() {
     state.guestList = guests;
   } catch (err) {
     if (!isLatest()) return;
-    dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'settings-note', textContent: `Gästeliste nicht geladen: ${err.message}` }));
+    dom.guestList.replaceChildren(Object.assign(document.createElement('p'), { className: 'detail-note', textContent: `Gästeliste nicht geladen: ${err.message}` }));
     return;
   }
   renderGuestList();
@@ -2616,7 +2723,7 @@ function renderGuestList() {
   dom.guestList.replaceChildren();
   if (shown.length === 0) {
     const note = document.createElement('p');
-    note.className = 'settings-note';
+    note.className = 'detail-note';
     note.textContent = data.guests.length === 0 ? 'Noch keine Gäste. Ein neuer Gast landet automatisch hier.' : 'Kein bekannter Gast mit diesem Namen.';
     dom.guestList.append(note);
     return;
@@ -2629,16 +2736,13 @@ function renderGuestList() {
     pick.className = 'guest-pick';
     const already = here.has(guest.guestId);
     pick.disabled = already;
-    const name = document.createElement('span');
-    name.className = 'guest-pick-name';
-    name.textContent = guest.name;
     const meta = document.createElement('small');
     meta.textContent = already ? 'schon angemeldet'
       : guest.visits === 0 ? 'noch kein Besuch' : `${guest.visits}× da, zuletzt ${formatDate(guest.lastVisit)}`;
-    pick.append(name, meta);
+    pick.append(guest.name, meta);
     if (guest.joinHint) {
       const hint = document.createElement('span');
-      hint.className = 'guest-join-hint';
+      hint.className = 'wk-warn';
       hint.textContent = 'Beitritt anbieten?';
       pick.append(hint);
     }
@@ -2648,13 +2752,13 @@ function renderGuestList() {
     if (data.canClose) {
       const joined = document.createElement('button');
       joined.type = 'button';
-      joined.className = 'btn btn-secondary guest-close';
+      joined.className = 'team-link';
       joined.textContent = 'Eingetreten';
       joined.setAttribute('aria-label', `${guest.name} ist eingetreten, aus der Gästeliste nehmen`);
       joined.addEventListener('click', () => closeListGuest(guest, 'JOINED', joined));
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'btn btn-decline guest-close';
+      remove.className = 'team-link';
       remove.textContent = 'Entfernen';
       remove.setAttribute('aria-label', `${guest.name} aus der Gästeliste entfernen`);
       remove.addEventListener('click', () => closeListGuest(guest, 'REMOVED', remove));
@@ -2680,8 +2784,9 @@ async function closeListGuest(guest, reason, button) {
   }
 }
 
-dom.guestBox.addEventListener('toggle', () => {
-  if (dom.guestBox.open) loadGuestList();
+dom.guestToggle.addEventListener('click', () => {
+  openGuestBox(dom.guestBox.hidden);
+  if (!dom.guestBox.hidden) loadGuestList();
 });
 dom.guestName.addEventListener('input', renderGuestList);
 
@@ -4076,7 +4181,8 @@ async function loadPhotos() {
       renderHeaderAvatar();
       renderProfilePhoto();
       renderAvatarBox();
-      if (Array.isArray(state.sessions) && !state.detailSessionId) renderSessions(state.sessions);
+      if (state.detailSessionId) drawPeople();
+      else if (Array.isArray(state.sessions)) renderSessions(state.sessions);
     });
   } catch {
     // An older backend has no pictures: initials and the symbol stay
@@ -4127,8 +4233,7 @@ function weekCard(session, size, tag) {
   // The start is enough on the cards, the session page shows the end too
   const time = `ab ${esc(session.startLocal)}`;
   if (size === 'big') {
-    const group = groupLabel(session);
-    const where = [session.audience === 'YOUTH' ? 'Jugend' : '', group, session.trainerName ? `Trainer: ${esc(session.trainerName)}` : ''].filter(Boolean).join(' · ');
+    const where = sessionWhere(session).join(' · ');
     const n = Number(session.confirmedCount) || 0;
     card.innerHTML = `
       <span class="wk-tag${tag === 'Heute' ? ' wk-today' : ''}">${esc(tag)}</span>
@@ -4498,7 +4603,8 @@ function fullName(person) {
 function resetAttendanceBox() {
   state.attendancePicks = new Set();
   state.attendance = null;
-  dom.attendanceBox.hidden = true;
+  dom.attendanceBox.hidden = dom.attendanceTools.hidden = dom.attendanceAuditBox.hidden = true;
+  delete dom.attendanceWhen.dataset.shown;
   dom.attendanceAddBox.open = false;
   dom.attendanceAuditBox.open = false;
   dom.attendanceSearch.value = '';
@@ -4518,27 +4624,42 @@ async function loadAttendance(sessionId) {
     renderAttendance();
   } catch (err) {
     if (!isLatest() || state.detailSessionId !== sessionId) return;
-    dom.attendanceBox.hidden = false;
+    dom.attendanceBox.hidden = dom.attendanceWhen.hidden = false;
+    dom.attendanceWhen.open = true;
     dom.attendanceStatus.textContent = `Fehler: ${err.message}`;
   }
 }
 
-function attendanceStatusText(data, sessionStatus) {
+// What the row above the list of people says. Nothing when there is nothing to explain and nothing to do: who was
+// there stands in the list itself, that a session is closed or canceled in the card at the top.
+function attendanceTopic(data, sessionStatus) {
+  const until = data.deadline ? formatDeadline(data.deadline) : '';
+  if (data.canCorrect) return { title: 'Anwesenheit korrigieren', text: 'Jede Korrektur braucht eine Begründung und wird mit deinem Namen gespeichert.' };
+  // „Zusage zählt“: nobody enters who was there, the sign-ups decide (DECISIONS 28). Closed early by a trainer
+  // there is nothing left to wait for.
   if (data.mode === 'SIGNUP') {
-    // Closed before 09:00 (a trainer closed early): the sign-ups have already become attendance
-    if (data.windowState === 'NOT_YET' && sessionStatus === 'CLOSED') return 'Abgeschlossen: Alle Zugesagten waren dabei.';
-    if (data.windowState === 'NOT_YET') return `Wer bis ${formatDeadline(data.deadline)} zugesagt hat, bekommt die Punkte. Zu- und Absagen geht bis dahin oben bei „Meine Zusage“.`;
-    if (data.windowState === 'LOCKED') return data.canCorrect ? 'Abgeschlossen: Alle Zugesagten waren dabei. Als Admin kannst du mit Begründung korrigieren.' : 'Abgeschlossen: Alle Zugesagten waren dabei.';
+    return data.windowState === 'NOT_YET' && sessionStatus === 'OPEN'
+      // The day stands in the card above, so weekday and hour are enough: "bis Di., 9 Uhr"
+      ? { title: 'Wann zählt meine Zusage?', until: `bis ${until.replace(/\d\d\.\d\d\., /, '').replace(/0?(\d+):00 Uhr/, '$1 Uhr')}`, text: `Wer bis ${until} zugesagt hat, bekommt die Punkte. Bis dahin kannst du oben zu- und absagen.` }
+      : null;
   }
-  if (data.windowState === 'NOT_YET') return `Ab Trainingsbeginn kannst du hier eintragen, wer tatsächlich da ist, bis ${formatDeadline(data.deadline)}.`;
-  if (data.windowState === 'CANCELED') return 'Dieser Termin ist abgesagt und zählt nicht für die Wertung.';
-  if (data.windowState === 'PLANNED') return 'Dieser Termin ist noch nicht geöffnet.';
-  if (data.windowState === 'LOCKED') {
-    return data.canCorrect
-      ? 'Die Frist ist vorbei. Als Admin kannst du mit Begründung korrigieren.'
-      : 'Die Frist ist vorbei, die Liste kann nur noch gelesen werden.';
+  if (data.windowState === 'NOT_YET') return { title: 'Wer war da?', until: 'ab Trainingsbeginn', text: `Ab Trainingsbeginn kannst du hier eintragen, wer tatsächlich da ist, bis ${until}.` };
+  if (data.windowState !== 'OPEN') return null;
+  return { title: 'Wer war da?', until: `bis ${until}`, open: true,
+    text: data.canEdit ? 'Trage ein, wer tatsächlich da war. Eine Zusage allein zählt nicht.' : 'Die Liste kann gerade nicht bearbeitet werden.' };
+}
+
+function drawAttendanceTopic(topic) {
+  dom.attendanceWhen.hidden = !topic;
+  if (!topic) return;
+  document.getElementById('attendanceTitle').textContent = topic.title;
+  dom.attendanceUntil.textContent = topic.until || '';
+  dom.attendanceStatus.textContent = topic.text;
+  // Open by itself only while everybody enters who was there. A redraw leaves it as it is.
+  if (dom.attendanceWhen.dataset.shown !== topic.title) {
+    dom.attendanceWhen.dataset.shown = topic.title;
+    dom.attendanceWhen.open = Boolean(topic.open);
   }
-  return data.canEdit ? `Noch bis ${formatDeadline(data.deadline)} bearbeitbar. Eine Zusage allein zählt nicht.` : 'Die Liste kann gerade nicht bearbeitet werden.';
 }
 
 function renderAttendance() {
@@ -4549,40 +4670,29 @@ function renderAttendance() {
   const mine = data.entries.find(e => e.playerId === me);
   const myState = mine ? mine.attendanceState : 'UNKNOWN';
 
-  dom.attendanceBox.hidden = false;
-  // „Zusage zählt“: nobody enters who was there, the sign-ups decide (DECISIONS 28)
-  dom.attendanceSub.textContent = data.mode === 'SIGNUP' ? 'Wer zugesagt hat, zählt als dabei.' : 'Wer war tatsächlich da?';
-  dom.attendanceStatus.textContent = attendanceStatusText(data, state.detailSession && state.detailSession.sessionId === data.sessionId ? state.detailSession.status : '');
-  const waiting = data.windowState === 'NOT_YET';
-  dom.attendanceBox.classList.toggle('attendance-waiting', waiting);
-  // Before the training this is only an explanation, so it starts folded
-  const folded = waiting && data.mode === 'SIGNUP';
-  const when = document.getElementById('attendanceWhen');
-  document.getElementById('attendanceTitle').textContent = folded ? 'Wann zählt meine Zusage?' : 'Anwesenheit';
-  if (when.dataset.shown !== `${data.sessionId} ${folded}`) {
-    when.dataset.shown = `${data.sessionId} ${folded}`;
-    when.open = !folded;
-  }
-  dom.attendanceBox.classList.toggle('attendance-live', data.windowState === 'OPEN');
+  const topic = attendanceTopic(data, state.detailSession && state.detailSession.sessionId === data.sessionId ? state.detailSession.status : '');
+  drawAttendanceTopic(topic);
+  // Who was there: in here only to change it, or in the mode SHARED to follow the entries of the others
+  const collecting = data.windowState === 'OPEN';
+  dom.attendanceTools.hidden = !canChange && !collecting;
   dom.attendanceStand.textContent = `Stand: ${new Date(data.loadedAt).toLocaleTimeString('de-DE', { timeZone: BERLIN, hour: '2-digit', minute: '2-digit' })} Uhr`;
+  dom.attendanceStand.parentElement.hidden = !collecting;
   dom.attendanceReasonWrap.hidden = !data.canCorrect;
   dom.attendanceAddBox.hidden = !canChange;
-  dom.attendanceAuditBox.hidden = state.currentUser?.role !== 'ADMIN';
+  const entered = data.entries.some(e => e.attendanceState !== 'UNKNOWN');
+  dom.attendanceAuditBox.hidden = state.currentUser?.role !== 'ADMIN' || !(canChange || entered);
+  dom.attendanceBox.hidden = !topic && dom.attendanceAuditBox.hidden;
 
-  dom.attendanceSelf.hidden = !canChange;
+  dom.attendanceSelf.hidden = !data.canEdit;
   dom.attendanceSelfPresent.disabled = myState === 'PRESENT';
   dom.attendanceSelfAbsent.disabled = myState === 'ABSENT';
 
-  dom.attendanceList.replaceChildren();
-  if (data.entries.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'attendance-empty';
-    empty.textContent = 'Noch niemand auf der Liste.';
-    dom.attendanceList.append(empty);
-  }
-  data.entries.forEach(entry => dom.attendanceList.append(attendanceRow(entry, canChange)));
+  const rows = dom.attendanceTools.hidden ? [] : data.entries.map(entry => ({ entry, name: fullName(entry) })).sort(byName);
+  dom.attendanceList.replaceChildren(...rows.map(({ entry }) => attendanceRow(entry, canChange)));
+  if (rows.length === 0) dom.attendanceList.append(listNote('Noch niemand auf der Liste.'));
   renderAttendanceBulk(canChange);
   renderAttendanceSearch();
+  drawPeople();
 }
 
 // Who has confirmed but is not entered yet. One tap selects them, a second one saves: so the list is seen
@@ -4679,40 +4789,42 @@ dom.attendanceConfirmedBtn.addEventListener('click', () => {
 dom.attendanceSelectedPresent.addEventListener('click', () => saveAttendanceBulk(attendancePicked(), 'PRESENT'));
 dom.attendanceSelectedAbsent.addEventListener('click', () => saveAttendanceBulk(attendancePicked(), 'ABSENT'));
 
-function attendanceRow(entry, canChange) {
-  const row = document.createElement('div');
-  row.className = 'attendance-row';
+// One line in a list instead of its rows: loading, empty or not reachable
+function listNote(text) {
+  return Object.assign(document.createElement('li'), { className: 'person-row person-loading', textContent: text });
+}
 
-  const info = document.createElement('div');
-  info.className = 'attendance-person';
-  const name = document.createElement('div');
-  name.className = 'attendance-name';
-  name.textContent = fullName(entry);
-  const stateLabel = document.createElement('span');
-  stateLabel.className = `attendance-state attendance-${entry.attendanceState.toLowerCase()}`;
-  stateLabel.textContent = ATTENDANCE_LABELS[entry.attendanceState] || entry.attendanceState;
-  info.append(name, stateLabel);
-  if (entry.updatedByName) {
-    const by = document.createElement('small');
-    by.textContent = `Zuletzt von ${entry.updatedByName}`;
-    info.append(by);
-  }
+// A state always has a sign and a word, never just a color. Only what would change something gets a button.
+function attendanceRow(entry, canChange) {
+  const row = document.createElement('li');
+  row.className = 'person-row attendance-row';
+  const name = fullName(entry);
+  // Came from the sign-up by itself, nobody touched it: then who stored it and taking it back are of no use
+  const bySignup = state.attendance?.mode === 'SIGNUP' && entry.registrationState === 'CONFIRMED' && entry.attendanceState === 'PRESENT';
+
+  const info = document.createElement('span');
+  info.className = 'person-name';
+  info.textContent = name;
+  const line = (text, className = '') => info.append(Object.assign(document.createElement('small'), { className, textContent: text }));
+  line(ATTENDANCE_LABELS[entry.attendanceState] || entry.attendanceState, `attendance-${entry.attendanceState.toLowerCase()}`);
+  if (entry.updatedByName && !bySignup) line(`Zuletzt von ${entry.updatedByName}`);
   row.append(canChange ? attendancePickBox(entry, info) : info);
 
   if (canChange) {
     const actions = document.createElement('div');
     actions.className = 'attendance-actions';
-    const button = (label, nextState, className) => {
+    const button = (label, nextState, className = 'btn btn-secondary') => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `btn ${className}`;
+      btn.className = className;
       btn.textContent = label;
-      btn.disabled = entry.attendanceState === nextState;
+      btn.setAttribute('aria-label', `${label}: ${name}`);
       btn.addEventListener('click', () => changeAttendance(entry, nextState, actions));
       return btn;
     };
-    actions.append(button('War da', 'PRESENT', 'btn-confirm'), button('War nicht da', 'ABSENT', 'btn-decline'));
-    if (entry.attendanceState !== 'UNKNOWN') actions.append(button('Zurücksetzen', 'UNKNOWN', 'btn-reset'));
+    if (entry.attendanceState !== 'PRESENT') actions.append(button('War da', 'PRESENT'));
+    if (entry.attendanceState !== 'ABSENT') actions.append(button('War nicht da', 'ABSENT'));
+    if (entry.attendanceState !== 'UNKNOWN' && !bySignup) actions.append(button('Zurücksetzen', 'UNKNOWN', 'team-link'));
     row.append(actions);
   }
   return row;
@@ -4727,15 +4839,16 @@ function renderAttendanceSearch() {
     .filter(person => !term || fullName(person).toLowerCase().includes(term))
     .slice(0, 30)
     .forEach(person => {
-      const row = document.createElement('div');
-      row.className = 'orga-roster-row';
-      const name = document.createElement('div');
-      name.className = 'attendance-name';
+      const row = document.createElement('li');
+      row.className = 'person-row attendance-row';
+      const name = document.createElement('span');
+      name.className = 'person-name';
       name.textContent = fullName(person);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'btn btn-confirm';
+      btn.className = 'btn btn-secondary';
       btn.textContent = 'War da';
+      btn.setAttribute('aria-label', `War da: ${fullName(person)}`);
       btn.addEventListener('click', () => changeAttendance({ ...person, attendanceState: 'UNKNOWN', version: 0 }, 'PRESENT', row));
       row.append(attendancePickBox(person, name), btn);
       dom.attendanceSearchResults.append(row);
@@ -4820,22 +4933,21 @@ dom.attendanceRefreshBtn.addEventListener('click', () => {
 
 dom.attendanceAuditBox.addEventListener('toggle', async () => {
   if (!dom.attendanceAuditBox.open || !state.attendance) return;
-  dom.attendanceAuditList.textContent = 'Lade …';
+  dom.attendanceAuditList.replaceChildren(listNote('Lade …'));
   try {
     const { entries } = await callApi('getAttendanceAudit', { sessionId: state.attendance.sessionId });
-    dom.attendanceAuditList.replaceChildren();
-    if (entries.length === 0) dom.attendanceAuditList.textContent = 'Noch keine Änderungen.';
-    entries.forEach(e => {
-      const row = document.createElement('div');
-      row.className = 'detail-name';
+    dom.attendanceAuditList.replaceChildren(...entries.map(e => {
+      const row = document.createElement('li');
       row.textContent = `${e.playerName}: ${ATTENDANCE_LABELS[e.oldState] || e.oldState} → ${ATTENDANCE_LABELS[e.newState] || e.newState}`;
       const by = document.createElement('small');
-      by.textContent = `${e.actorName}, ${formatDeadline(e.createdAt)}${e.reason ? `, Grund: ${e.reason}` : ''}`;
+      // The close at 9 o'clock has no name
+      by.textContent = `${e.actorName || 'Automatisch'}, ${formatDeadline(e.createdAt)}${e.reason ? `, Grund: ${e.reason}` : ''}`;
       row.append(by);
-      dom.attendanceAuditList.append(row);
-    });
+      return row;
+    }));
+    if (entries.length === 0) dom.attendanceAuditList.append(listNote('Noch keine Änderungen.'));
   } catch (err) {
-    dom.attendanceAuditList.textContent = `Fehler: ${err.message}`;
+    dom.attendanceAuditList.replaceChildren(listNote(`Fehler: ${err.message}`));
   }
 });
 
@@ -6197,7 +6309,7 @@ async function loadRoster(sessionId) {
     renderRoster(sessionId, data.roster, data.session, data.otherPlayers || []);
   } catch (err) {
     if (!isLatest() || state.detailSessionId !== sessionId) return;
-    dom.orgaRosterContainer.innerHTML = `<p style="color: var(--danger);">Fehler: ${esc(err.message)}</p>`;
+    dom.orgaRosterContainer.innerHTML = `<p class="detail-note" role="alert">Fehler: ${esc(err.message)}</p>`;
   }
 }
 
@@ -6205,7 +6317,7 @@ async function loadRoster(sessionId) {
 function signupSessionHint(status) {
   if (status === 'CANCELED') return 'Dieser Termin ist abgesagt und zählt nicht für die Wertung.';
   if (status === 'CLOSED') return 'Abgeschlossen: Alle Zugesagten gelten als anwesend. Korrigieren kann nur ein Admin, mit Begründung.';
-  return 'Termin verwalten. Wer bis 9 Uhr am Morgen nach dem Training zugesagt hat, gilt beim Abschluss als anwesend.';
+  return 'Wer bis 9 Uhr am Morgen nach dem Training zugesagt hat, gilt beim Abschluss als anwesend.';
 }
 
 // When a session closes by itself depends on the rules of its day: since 2027 at 09:00 the morning after
@@ -6235,7 +6347,7 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
   dom.orgaSessionHint.textContent = state.signupSession
     ? signupSessionHint(session.status)
     : session.sharedAttendance
-      ? 'Termin verwalten. Die Anwesenheit pflegen alle Mitglieder oben in der Liste.'
+      ? 'Die Anwesenheit pflegen alle Mitglieder oben unter „Wer war da?“.'
       : hints[session.status] || '';
   state.sharedSession = Boolean(session.sharedAttendance);
 
@@ -6246,41 +6358,37 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
   const addable = [...otherPlayers, ...roster.filter(p => !isPresent(p) && p.attendanceState !== 'ABSENT')]
     .sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
 
-  const section = (title, players, actionLabel, nextState, btnClass) => {
-    const heading = document.createElement('div');
-    heading.className = 'orga-roster-title';
-    heading.textContent = `${title} (${players.length})`;
-    dom.orgaRosterContainer.append(heading);
-
-    players.forEach(player => {
-      const row = document.createElement('div');
-      row.className = 'orga-roster-row';
-      const name = document.createElement('div');
-      name.textContent = [player.firstName, player.lastName].join(' ').trim();
-      name.style.fontWeight = '600';
-      row.append(name);
-      if (isOpen) {
-        const btn = document.createElement('button');
-        btn.className = `btn ${btnClass}`;
-        btn.textContent = actionLabel;
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          try {
-            await callApi('setAttendance', { sessionId, playerId: player.playerId, state: nextState });
-            await loadRoster(sessionId);
-          } catch (err) {
-            showToast(`Fehler: ${err.message}`);
-            btn.disabled = false;
-          }
-        });
-        row.append(btn);
-      }
-      dom.orgaRosterContainer.append(row);
-    });
+  const section = (title, players, actionLabel, nextState) => {
+    const heading = Object.assign(document.createElement('h3'), { className: 'detail-label', textContent: `${title} (${players.length})` });
+    const list = Object.assign(document.createElement('ul'), { className: 'person-list' });
+    list.append(...players.map(player => {
+      const name = fullName(player);
+      const row = personRow({ playerId: player.playerId, name, initials: nameInitials(name) });
+      if (!isOpen) return row;
+      row.classList.add('attendance-row');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary';
+      btn.textContent = actionLabel;
+      btn.setAttribute('aria-label', `${actionLabel}: ${name}`);
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await callApi('setAttendance', { sessionId, playerId: player.playerId, state: nextState });
+          await loadRoster(sessionId);
+        } catch (err) {
+          showToast(`Fehler: ${err.message}`);
+          btn.disabled = false;
+        }
+      });
+      row.append(btn);
+      return row;
+    }));
+    dom.orgaRosterContainer.append(heading, list);
   };
   if (!session.sharedAttendance) {
-    section('Anwesend', present, 'Austragen', 'ABSENT', 'btn-decline');
-    if (absent.length > 0 || isOpen) section('Nicht da', absent, 'Eintragen', 'PRESENT', 'btn-confirm');
+    section('Anwesend', present, 'Austragen', 'ABSENT');
+    if (absent.length > 0 || isOpen) section('Nicht da', absent, 'Eintragen', 'PRESENT');
   }
 
   dom.walkInBox.hidden = session.sharedAttendance || !isOpen || addable.length === 0;
@@ -6291,10 +6399,17 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
   dom.cancelSessionBox.hidden = !canEdit && !(session.sharedAttendance && session.status === 'CLOSED');
   dom.closeBox.hidden = !isOpen && session.status !== 'CLOSING';
   dom.closeSessionBtn.disabled = false;
-  dom.closeSessionBtn.innerHTML = session.status === 'CLOSING' ? `${ico('repeat')} Abschluss fortsetzen` : `${ico('lock')} Jetzt schon abschließen`;
+  const closing = session.status === 'CLOSING';
+  dom.closeBox.querySelector('summary').textContent = closing ? 'Abschluss fortsetzen' : 'Jetzt schon abschließen';
+  dom.closeSessionBtn.innerHTML = closing ? `${ico('repeat')} Abschluss fortsetzen` : `${ico('lock')} Jetzt schon abschließen`;
   dom.editStart.value = session.startLocal || '';
   dom.editEnd.value = session.endLocal || '';
   dom.editVenue.value = session.venue || '';
+
+  // Nothing left to manage, for instance at a canceled session: then the card goes too
+  const empty = [dom.walkInBox, dom.sessionEditBox, dom.closeBox, dom.cancelSessionBox].every(box => box.hidden) && !dom.orgaRosterContainer.children.length;
+  state.rosterShown = empty ? null : sessionId;
+  dom.orgaSessionTools.hidden = empty;
 }
 
 const thisYear = new Date().getFullYear();

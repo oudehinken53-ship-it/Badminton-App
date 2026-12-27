@@ -176,128 +176,135 @@
       </div>
 
       <div id="trainingDetail" hidden>
-        <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
-        <div id="detailHead"></div>
-        <p id="detailDataState" class="data-state" role="status"></p>
-        <!-- Fixed order (docs/ux/GESAMTEMPFEHLUNG.md, P2-B): my sign-up, trainer duty, attendance, people, management.
-             Trainers see their duty first at a youth session (drawSessionPage) -->
-        <section id="detailMine" class="detail-section">
-          <h3 id="detailMineTitle" class="detail-section-title">Meine Zusage</h3>
-          <p id="detailMyState" class="wk-state"></p>
-          <button id="detailRegBtn" class="btn wk-btn" type="button" hidden></button>
-        </section>
-        <section id="detailTrainerSection" class="detail-section" hidden>
-          <h3 class="detail-section-title"><span id="detailTrainerTitle">Trainer-Einsatz</span> <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerDuty" aria-label="Erklärung: Trainer-Einsatz"><span aria-hidden="true">i</span></button></h3>
-          <p id="infoTrainerDuty" class="info-text" hidden>Die Zusage als Trainer zählt nicht als Teilnahme.</p>
-          <p id="detailTrainerText" class="settings-note"></p>
-          <button id="detailTrainerBtn" class="btn trainer-signup-btn" type="button" hidden></button>
-        </section>
-
-        <section id="attendanceBox" class="attendance-box detail-section" hidden>
-          <details id="attendanceWhen" class="attendance-when" open>
-            <summary id="attendanceTitle" class="detail-section-title">Anwesenheit</summary>
-            <p id="attendanceSub" class="detail-section-sub">Wer war tatsächlich da?</p>
-            <p id="attendanceStatus" role="status"></p>
-          </details>
-          <div id="attendanceSelf" class="action-buttons">
-            <button id="attendanceSelfPresent" class="btn btn-confirm" type="button"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Ich war da</button>
-            <button id="attendanceSelfAbsent" class="btn btn-decline" type="button"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Ich war nicht da</button>
-          </div>
-          <div id="attendanceReasonWrap" hidden>
-            <label for="attendanceReason" class="attendance-label">Begründung der Korrektur:</label>
-            <input id="attendanceReason" type="text" maxlength="200" class="demo-selector attendance-input" placeholder="z. B. War laut Hallenbuch da">
-          </div>
-          <div id="attendanceBulk" class="attendance-bulk" hidden>
-            <button id="attendanceConfirmedBtn" class="btn btn-confirm" type="button"></button>
-            <div id="attendanceSelectionBar" class="attendance-selection" hidden>
-              <span id="attendanceSelectionCount" role="status"></span>
-              <button id="attendanceSelectedPresent" class="btn btn-confirm" type="button">War da</button>
-              <button id="attendanceSelectedAbsent" class="btn btn-decline" type="button">War nicht da</button>
-            </div>
-          </div>
-          <div id="attendanceList" aria-live="polite"></div>
-          <details id="attendanceAddBox" class="orga-details">
-            <summary>+ Weitere Anwesende bestätigen</summary>
-            <input id="attendanceSearch" type="search" autocomplete="off" aria-label="Mitglied suchen" placeholder="Name suchen" class="demo-selector attendance-input">
-            <div id="attendanceSearchResults"></div>
-          </details>
-          <div class="attendance-meta">
-            <span id="attendanceStand"></span>
-            <button id="attendanceRefreshBtn" class="btn btn-reset" type="button"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg> Aktualisieren</button>
-          </div>
-          <details id="attendanceAuditBox" class="orga-details" hidden>
-            <summary>Änderungsverlauf</summary>
-            <div id="attendanceAuditList"></div>
-          </details>
-        </section>
-
-        <section id="detailPeople" class="detail-section">
-          <h3 class="detail-section-title">Teilnehmer und Gäste</h3>
-        <div id="detailParticipantsBox">
-          <div id="detailParticipantsTitle" class="orga-roster-title"></div>
-          <div id="detailParticipants"></div>
+        <div class="detail-top">
+          <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
+          <p id="detailDataState" class="data-state" role="status"></p>
         </div>
-        <div id="detailGuestsTitle" class="orga-roster-title"></div>
-        <div id="detailGuests"></div>
-        <details id="guestBox" class="orga-details" hidden>
-          <summary>+ Gast anmelden</summary>
-          <p style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;">Zum Beispiel fürs Schnuppertraining. Gäste bekommen keine Punkte.</p>
-          <div id="guestListBox" class="guest-list-box" hidden>
-            <p class="guest-list-label">Schon mal da gewesen</p>
-            <div id="guestList" class="guest-list" aria-live="polite"></div>
-            <p class="guest-list-label">Neuer Gast</p>
-          </div>
-          <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <input id="guestName" type="text" maxlength="40" autocomplete="off" aria-label="Name des Gastes" placeholder="Name" class="demo-selector" style="flex: 1;">
-            <button id="guestAddBtn" class="btn btn-confirm" style="flex: none;">Anmelden</button>
-          </div>
-          <p id="guestJoinNote" class="guest-join-note" hidden>Nur Vorname und Anfangsbuchstabe, keine Telefonnummer. Wer bleiben möchte: Beitrittserklärung im <a href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener">Download-Center des Vereins</a>.</p>
-        </details>
+        <!-- The same order for everybody: the session with my own sign-up, until when it counts, who comes, management.
+             "Training leiten" only appears for trainers at an open youth session, there it comes first -->
+        <article id="detailCard" class="wk-card wk-big detail-own">
+          <div id="detailHead"></div>
+          <section id="detailTrainerSection" class="detail-part" hidden>
+            <h3 class="detail-label">Training leiten <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerDuty" aria-label="Erklärung: Training leiten"><span aria-hidden="true">i</span></button></h3>
+            <p id="infoTrainerDuty" class="info-text" hidden>Die Zusage als Trainer zählt nicht als Teilnahme.</p>
+            <p id="detailTrainerText" class="wk-state"></p>
+            <button id="detailTrainerBtn" class="btn wk-btn" type="button"></button>
+          </section>
+          <section id="detailMine" class="detail-part">
+            <h3 id="detailMineTitle" class="detail-label sr-only">Meine Zusage</h3>
+            <p id="detailMyState" class="wk-state"></p>
+            <p id="detailMyNote" class="detail-note" hidden></p>
+            <button id="detailRegBtn" class="btn wk-btn" type="button" hidden></button>
+          </section>
+        </article>
+
+        <section id="attendanceBox" class="detail-card" hidden>
+          <details id="attendanceWhen" class="fold">
+            <summary><span class="fold-text"><span id="attendanceTitle">Wann zählt meine Zusage?</span> <span id="attendanceUntil" class="fold-value"></span></span></summary>
+            <p id="attendanceStatus" class="detail-note" role="status"></p>
+            <div id="attendanceTools" hidden>
+              <div id="attendanceSelf" class="action-buttons">
+                <button id="attendanceSelfPresent" class="btn btn-confirm" type="button"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Ich war da</button>
+                <button id="attendanceSelfAbsent" class="btn btn-secondary" type="button"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Ich war nicht da</button>
+              </div>
+              <div id="attendanceReasonWrap" hidden>
+                <label for="attendanceReason" class="field-label">Begründung der Korrektur:</label>
+                <input id="attendanceReason" type="text" maxlength="200" class="demo-selector field" placeholder="z. B. War laut Hallenbuch da">
+              </div>
+              <div id="attendanceBulk" class="attendance-bulk" hidden>
+                <button id="attendanceConfirmedBtn" class="btn btn-secondary" type="button"></button>
+                <div id="attendanceSelectionBar" class="attendance-selection" hidden>
+                  <span id="attendanceSelectionCount" role="status"></span>
+                  <button id="attendanceSelectedPresent" class="btn btn-confirm" type="button">War da</button>
+                  <button id="attendanceSelectedAbsent" class="btn btn-secondary" type="button">War nicht da</button>
+                </div>
+              </div>
+              <ul id="attendanceList" class="person-list" aria-live="polite"></ul>
+              <details id="attendanceAddBox" class="fold">
+                <summary>Weitere Anwesende bestätigen</summary>
+                <input id="attendanceSearch" type="search" autocomplete="off" aria-label="Mitglied suchen" placeholder="Name suchen" class="demo-selector field">
+                <ul id="attendanceSearchResults" class="person-list"></ul>
+              </details>
+              <div class="attendance-meta">
+                <span id="attendanceStand"></span>
+                <button id="attendanceRefreshBtn" class="team-link" type="button">Aktualisieren</button>
+              </div>
+            </div>
+          </details>
+          <details id="attendanceAuditBox" class="fold" hidden>
+            <summary>Änderungsverlauf</summary>
+            <ul id="attendanceAuditList" class="audit-list"></ul>
+          </details>
         </section>
 
-        <section id="orgaSessionTools" class="detail-section detail-admin" hidden>
-          <details id="manageBox" class="manage-box">
-          <summary class="detail-section-title">Termin verwalten</summary>
-        <p id="orgaSessionHint" style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 12px;"></p>
-        <div id="orgaRosterContainer" aria-live="polite"></div>
-
-        <details id="walkInBox" class="orga-details">
-          <summary>+ Weiteres Mitglied eintragen</summary>
-          <div style="display: flex; gap: 8px; margin-top: 8px;">
-            <select id="walkInSelect" aria-label="Person auswählen" class="demo-selector" style="flex: 1;"></select>
-            <button id="walkInBtn" class="btn btn-confirm" style="flex: none;">Eintragen</button>
+        <section id="detailPeople" class="detail-card detail-people" hidden>
+          <div class="detail-people-head">
+            <h3 id="detailPeopleTitle"></h3>
+            <button id="guestToggle" class="team-link" type="button" aria-expanded="false" aria-controls="guestBox" hidden>Gast anmelden</button>
           </div>
-        </details>
-
-        <details id="sessionEditBox" class="orga-details">
-          <summary>Termin ändern</summary>
-          <div style="display: flex; gap: 8px;">
-            <div style="flex: 1; min-width: 0;">
-              <label for="editStart" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Beginn:</label>
-              <input id="editStart" type="time" class="demo-selector field">
+          <div id="guestBox" class="guest-box" hidden>
+            <p class="detail-note">Zum Beispiel fürs Schnuppertraining. Gäste bekommen keine Punkte.</p>
+            <div id="guestListBox" hidden>
+              <p class="detail-label">Schon mal da gewesen</p>
+              <div id="guestList" class="guest-list" aria-live="polite"></div>
+              <p class="detail-label">Neuer Gast</p>
             </div>
-            <div style="flex: 1; min-width: 0;">
-              <label for="editEnd" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Ende:</label>
-              <input id="editEnd" type="time" class="demo-selector field">
+            <div class="field-row">
+              <input id="guestName" type="text" maxlength="40" autocomplete="off" aria-label="Name des Gastes" placeholder="Name" class="demo-selector">
+              <button id="guestAddBtn" class="btn btn-confirm" type="button">Anmelden</button>
+            </div>
+            <div id="guestJoinNote" hidden>
+              <p class="detail-note">Nur Vorname und Anfangsbuchstabe, keine Telefonnummer. Wer bleiben möchte, findet die Beitrittserklärung hier:</p>
+              <a class="team-link" href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener">Download-Center des Vereins</a>
             </div>
           </div>
-          <label for="editVenue" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Halle:</label>
-          <select id="editVenue" class="demo-selector field"></select>
-          <button id="saveSessionBtn" class="btn btn-primary" style="width: 100%; margin-top: 10px;">Termin ändern</button>
-        </details>
+          <ul id="detailParticipants" class="person-list"></ul>
+          <ul id="detailGuests" class="person-list"></ul>
+        </section>
 
-        <details id="closeBox" class="orga-details">
-          <summary>Jetzt schon abschließen</summary>
-          <p id="closeHint" style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;"></p>
-          <button id="closeSessionBtn" class="btn btn-primary" style="width: 100%; margin-top: 8px; background-color: var(--gray-900);"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg> Jetzt schon abschließen</button>
-        </details>
+        <section id="orgaSessionTools" class="detail-card" hidden>
+          <details id="manageBox" class="fold">
+            <summary>Termin verwalten</summary>
+            <p id="orgaSessionHint" class="detail-note"></p>
+            <div id="orgaRosterContainer" aria-live="polite"></div>
 
-        <details id="cancelSessionBox" class="orga-details">
-          <summary>Termin absagen</summary>
-          <label for="cancelReason" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Grund:</label>
-          <input id="cancelReason" type="text" maxlength="200" class="demo-selector field" placeholder="z. B. Halle gesperrt">
-          <button id="cancelSessionBtn" class="btn btn-decline" style="width: 100%; margin-top: 8px;"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Termin absagen</button>
-        </details>
+            <details id="walkInBox" class="fold">
+              <summary>Weiteres Mitglied eintragen</summary>
+              <div class="field-row">
+                <select id="walkInSelect" aria-label="Person auswählen" class="demo-selector"></select>
+                <button id="walkInBtn" class="btn btn-secondary" type="button">Eintragen</button>
+              </div>
+            </details>
+
+            <details id="sessionEditBox" class="fold">
+              <summary>Termin ändern</summary>
+              <div class="field-row">
+                <div>
+                  <label for="editStart" class="field-label">Beginn:</label>
+                  <input id="editStart" type="time" class="demo-selector field">
+                </div>
+                <div>
+                  <label for="editEnd" class="field-label">Ende:</label>
+                  <input id="editEnd" type="time" class="demo-selector field">
+                </div>
+              </div>
+              <label for="editVenue" class="field-label">Halle:</label>
+              <select id="editVenue" class="demo-selector field"></select>
+              <button id="saveSessionBtn" class="btn btn-primary" type="button">Termin ändern</button>
+            </details>
+
+            <details id="closeBox" class="fold">
+              <summary>Jetzt schon abschließen</summary>
+              <p id="closeHint" class="detail-note"></p>
+              <button id="closeSessionBtn" class="btn btn-secondary" type="button"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg> Jetzt schon abschließen</button>
+            </details>
+
+            <details id="cancelSessionBox" class="fold">
+              <summary>Termin absagen</summary>
+              <label for="cancelReason" class="field-label">Grund:</label>
+              <input id="cancelReason" type="text" maxlength="200" class="demo-selector field" placeholder="z. B. Halle gesperrt">
+              <button id="cancelSessionBtn" class="btn btn-decline" type="button"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Termin absagen</button>
+            </details>
           </details>
         </section>
       </div>
