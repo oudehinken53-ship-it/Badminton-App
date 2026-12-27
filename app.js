@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.26';
+const APP_VERSION = '3.27';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -121,6 +121,8 @@ const mockDb = {
     hanna: { playerId: 'p-hanna', firstName: 'Hanna', lastName: 'Hahn', role: 'PLAYER', sub: '1010' },
     ida: { playerId: 'p-ida', firstName: 'Ida', lastName: 'Igel', role: 'PLAYER', sub: '1011' }
   },
+  // Whom an invitation code signs in, for "Neu hier" in the person picker
+  invites: { DEMO1CODE1: 'anna' },
   // Profile pictures by player ID; the demo draws a few itself (demoPhotos)
   photos: null,
   // Mascot avatars by player ID, a few preset in the demo
@@ -158,7 +160,18 @@ const dom = {
   personaWrap: document.getElementById('personaWrap'),
   demoBanner: document.getElementById('demoBanner'),
   currentYear: document.getElementById('currentYear'),
+  welcomeBody: document.getElementById('welcomeBody'),
+  welcomeTitle: document.getElementById('welcomeTitle'),
+  welcomeNote: document.getElementById('welcomeNote'),
+  welcomeSteps: document.getElementById('welcomeSteps'),
+  welcomeCodeBtn: document.getElementById('welcomeCodeBtn'),
+  welcomeInstallLater: document.getElementById('welcomeInstallLater'),
+  welcomeStepsBtn: document.getElementById('welcomeStepsBtn'),
+  welcomeInstallBtn: document.getElementById('welcomeInstallBtn'),
+  welcomePoints: document.getElementById('welcomePoints'),
+  welcomeHelpLink: document.getElementById('welcomeHelpLink'),
   loginBox: document.getElementById('loginBox'),
+  inviteError: document.getElementById('inviteError'),
   inviteCode: document.getElementById('inviteCode'),
   redeemBtn: document.getElementById('redeemBtn'),
   playerRankSummary: document.getElementById('playerRankSummary'),
@@ -536,11 +549,11 @@ function renderLoading() {
   const list = Array.from(waiting);
   const shown = list.filter(entry => entry.visible);
   loadingIndicator.hidden = shown.length === 0;
-  if (shown.length > 0) loadingText.textContent = shown.some(entry => entry.saving) ? 'Wird gespeichert …' : 'Lädt …';
+  if (shown.length > 0) loadingText.textContent = shown.some(entry => entry.signIn) ? 'Du wirst angemeldet …' : shown.some(entry => entry.saving) ? 'Wird gespeichert …' : 'Lädt …';
 }
 
 function startLoading(action) {
-  const entry = { saving: !READ_ACTIONS.has(action), visible: false };
+  const entry = { saving: !READ_ACTIONS.has(action), signIn: action === 'redeemInvite', visible: false };
   waiting.add(entry);
   const timer = setTimeout(() => {
     entry.visible = true;
@@ -1472,6 +1485,8 @@ function demoTrainers(session, user) {
   return { trainerNames: names, needsTrainer: names.length === 0, iAmTrainer: ids.includes(user.playerId) };
 }
 
+const demoPersonOf = playerId => Object.keys(mockDb.users).find(key => mockDb.users[key].playerId === playerId);
+
 async function runMockApi(action, data) {
   await new Promise(r => setTimeout(r, 120)); // slight realistic network latency
   const user = mockDb.users[state.persona] || mockDb.users.anna;
@@ -1492,6 +1507,15 @@ async function runMockApi(action, data) {
   if (action === 'listNews' && typeof newsMockApi === 'function') return newsMockApi();
 
   switch (action) {
+    // Afterwards the demo goes on as this person, like the live app does with the new device key
+    case 'redeemInvite': {
+      const person = mockDb.invites[plainCode(data.code)];
+      if (!person) throw apiError('INVALID_INVITE');
+      state.persona = dom.personaSelect.value = person;
+      const { playerId, firstName, lastName, role } = mockDb.users[person];
+      return { playerId, firstName, lastName, role };
+    }
+
     case 'whoami':
       // Die Demo zeigt Mannschaft und Abrechnung, damit man sie ohne Server ausprobieren kann
       return { features: [...(demoTeamAccess(user) ? ['mannschaft'] : []), 'trainerAbrechnung', 'meldungen', 'gaesteliste', 'erfolge', 'urkunden', 'news'], serverVersion: 'Demo', ...user,
@@ -1794,6 +1818,7 @@ async function runMockApi(action, data) {
       if (user.role !== 'ADMIN') throw apiError('FORBIDDEN');
       const invites = Object.values(mockDb.users).filter(u => !u.invitePending && u.playerId !== user.playerId && !u.demoInactive).map((u, i) => {
         u.invitePending = true;
+        mockDb.invites[`DEMO${i}CODE${i}`] = demoPersonOf(u.playerId);
         return { playerId: u.playerId, firstName: u.firstName, lastName: u.lastName, role: u.role, code: `DEMO${i}-CODE${i}` };
       });
       return { invites, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() };
@@ -1901,6 +1926,7 @@ async function runMockApi(action, data) {
       if (!target) throw apiError('PLAYER_NOT_FOUND');
       if (target.playerId === user.playerId && data.role !== user.role) throw apiError('SELF_LOCKOUT');
       target.invitePending = true;
+      mockDb.invites.DEMO2CODE3 = demoPersonOf(target.playerId);
       return {
         playerId: target.playerId,
         role: data.role,
@@ -2757,6 +2783,10 @@ dom.guestName.addEventListener('keydown', e => {
 // Persona Change (demo only)
 dom.personaSelect.addEventListener('change', async e => {
   state.persona = e.target.value;
+  if (!mockDb.users[state.persona]) {
+    showSignedOut('Demo: Mit dem Code DEMO1-CODE1 meldest du dich als Anna an.');
+    return;
+  }
   await initUser();
 });
 
@@ -2803,8 +2833,8 @@ function clearProfileFields() {
 }
 
 // --- No connection ---
-// No answer from the server is no sign-out: the device key is still there, so neither "Gast" nor the code field
-// appear (Umsetzungsplan 2.3). Only the server can refuse a key, see sendApiOnce. The app tries again by itself: as
+// No answer from the server is no sign-out: the device key is still there, so the welcome page with the code field
+// does not appear (Umsetzungsplan 2.3). Only the server can refuse a key, see sendApiOnce. The app tries again by itself: as
 // soon as the phone reports a network or somebody comes back to the app, and in between with growing pauses.
 const RECONNECT_PAUSES_MS = [5000, 15000, 30000, 60000];
 const reconnecting = { waiting: false, running: false, tries: 0, timer: 0 };
@@ -2813,9 +2843,6 @@ function showNoConnection(err) {
   if (!state.currentUser) {
     dom.userName.textContent = '';
     dom.roleBadge.hidden = true;
-    dom.loginBox.style.display = 'none';
-    // As for everybody who is signed in: the week first
-    dom.sessionList.after(dom.installBox);
   }
   // A week that is on screen stays, the line above it says how old it is
   if (!state.sessionsInfo) {
@@ -2879,29 +2906,23 @@ function showSignedOut(message) {
   globalThis.appPerf?.reset();
   timings.length = 0;
   state.currentUser = null;
-  // The code field below says it, the narrow header has no room for "Nicht angemeldet"
   dom.userName.textContent = '';
   state.photos = {};
   state.avatars = {};
   renderHeaderAvatar();
-  dom.roleBadge.textContent = 'Gast';
-  dom.roleBadge.hidden = false;
+  dom.roleBadge.hidden = true;
   dom.adminNavTab.style.display = 'none';
   // Without a person there is no Ich, no News and nothing to sign up automatically (Navigation 2.0)
   document.getElementById('newsNavTab').style.display = 'none';
   document.getElementById('autoSignupCard').hidden = true;
-  document.querySelector('main.container').before(dom.installBox);
   dom.settingsViewGroup.hidden = true;
   dom.sessionViewToggle.hidden = true;
   dom.settingsBtn.disabled = true;
   dom.settingsBtn.setAttribute('aria-label', 'Ich: Profil und Einstellungen');
   if (['settings', 'preferences', 'news'].includes(state.activeTab)) switchTab('sessions');
   dom.playerRankSummary.replaceChildren();
-  dom.loginBox.style.display = state.persona === 'live' && isConfigured && !state.deviceToken ? 'block' : 'none';
   if (state.activeTab === 'admin') switchTab('sessions');
-  dom.sessionList.innerHTML = `
-    <p style="color: var(--gray-600); text-align: center; padding: 24px;">${esc(message)}</p>
-  `;
+  showWelcome(message);
 }
 
 // Init User Profile
@@ -2933,13 +2954,9 @@ function applyUser(me, since) {
   dom.roleBadge.textContent = ROLE_LABELS[me.role] || me.role;
   // Members need no label, it would only push the name and the gear into a second row
   dom.roleBadge.hidden = me.role === 'PLAYER';
-  dom.loginBox.style.display = 'none';
   // An older backend does not know the setting, then there is no filter to offer
   dom.settingsViewGroup.hidden = !me.sessionView;
   dom.sessionViewToggle.hidden = !me.sessionView;
-  // Below the week, so the next training comes first. Signed out it stands on top: on the iPhone the
-  // code has to be entered in the installed app.
-  dom.sessionList.after(dom.installBox);
   syncSettingsDialog();
   const newsTab = featureOn('news');
   document.getElementById('newsNavTab').style.display = newsTab ? 'flex' : 'none';
@@ -2974,6 +2991,7 @@ function applyUser(me, since) {
 }
 
 async function initUser() {
+  hideWelcome();
   globalThis.appPerf?.begin('sessions');
   const since = Date.now();
   // The week and the pictures do not need the answer of whoami: all three start together. Before, the list
@@ -3733,12 +3751,16 @@ function installIsRunningAsApp() {
   return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 }
 
+// The demo shows the welcome page of an iPhone on any device (person picker). An iPad says it is a Mac.
+function isIphone() {
+  return state.persona === 'neuIphone' || /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 function installHintText() {
   const agent = navigator.userAgent;
-  const isIos = /iPad|iPhone|iPod/.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (installPrompt) return 'Nutze das Training als App auf deinem Gerät, mit eigenem Symbol und ohne Browserleiste.';
-  if (isIos) {
-    return 'Als App nutzen: In Safari auf „Teilen" tippen, dann „Zum Home-Bildschirm". In der App meldest du dich neu an und brauchst dafür einen Einladungscode.';
+  if (isIphone()) {
+    return 'Als App nutzen: In Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. In der App meldest du dich neu an und brauchst dafür einen neuen Einladungscode.';
   }
   if (/Android/.test(agent) && /Firefox/.test(agent)) return 'Als App nutzen: In Firefox geht das über das Browser-Menü, die Anleitung zeigt die Schritte.';
   return '';
@@ -3759,6 +3781,7 @@ function renderInstallHint() {
   dom.installBox.hidden = !text || installHintWasClosed();
   dom.installBtn.hidden = !installPrompt;
   dom.installGearBtn.hidden = running || !installPrompt;
+  if (!dom.welcomeBody.hidden) drawWelcome();
 }
 
 async function startInstall() {
@@ -3782,6 +3805,7 @@ window.addEventListener('appinstalled', () => {
 });
 dom.installBtn.addEventListener('click', startInstall);
 dom.installGearBtn.addEventListener('click', startInstall);
+dom.welcomeInstallBtn.addEventListener('click', startInstall);
 dom.installCloseBtn.addEventListener('click', () => {
   try {
     localStorage.setItem(INSTALL_HINT_CLOSED_KEY, '1');
@@ -7149,26 +7173,109 @@ document.getElementById('knowledgeBody').addEventListener('submit', event => {
   }));
 });
 
-// Sign-in with an invitation code
-async function redeemCode() {
-  const code = dom.inviteCode.value.trim();
-  if (!code) return;
-  dom.redeemBtn.disabled = true;
-  try {
-    await callApi('redeemInvite', { code });
-    dom.inviteCode.value = '';
-    await initUser();
-  } catch (err) {
-    // The code may be used up although the answer got lost, then only a new one helps
-    showToast(err.unclear ? 'Keine Antwort vom Server. Versuche es gleich noch einmal. Klappt der Code dann nicht mehr, hol dir bitte einen neuen.' : err.message, err.unclear ? 9000 : 6000);
-  } finally {
-    dom.redeemBtn.disabled = false;
+// --- Welcome page ---
+// Signed out there is only this page, nothing of the app around it (Umsetzungsplan, Runde D). On an iPhone the installed
+// app keeps its own storage and a code works only once: a code used up in Safari is missing in the app. So the way onto
+// the home screen comes first there, everywhere else the code. Safari also forgets the sign-in after seven days without
+// a visit (https://webkit.org/tracking-prevention/), the installed app does not. The class "signed-out" shows the page,
+// start.js already sets it before the first paint.
+let codeInBrowser = false;
+
+function showWelcome(message = '') {
+  codeInBrowser = false;
+  dom.welcomeNote.textContent = message;
+  dom.welcomeNote.hidden = !message;
+  showInviteError('');
+  drawWelcome();
+  dom.welcomeBody.hidden = false;
+  document.documentElement.classList.add('signed-out');
+  // Signed out in the middle of something: say it at the top of the page
+  if (message) {
+    window.scrollTo(0, 0);
+    dom.welcomeTitle.focus({ preventScroll: true });
   }
 }
 
-dom.redeemBtn.addEventListener('click', redeemCode);
-dom.inviteCode.addEventListener('keydown', e => {
-  if (e.key === 'Enter') redeemCode();
+function hideWelcome() {
+  dom.welcomeBody.hidden = true;
+  document.documentElement.classList.remove('signed-out');
+}
+
+function drawWelcome() {
+  const canSignIn = isConfigured || demoMode;
+  const running = installIsRunningAsApp();
+  const inBrowser = isIphone() && !running;
+  const installFirst = canSignIn && inBrowser && !codeInBrowser;
+  dom.welcomeSteps.hidden = !installFirst;
+  dom.loginBox.hidden = !canSignIn || installFirst;
+  dom.welcomeInstallLater.hidden = !inBrowser;
+  dom.welcomeInstallBtn.hidden = running || inBrowser || !installPrompt;
+  dom.welcomePoints.hidden = installFirst;
+  dom.welcomeHelpLink.hidden = running;
+  dom.welcomeHelpLink.hash = inBrowser ? 'iphone' : 'installieren';
+}
+
+dom.welcomeCodeBtn.addEventListener('click', () => {
+  codeInBrowser = true;
+  drawWelcome();
+  dom.inviteCode.focus();
+});
+dom.welcomeStepsBtn.addEventListener('click', () => {
+  codeInBrowser = false;
+  drawWelcome();
+  dom.welcomeCodeBtn.focus({ preventScroll: true });
+});
+
+const CODE_LENGTH = 10;
+const plainCode = text => String(text).toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+function showInviteError(text) {
+  dom.inviteError.textContent = text;
+  if (text) dom.inviteCode.setAttribute('aria-invalid', 'true');
+  else dom.inviteCode.removeAttribute('aria-invalid');
+}
+
+dom.inviteCode.addEventListener('input', () => {
+  // WhatsApp copies the whole message. The code in it is the only thing that looks like this. A new code pasted
+  // behind an old one counts.
+  const code = (dom.inviteCode.value.match(/[0-9A-Z]{5}-[0-9A-Z]{5}/g) || []).pop();
+  if (code && code !== dom.inviteCode.value) dom.inviteCode.value = code;
+  showInviteError('');
+});
+
+dom.loginBox.addEventListener('submit', async event => {
+  event.preventDefault();
+  const code = dom.inviteCode.value.trim();
+  const length = plainCode(code).length;
+  if (length !== CODE_LENGTH) {
+    showInviteError(length ? `Der Code hat ${CODE_LENGTH} Zeichen, du hast ${length} eingegeben.` : 'Gib hier deinen Einladungscode ein.');
+    dom.inviteCode.focus();
+    return;
+  }
+  showInviteError('');
+  dom.redeemBtn.disabled = true;
+  try {
+    const me = await callApi('redeemInvite', { code });
+    dom.inviteCode.value = '';
+    // The server needs some seconds for the week: say at once that it worked, and to whom
+    dom.userName.textContent = me.firstName;
+    dom.sessionList.innerHTML = '<p class="wk-empty">Deine Woche wird geladen …</p>';
+    showToast(`Hallo ${me.firstName}, du bist angemeldet.`, 4000);
+    // Whatever was open when the access ended: everybody starts with the week
+    showOrgaView('menu');
+    showSessionPage(null);
+    switchTab('sessions');
+    history.replaceState(navSnapshot(), '');
+    const ready = initUser();
+    window.scrollTo(0, 0);
+    focusPage();
+    await ready;
+  } catch (err) {
+    // The code may be used up although the answer got lost, then only a new one helps
+    showInviteError(err.unclear ? 'Keine Antwort vom Server. Versuche es gleich noch einmal. Klappt der Code dann nicht mehr, hol dir bitte einen neuen.' : err.message);
+  } finally {
+    dom.redeemBtn.disabled = false;
+  }
 });
 
 function showAppVersion() {
@@ -7200,7 +7307,7 @@ function startApp() {
     return;
   }
 
-  showSignedOut(ERROR_MESSAGES.UNAUTHENTICATED);
+  showSignedOut();
 }
 
 startApp();

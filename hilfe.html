@@ -20,6 +20,7 @@
     .help section h2:not(:first-child) { margin-top: 20px; }
     .help summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
     .help details p { margin: 0 0 12px; }
+    .help section > p + p { margin-top: 8px; }
     .help .help-title { margin: 24px 0 8px; }
     .help-nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
     .help-nav a { min-height: 44px; line-height: 44px; font-weight: 600; }
@@ -45,7 +46,12 @@
       <h2>Anmelden und Geräte</h2>
       <details>
         <summary>Woher bekomme ich meinen Einladungscode?</summary>
-        <p>Von einem Admin. Der Code gehört nur dir und gilt 7 Tage. Ein Google-Konto brauchst du nicht.</p>
+        <p>Von einem Admin. Der Code gehört nur dir, gilt 7 Tage und nur einmal. Ein Google-Konto brauchst du nicht.</p>
+      </details>
+      <details>
+        <summary>Wo gebe ich den Einladungscode ein?</summary>
+        <p>Öffne die App. Solange du nicht angemeldet bist, zeigt sie die Willkommensseite mit dem Feld „Dein Einladungscode“. Du kannst auch die ganze Nachricht einfügen, in der dein Code steht. Die App nimmt nur den Code heraus.</p>
+        <p>Auf dem iPhone steht dort zuerst, wie du die App <a href="#iphone">installierst</a>. Den Code gibst du danach in der installierten App ein.</p>
       </details>
       <details>
         <summary>Ich habe ein neues Handy. Was nun?</summary>
@@ -341,7 +347,7 @@
     </section>
 
     <h2 id="installieren" class="help-title">App installieren</h2>
-    <p>Zeigt die App oben oder ganz unten unter „Ich“ den Knopf „App installieren", genügt ein Tipp darauf. Sonst helfen die Schritte unten.</p>
+    <p>Zeigt die App den Knopf „App installieren“, genügt ein Tipp darauf. Er steht auf der Willkommensseite, später unter der Trainingswoche und auf der Seite „Ich“ ganz unten. Sonst helfen die Schritte hier.</p>
     <p>Die App kommt nicht aus dem App Store. Du legst sie über den Browser auf deinem Startbildschirm ab. Das dauert eine Minute und kostet nichts. Halte deinen Einladungscode bereit, falls die App danach nach ihm fragt.</p>
     <p>Die Beschriftungen können je nach Handy und Version etwas anders lauten.</p>
 
@@ -363,13 +369,14 @@
     <section id="iphone">
       <h2>iPhone mit Safari</h2>
       <ol>
-        <li>Öffne diese Seite in Safari und tippe oben auf „Zur App".</li>
-        <li>Tippe auf das Teilen-Symbol, das Quadrat mit dem Pfeil nach oben.</li>
-        <li>Wähle „Zum Home-Bildschirm". Eventuell musst du dafür in der Liste nach unten wischen.</li>
-        <li>Tippe auf „Hinzufügen".</li>
-        <li>Öffne die App ab jetzt immer über das neue Symbol auf dem Home-Bildschirm.</li>
+        <li>Öffne diese Seite in Safari und tippe oben auf „Zur App“.</li>
+        <li>Tippe auf das Teilen-Symbol, das Quadrat mit dem Pfeil nach oben. Siehst du es nicht, öffne erst das Menü neben der Adresse.</li>
+        <li>Wähle „Zum Home-Bildschirm“. Eventuell musst du dafür in der Liste nach unten wischen. Fehlt der Eintrag, tippe ganz unten auf „Aktionen bearbeiten“ und füge ihn hinzu.</li>
+        <li>Lass „Als Web-App öffnen“ eingeschaltet, falls dein iPhone das anzeigt, und tippe auf „Hinzufügen“.</li>
+        <li>Öffne die App ab jetzt immer über das neue Symbol auf dem Home-Bildschirm und gib dort deinen Einladungscode ein.</li>
       </ol>
       <p><strong>Wichtig:</strong> Auf dem iPhone merkt sich das installierte Symbol deine Anmeldung getrennt von Safari. Installiere die App deshalb zuerst und gib deinen Einladungscode erst danach in der installierten App ein.</p>
+      <p>Ohne Installation geht es auch: Tippe auf der Willkommensseite auf „Ohne Installation anmelden“. Dann kann dich das iPhone nach einer Woche ohne Besuch abmelden, und du brauchst einen neuen Code. Auch für die installierte App brauchst du später einen neuen.</p>
     </section>
 
     <section id="benachrichtigungen">
@@ -386,7 +393,7 @@
     <section id="probleme">
       <h2>Wenn etwas nicht klappt</h2>
       <ul>
-        <li><strong>Die App fragt nach einem Code, und deiner funktioniert nicht mehr:</strong> Bitte einen Admin um einen neuen Code.</li>
+        <li><strong>Die App fragt nach einem Code, und deiner funktioniert nicht mehr:</strong> Jeder Code gilt 7 Tage und nur einmal. Bitte einen Admin um einen neuen Code.</li>
         <li><strong>„Zu viele falsche Codes“:</strong> Warte eine Viertelstunde und versuche es dann noch einmal. Die Sperre gilt für den Internetanschluss, über den du gerade online bist, zum Beispiel das WLAN in der Halle. Mit mobilen Daten geht es meist sofort.</li>
         <li><strong>Das Symbol hat einen schwarzen Hintergrund:</strong> Entferne die App vom Startbildschirm und installiere sie neu.</li>
         <li><strong>Es kommen keine Benachrichtigungen:</strong> Prüfe in den Handy-Einstellungen, ob sie für die App oder deinen Browser erlaubt sind. Hast du sie einmal abgelehnt, kannst du sie nur dort wieder erlauben.</li>

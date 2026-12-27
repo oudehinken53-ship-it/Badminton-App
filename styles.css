@@ -231,11 +231,14 @@ header.app-header {
 .btn.invite-copy { flex: 0 1 auto; min-height: 44px; padding: 8px 10px; font-size: 0.85rem; }
 .member-invite .invite-copy { margin: 8px 0 0; }
 a.orga-menu-item { display: block; text-decoration: none; color: inherit; box-sizing: border-box; }
-.install-box { margin: 10px 12px 0; padding: 8px 12px; background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); font-size: var(--text-sm); }
+/* The install hint, below the week. With the install button the sentence says nothing more, so one narrow row is enough. */
+.install-box { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 8px 12px; background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); font-size: var(--text-sm); }
 .install-box[hidden] { display: none; }
-.install-box p { margin: 0 0 4px; }
-.install-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.install-actions .btn { flex: 1; }
+.install-box p { flex: 1; }
+.install-box:has(#installBtn:not([hidden])) p { display: none; }
+.install-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.install-box:has(#installBtn:not([hidden])) .install-actions { flex: 1; min-width: 0; }
+.install-actions .btn { flex: 1; min-height: 44px; padding: 8px 12px; white-space: nowrap; }
 .install-actions a { min-height: 44px; line-height: 44px; }
 .install-close { margin-left: auto; min-width: 44px; min-height: 44px; background: none; border: none; font-size: 1rem; cursor: pointer; }
 .profile-subtitle { font-size: 1rem; margin: 16px 0 8px; }
@@ -1651,9 +1654,7 @@ header.app-header .club-logo { width: 38px; height: 38px; }
 header.app-header .user-bar { margin: 0; padding: 0; border: 0; flex: none; }
 header.app-header .user-info-text { display: flex; align-items: center; gap: 2px; }
 header.app-header #userName { max-width: 7.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* min-width: at 320 px the button next to the code field ran out of the picture */
-header.app-header #loginBox, header.app-header #personaWrap { flex: 1 1 100%; min-width: 0; }
-header.app-header #personaWrap { margin-top: 4px; }
+header.app-header #personaWrap { flex: 1 1 100%; min-width: 0; margin-top: 4px; }
 header.app-header #personaWrap select { max-width: 100%; }
 /* Demo and test app only: "Fehler melden" next to the person picker (web/meldung.js) */
 .page-report-btn { margin-left: 6px; min-height: 32px; padding: 5px 10px; font-size: 0.8rem; font-weight: 700; color: var(--union-white);
@@ -1678,6 +1679,47 @@ body { padding-bottom: calc(85px + env(safe-area-inset-bottom, 0px)); }
 nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 
 /* ========================================================
+   Welcome page: all there is while nobody is signed in (Umsetzungsplan, Runde D)
+   ======================================================== */
+html:not(.signed-out) .welcome, html.signed-out .header-top, html.signed-out .user-bar, html.signed-out main.container, html.signed-out nav.app-nav { display: none; }
+html.signed-out body { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+/* Of the header only the person picker of the demo is left. It and the red area below are one, without an edge. */
+html.signed-out header.app-header { position: static; padding-bottom: 0; background: var(--union-red); border: 0; box-shadow: none; }
+.welcome-hero { padding: 18px 16px 60px; background: var(--union-red); color: var(--union-white); text-align: center; }
+/* On red the logo needs white around it, an eighth of its width (CORPORATE_DESIGN.md) */
+.welcome-logo { display: block; width: 116px; height: 116px; margin: 0 auto 12px; padding: 14px; background: var(--union-white); border-radius: 50%; }
+.welcome h1, .welcome h2 { font-size: var(--text-lg); font-weight: 700; line-height: 1.25; }
+.welcome-hero p { font-weight: 600; }
+.welcome-card { display: flex; flex-direction: column; gap: 16px; padding: 20px 16px; background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.welcome-card, #welcomeInstallBtn, .welcome-points { width: calc(100% - 32px); max-width: 440px; margin: 16px auto 0; }
+.welcome-card { margin-top: -40px; }
+.welcome-card .btn { width: 100%; margin-top: 12px; }
+.welcome-card h2 { margin-bottom: 4px; color: var(--gray-900); }
+.welcome-card ol { margin: 16px 0 4px; list-style: none; counter-reset: step; }
+.welcome-card li { position: relative; min-height: 32px; padding: 3px 0 0 44px; counter-increment: step; }
+.welcome-card li + li { margin-top: 14px; }
+.welcome-card li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--gray-200); color: var(--gray-900); font-weight: 600; }
+.welcome-card li strong { display: block; font-weight: 600; color: var(--gray-900); }
+.welcome-card li .i { width: 1.4em; height: 1.4em; vertical-align: -0.3em; }
+.welcome-card li span { display: block; }
+.welcome-card li span, .welcome-hint { font-size: var(--text-sm); line-height: 1.4; color: var(--gray-600); }
+.welcome-hint { margin-top: 12px; }
+.welcome-note { padding: 10px 12px; background: var(--gray-100); border-radius: var(--radius-sm); color: var(--gray-900); }
+.welcome-card label { display: block; margin-bottom: 6px; font-weight: 600; color: var(--gray-900); }
+.welcome-card .field-error:not(:empty) { margin-bottom: 6px; }
+#inviteCode { width: 100%; text-align: center; letter-spacing: 0.12em; text-transform: uppercase; }
+.welcome-points { padding: 4px 16px; list-style: none; }
+.welcome-points li { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.welcome-points .i { width: 1.4em; height: 1.4em; color: var(--gray-600); }
+.welcome-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px; margin: 12px 16px 0; font-size: var(--text-sm); }
+.welcome-links a { display: inline-flex; align-items: center; min-height: 44px; }
+/* On a low screen the logo gives way, so that field and button can be seen without scrolling */
+@media (max-height: 600px) {
+  .welcome-hero { padding: 8px 16px 52px; }
+  .welcome-logo { width: 72px; height: 72px; margin-bottom: 8px; padding: 9px; }
+}
+
+/* ========================================================
    Mannschaft (web/mannschaft.js)
    Bold is left for the date and headings, green for an own "Ja", red for the active tab, the main button and warnings (DECISIONS 51).
    ======================================================== */
@@ -1697,7 +1739,6 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 #tab-team .info-btn { margin: 0; }
 #tab-team .info-text:not([hidden]) { display: block; text-align: left; }
 #tab-team:has(.team-day-back) > .section-title { display: none; }
-body:has(#tab-team.active) #installBox { display: none; }
 /* Links in a sentence: more room to tap, the lines stay where they are */
 .team-bus-note { margin-top: 16px; }
 .team-bus-note a { --room: calc((44px - 1.5em) / 2); display: inline-block; padding: var(--room) 4px; margin: calc(-1 * var(--room)) -4px; }
@@ -1813,7 +1854,7 @@ body:has(#tab-team.active) #installBox { display: none; }
 .team-msg { margin: 6px 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--warning-amber-light); color: #78350f; font-size: var(--text-sm); }
 .team-msg .btn { display: block; width: 100%; margin-block: 6px; }
 .team-msg ul { padding-left: 1.2em; }
-.team-error { color: var(--union-red-dark); font-weight: 600; }
+.team-error, .field-error { color: var(--union-red-dark); font-weight: 600; }
 .team-msg.team-error { background: var(--union-red-light); }
 .team-msg .team-link { margin-right: 16px; }
 
@@ -1846,7 +1887,7 @@ body:has(#tab-team.active) #installBox { display: none; }
 .team-slot-places select { flex: 1 1 10.5em; }
 .is-pair .team-slot-name { flex-basis: 8.5em; }
 .is-pair .team-slot-places { flex-basis: 22em; }
-.team-slot select[aria-invalid="true"] { border: 2px solid var(--union-red); }
+.team-slot select[aria-invalid="true"], #inviteCode[aria-invalid="true"] { border: 2px solid var(--union-red); }
 .team-slot select.team-declined { border-color: var(--gray-600); background: var(--warning-amber-light); }
 .team-replacement { flex: 1 0 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
 .team-replacement > .fold { flex: 1 0 100%; min-width: 0; }
@@ -2021,8 +2062,7 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
 .link-card-text span { font-size: var(--text-sm); color: var(--gray-600); }
 .link-card-chev { flex: none; width: 18px; height: 18px; color: var(--gray-500, #64748b); }
 #meMain .link-card { margin: 0 0 12px; }
-/* Ich: the own card on top, then one white list per group. The big install box stays away, the last row offers the same. */
-body:has(#tab-settings.active) .install-box { display: none; }
+/* Ich: the own card on top, then one white list per group */
 .me-card > summary { min-height: 80px; gap: 14px; padding-top: 10px; padding-bottom: 10px; }
 .me-card-avatar .avatar { width: 56px; height: 56px; font-size: 1.15rem; }
 .me-card-avatar { flex: none; display: flex; }
@@ -2285,15 +2325,6 @@ body:has(#tab-settings.active) .install-box { display: none; }
 .ask-actions { display: flex; gap: 10px; }
 .ask-actions .btn { flex: 1 1 0; width: auto; }
 
-/* The install hint on the start page */
-#trainingList .install-box { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
-#trainingList .install-box[hidden] { display: none; }
-#trainingList .install-box p { flex: 1; margin: 0; }
-/* With the install button the sentence says nothing more, so one narrow row is enough */
-#trainingList .install-box:has(#installBtn:not([hidden])) p { display: none; }
-#trainingList .install-box .install-actions { flex: 1; min-width: 0; margin: 0; }
-#trainingList .install-box:not(:has(#installBtn:not([hidden]))) .install-actions { flex: none; }
-#trainingList .install-box #installBtn { min-height: 44px; padding: 8px 12px; background: var(--union-white); color: var(--gray-700); border: 1px solid var(--gray-400); box-shadow: none; white-space: nowrap; }
 #trainingDetail .hall-chip { margin: 4px 0 0 -8px; }
 .attendance-when > summary, .manage-box > summary { display: flex; align-items: center; min-height: 44px; margin: 0; cursor: pointer; }
 .attendance-when > summary::after, .manage-box > summary::after { content: "+"; margin-left: auto; font-size: 1.25rem; line-height: 1; }
