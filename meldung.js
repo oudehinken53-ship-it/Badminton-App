@@ -128,8 +128,8 @@ function feedbackTime(seconds) {
 function renderFeedback() {
   const body = document.getElementById('feedbackBody');
   if (fb.sent) {
-    body.innerHTML = `<div class="pref-card"><p class="feedback-thanks"><strong>Danke!</strong> Deine Meldung ist bei den Admins angekommen.</p>
-      <button id="fbAgain" class="btn btn-secondary" type="button" style="width: 100%;">Noch etwas melden</button></div>`;
+    body.innerHTML = `<div class="detail-card feedback-form"><p class="feedback-thanks"><strong>Danke!</strong> Deine Meldung ist bei den Admins angekommen.</p>
+      <button id="fbAgain" class="btn btn-secondary btn-wide" type="button">Noch etwas melden</button></div>`;
     document.getElementById('fbAgain').addEventListener('click', () => {
       feedbackResetDraft();
       renderFeedback();
@@ -151,17 +151,17 @@ function renderFeedback() {
     <span>Letzte Fehlermeldung mitschicken: „${esc(fb.error.message)}“</span></label>` : '';
   body.innerHTML = `
     <p class="settings-note">Etwas klappt nicht, ist unklar, oder du hast eine Idee? Die Admins lesen jede Meldung.</p>
-    <div class="pref-card">
-      <fieldset class="settings-group"><legend class="feedback-label">Worum geht es?</legend><div class="segmented">${kinds}</div></fieldset>
-      <label for="fbText" class="feedback-label">Deine Nachricht</label>
-      <textarea id="fbText" class="feedback-text" rows="5" maxlength="${FEEDBACK_TEXT_MAX}" placeholder="z. B. Beim Zusagen kam eine Fehlermeldung"></textarea>
+    <div class="detail-card feedback-form">
+      <fieldset class="settings-group"><legend class="field-label">Worum geht es?</legend><div class="segmented">${kinds}</div></fieldset>
+      <label for="fbText" class="field-label">Deine Nachricht</label>
+      <textarea id="fbText" class="feedback-text field" rows="5" maxlength="${FEEDBACK_TEXT_MAX}" placeholder="z. B. Beim Zusagen kam eine Fehlermeldung"></textarea>
       <p class="settings-note feedback-hint">Lieber sprechen? Tipp im Textfeld auf das Mikrofon deiner Tastatur, dann wird aus deiner Sprache Text.</p>
       <div id="fbVoice"></div>
       ${errorBox}
       <details class="feedback-context"><summary>Wird automatisch mitgeschickt</summary><ul>${facts}</ul>
         <p class="settings-note">Damit finden die Admins einen Fehler schneller. Namen anderer und Zugangsdaten gehen nie mit.</p></details>
       ${raw}
-      <button id="fbSend" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;">Senden</button>
+      <button id="fbSend" class="btn btn-primary btn-wide" type="button">Senden</button>
     </div>`;
   const text = document.getElementById('fbText');
   text.value = fb.text;
@@ -214,14 +214,14 @@ function renderFeedbackVoice() {
     const seconds = (Date.now() - fb.startedAt) / 1000;
     box.innerHTML = `<div class="feedback-recording" role="status"><span class="feedback-dot" aria-hidden="true"></span>
       Aufnahme läuft <span id="fbClock">${feedbackTime(seconds)} / ${feedbackTime(FEEDBACK_MAX_SECONDS)}</span></div>
-      <button id="fbStop" class="btn btn-decline" type="button" style="width: 100%;">Aufnahme beenden</button>`;
+      <button id="fbStop" class="btn btn-decline btn-wide" type="button">Aufnahme beenden</button>`;
     document.getElementById('fbStop').addEventListener('click', () => fb.recorder && fb.recorder.stop());
     return;
   }
   if (fb.recording) {
-    box.innerHTML = `<p class="feedback-label">Deine Sprachnachricht (${feedbackTime(fb.recording.seconds)})</p>
-      <audio controls src="${fb.recording.url}" style="width: 100%;"></audio>
-      <button id="fbDiscard" class="btn btn-secondary" type="button" style="width: 100%; margin-top: 8px;">Löschen und neu aufnehmen</button>`;
+    box.innerHTML = `<p class="field-label">Deine Sprachnachricht (${feedbackTime(fb.recording.seconds)})</p>
+      <audio class="field" controls src="${fb.recording.url}"></audio>
+      <button id="fbDiscard" class="btn btn-secondary btn-wide" type="button">Löschen und neu aufnehmen</button>`;
     document.getElementById('fbDiscard').addEventListener('click', () => {
       feedbackDiscardRecording();
       feedbackDraftChanged();
@@ -229,7 +229,7 @@ function renderFeedbackVoice() {
     });
     return;
   }
-  box.innerHTML = `<button id="fbRecord" class="btn btn-secondary" type="button" style="width: 100%;">
+  box.innerHTML = `<button id="fbRecord" class="btn btn-secondary btn-wide" type="button">
       <svg class="i" aria-hidden="true"><use href="#i-mic"/></svg> Sprachnachricht aufnehmen</button>
     <p class="settings-note feedback-hint">Höchstens 2 Minuten. Nur Admins hören sie. Sie wird gelöscht, sobald die Meldung erledigt ist, spätestens nach 90 Tagen.</p>`;
   document.getElementById('fbRecord').addEventListener('click', startFeedbackRecording);
@@ -434,20 +434,20 @@ function feedbackEntryHtml(entry) {
   ].filter(Boolean).map(text => `<li>${text}</li>`).join('');
   const raw = c.test ? `<pre class="feedback-json">${esc(JSON.stringify(c.test, null, 1))}</pre>` : '';
   const audio = entry.hasAudio
-    ? `<div class="feedback-audio" data-audio="${esc(entry.feedbackId)}"><button class="btn btn-secondary" type="button" data-play="${esc(entry.feedbackId)}" style="width: 100%;">
+    ? `<div data-audio="${esc(entry.feedbackId)}"><button class="btn btn-secondary btn-wide" type="button" data-play="${esc(entry.feedbackId)}">
         <svg class="i" aria-hidden="true"><use href="#i-mic"/></svg> Sprachnachricht anhören (${feedbackTime(entry.audioSeconds)})</button></div>`
-    : entry.audioDeleted ? '<p class="settings-note">Die Sprachnachricht ist gelöscht.</p>' : '';
+    : entry.audioDeleted ? '<p>Die Sprachnachricht ist gelöscht.</p>' : '';
   const done = entry.status === 'DONE';
   const action = done
-    ? `<button class="btn btn-secondary" type="button" data-status="NEW" data-id="${esc(entry.feedbackId)}" style="width: 100%; margin-top: 8px;">Wieder öffnen</button>`
-    : `<button class="btn btn-primary" type="button" data-status="DONE" data-id="${esc(entry.feedbackId)}" data-has-audio="${entry.hasAudio}" style="width: 100%; margin-top: 8px;">Erledigt</button>`;
-  return `<div class="pref-card feedback-entry">
-    <p class="feedback-head"><span class="feedback-kind feedback-kind-${esc(entry.kind)}">${esc(kind)}</span> <strong>${esc(entry.playerName)}</strong>
-      <span class="feedback-date">${esc(feedbackWhen(entry.createdAt))}</span></p>
+    ? `<button class="btn btn-secondary btn-wide" type="button" data-status="NEW" data-id="${esc(entry.feedbackId)}">Wieder öffnen</button>`
+    : `<button class="btn btn-secondary btn-wide" type="button" data-status="DONE" data-id="${esc(entry.feedbackId)}" data-has-audio="${entry.hasAudio}">Erledigt</button>`;
+  return `<div class="orga-entry">
+    <strong>${esc(entry.playerName)}</strong>
+    <small>${esc(kind)} · ${esc(feedbackWhen(entry.createdAt))}</small>
     ${entry.text ? `<p class="feedback-message">${esc(entry.text)}</p>` : ''}
     ${audio}
     ${facts ? `<details class="feedback-context"><summary>Technik${c.test ? ' (Testmeldung)' : ''}</summary><ul>${facts}</ul>${raw}</details>` : ''}
-    ${done && entry.doneAt ? `<p class="settings-note">Erledigt ${esc(feedbackWhen(entry.doneAt))}${entry.doneBy ? ' von ' + esc(entry.doneBy) : ''}</p>` : ''}
+    ${done && entry.doneAt ? `<p>Erledigt ${esc(feedbackWhen(entry.doneAt))}${entry.doneBy ? ' von ' + esc(entry.doneBy) : ''}</p>` : ''}
     ${action}
   </div>`;
 }
@@ -459,9 +459,9 @@ function renderFeedbackInbox() {
   const count = document.getElementById('orgaMenuFeedbackCount');
   if (count) count.textContent = open.length > 0 ? `${open.length} neu` : 'Fehler, Fragen und Ideen';
   box.innerHTML = `
-    ${open.length ? open.map(feedbackEntryHtml).join('') : '<p class="settings-note">Keine offene Meldung.</p>'}
-    ${done.length ? `<details class="settings-section"><summary>Erledigt (${done.length})</summary><div class="settings-section-body">${done.map(feedbackEntryHtml).join('')}</div></details>` : ''}
-    <p class="settings-note">Sprachnachrichten werden beim Erledigen gelöscht, spätestens nach ${esc(keepDays)} Tagen. Der Text bleibt.</p>`;
+    ${open.length ? `<div class="orga-rows">${open.map(feedbackEntryHtml).join('')}</div>` : '<p class="detail-note">Keine offene Meldung.</p>'}
+    ${done.length ? `<div class="orga-rows"><details class="fold"><summary><span class="fold-text"><span>Erledigt</span><span class="fold-value">${done.length}</span></span></summary>${done.map(feedbackEntryHtml).join('')}</details></div>` : ''}
+    <p class="detail-note">Sprachnachrichten werden beim Erledigen gelöscht, spätestens nach ${esc(keepDays)} Tagen. Der Text bleibt.</p>`;
   box.querySelectorAll('[data-play]').forEach(btn => btn.addEventListener('click', () => playFeedbackAudio(btn.dataset.play)));
   box.querySelectorAll('[data-status]').forEach(btn => btn.addEventListener('click', () => setFeedbackStatus(btn)));
 }
@@ -483,7 +483,7 @@ async function playFeedbackAudio(feedbackId) {
       return;
     }
   }
-  holder.innerHTML = `<audio controls autoplay src="${url}" style="width: 100%;"></audio>`;
+  holder.innerHTML = `<audio class="field" controls autoplay src="${url}"></audio>`;
 }
 
 async function setFeedbackStatus(btn) {

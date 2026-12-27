@@ -181,7 +181,7 @@ function renderClaims() {
       <button type="button" class="btn btn-secondary claim-nav" data-claim-shift="1" aria-label="Nächstes Quartal"${isNewest ? ' disabled' : ''}>${ico('chev')}</button>
     </div>
 
-    <article class="session-card claim-sum">
+    <article class="detail-card claim-sum">
       <div class="claim-sum-row claim-sum-hours"><span>Stunden</span><strong>${esc(d.totalHours)}</strong></div>
       <div class="claim-sum-row"><span>Rechenbetrag</span><span>${esc(d.amountText)} €</span></div>
       ${p.waiver ? '<p class="settings-note">Du verzichtest auf die Auszahlung.</p>' : ''}
@@ -190,12 +190,12 @@ function renderClaims() {
       ${renderClaimStatus(d)}
     </article>
 
-    ${claimFold('sessions', count === 0 ? 'Trainings' : count === 1 ? '1 Training' : `${count} Trainings`, count === 0 ? 'keine' : off ? `${off} nicht geleitet` : 'alle geleitet',
+    <div class="orga-rows">${claimFold('sessions', count === 0 ? 'Trainings' : count === 1 ? '1 Training' : `${count} Trainings`, count === 0 ? 'keine' : off ? `${off} nicht geleitet` : 'alle geleitet',
       `${d.forms.map(renderClaimForm).join('')}<div class="claim-list">${sessions}</div>`)}
-    ${claimFold('activities', 'Weitere Einsätze', d.activities.length ? String(d.activities.length) : 'keine', `<div class="claim-list">${activities}</div>`)}
-    ${claim.activity === 'new' ? renderClaimActivityForm(null) : (d.editable ? '<button type="button" class="btn btn-secondary claim-add" data-claim-new>+ Einsatz hinzufügen</button>' : '')}
+    ${claimFold('activities', 'Weitere Einsätze', d.activities.length ? String(d.activities.length) : 'keine', `<div class="claim-list">${activities}</div>`)}</div>
+    ${claim.activity === 'new' ? `<div class="orga-rows">${renderClaimActivityForm(null)}</div>` : (d.editable ? '<button type="button" class="btn btn-secondary btn-wide" data-claim-new>+ Einsatz hinzufügen</button>' : '')}
 
-    ${renderClaimProfile(p)}
+    <div class="orga-rows">${renderClaimProfile(p)}</div>
   `;
   bindClaims(body);
   bindSignaturePad(body);
@@ -206,14 +206,14 @@ const claimFoldsOpen = new Set();
 
 function claimFold(key, title, value, inner, id = '') {
   return `
-    <details${id ? ` id="${id}"` : ''} class="settings-section claim-fold" data-claim-fold="${key}"${claimFoldsOpen.has(key) ? ' open' : ''}>
-      <summary><span class="me-row"><span>${esc(title)}</span><span class="settings-section-value">${esc(value)}</span></span></summary>
-      <div class="settings-section-body">${inner}</div>
+    <details${id ? ` id="${id}"` : ''} class="fold" data-claim-fold="${key}"${claimFoldsOpen.has(key) ? ' open' : ''}>
+      <summary><span class="fold-text"><span>${esc(title)}</span><span class="fold-value">${esc(value)}</span></span></summary>
+      ${inner}
     </details>`;
 }
 
 function renderClaimForm(form) {
-  const title = claim.data.forms.length > 1 || form.form !== 'UNLICENSED' ? `<p class="claim-form-title">${esc(CLAIM_FORM_TITLES[form.form] || form.form)}</p>` : '';
+  const title = claim.data.forms.length > 1 || form.form !== 'UNLICENSED' ? `<p class="detail-label">${esc(CLAIM_FORM_TITLES[form.form] || form.form)}</p>` : '';
   const lines = form.lines.filter(line => line.count > 0).map(line =>
     `<li><span>${esc(line.count)} × ${esc(TRAINER_KIND_TEXT[line.kind] || line.kind)}${line.perUnit ? ` zu je ${esc(line.perUnit)} Std.` : ''}</span><span>${esc(line.hours)} Std.</span></li>`).join('');
   return `${title}<ul class="claim-lines">${lines}</ul>
@@ -230,13 +230,13 @@ function renderClaimSession(s) {
   const editable = claimSessionEditable(s);
   const time = s.startLocal ? `${s.startLocal}${s.endLocal ? '–' + s.endLocal : ''}` : '';
   const changed = s.adjusted ? ` <span class="claim-changed">statt ${esc(claimHours(s.standardMinutes))}</span>` : '';
-  const reason = s.adjusted && s.reason ? `<p class="team-note">${esc(s.reason)}</p>` : '';
+  const reason = s.adjusted && s.reason ? `<p class="detail-note">${esc(s.reason)}</p>` : '';
   const form = claim.adjust === s.refId ? `
     <div class="claim-form">
-      <label class="claim-label" for="claimMinutes">Dauer</label>
-      <select id="claimMinutes" class="demo-selector">${claimDurationOptions(s.minutes)}</select>
-      <label class="claim-label" for="claimReason">Grund (freiwillig)</label>
-      <input id="claimReason" class="demo-selector" type="text" maxlength="200" autocomplete="off" value="${esc(s.adjusted ? s.reason : '')}" placeholder="z. B. Turniervorbereitung">
+      <label class="field-label" for="claimMinutes">Dauer</label>
+      <select id="claimMinutes" class="field">${claimDurationOptions(s.minutes)}</select>
+      <label class="field-label" for="claimReason">Grund (freiwillig)</label>
+      <input id="claimReason" class="field" type="text" maxlength="200" autocomplete="off" value="${esc(s.adjusted ? s.reason : '')}" placeholder="z. B. Turniervorbereitung">
       <div class="claim-buttons">
         <button type="button" class="btn btn-primary" data-claim-adjust-save="${esc(s.refId)}">Speichern</button>
         ${s.adjusted ? `<button type="button" class="btn btn-secondary" data-claim-adjust-reset="${esc(s.refId)}">Wie geplant (${esc(claimHours(s.standardMinutes))})</button>` : ''}
@@ -247,7 +247,7 @@ function renderClaimSession(s) {
     <div class="claim-row${s.included ? '' : ' is-off'}">
       <div class="claim-row-main">
         <div><strong>${esc(claimDay(s.dateLocal))}</strong> ${esc(time)} ${esc(s.venue)}</div>
-        <div class="team-note">${esc(s.label)}${s.included ? ` · ${esc(claimHours(s.minutes))}${changed}` : ' · nicht geleitet'}</div>
+        <div class="detail-note">${esc(s.label)}${s.included ? ` · ${esc(claimHours(s.minutes))}${changed}` : ' · nicht geleitet'}</div>
         ${reason}
       </div>
       <div class="claim-row-actions">
@@ -265,7 +265,7 @@ function renderClaimActivity(a) {
     <div class="claim-row">
       <div class="claim-row-main">
         <div><strong>${esc(claimDay(a.dateLocal))}</strong> ${esc(a.kindLabel)} · ${esc(claimHours(a.minutes))}</div>
-        ${a.note ? `<div class="team-note">${esc(a.note)}</div>` : ''}
+        ${a.note ? `<div class="detail-note">${esc(a.note)}</div>` : ''}
       </div>
       ${editable ? `<div class="claim-row-actions">
         <button type="button" class="btn btn-secondary claim-small" data-claim-edit="${esc(a.activityId)}">Ändern</button>
@@ -282,14 +282,14 @@ function renderClaimActivityForm(a) {
   const kinds = Object.keys(TRAINER_KIND_TEXT).map(k => `<option value="${k}"${k === kind ? ' selected' : ''}>${esc(TRAINER_KIND_TEXT[k])}</option>`).join('');
   return `
     <div class="claim-row claim-form" data-claim-form="${a ? esc(a.activityId) : 'new'}">
-      <label class="claim-label" for="claimActDate">Datum</label>
-      <input id="claimActDate" class="demo-selector" type="date" min="${esc(min)}" max="${esc(max)}" value="${esc(a ? a.dateLocal : max)}">
-      <label class="claim-label" for="claimActKind">Art</label>
-      <select id="claimActKind" class="demo-selector">${kinds}</select>
-      <label class="claim-label" for="claimActMinutes">Dauer</label>
-      <select id="claimActMinutes" class="demo-selector">${claimDurationOptions(a ? a.minutes : 240)}</select>
-      <label class="claim-label" for="claimActNote">Notiz <span id="claimActNoteHint">${kind === 'OTHER' ? '(Pflicht)' : '(freiwillig)'}</span></label>
-      <input id="claimActNote" class="demo-selector" type="text" maxlength="200" autocomplete="off" value="${esc(a ? a.note : '')}" placeholder="z. B. Bezirksliga gegen SV Musterdorf">
+      <label class="field-label" for="claimActDate">Datum</label>
+      <input id="claimActDate" class="field" type="date" min="${esc(min)}" max="${esc(max)}" value="${esc(a ? a.dateLocal : max)}">
+      <label class="field-label" for="claimActKind">Art</label>
+      <select id="claimActKind" class="field">${kinds}</select>
+      <label class="field-label" for="claimActMinutes">Dauer</label>
+      <select id="claimActMinutes" class="field">${claimDurationOptions(a ? a.minutes : 240)}</select>
+      <label class="field-label" for="claimActNote">Notiz <span id="claimActNoteHint">${kind === 'OTHER' ? '(Pflicht)' : '(freiwillig)'}</span></label>
+      <input id="claimActNote" class="field" type="text" maxlength="200" autocomplete="off" value="${esc(a ? a.note : '')}" placeholder="z. B. Bezirksliga gegen SV Musterdorf">
       <div class="claim-buttons">
         <button type="button" class="btn btn-primary" data-claim-activity-save>Speichern</button>
         <button type="button" class="btn btn-secondary" data-claim-cancel>Abbrechen</button>
@@ -301,25 +301,25 @@ function renderClaimProfile(p) {
   const name = `${p.firstName || ''} ${p.lastName || ''}`.trim();
   return `${claimFold('profile', 'Meine Abrechnungsdaten', p.complete ? 'vollständig' : 'Anschrift fehlt', `<div class="claim-profile">
       <p class="settings-note">Nur für die Abrechnung. Name aus deinem Profil: ${esc(name)}.</p>
-      <label class="claim-label" for="claimStreet">Straße und Hausnummer</label>
-      <input id="claimStreet" class="demo-selector" type="text" maxlength="100" autocomplete="street-address" value="${esc(p.street)}">
+      <label class="field-label" for="claimStreet">Straße und Hausnummer</label>
+      <input id="claimStreet" class="field" type="text" maxlength="100" autocomplete="street-address" value="${esc(p.street)}">
       <div class="claim-pair">
-        <div><label class="claim-label" for="claimPostal">PLZ</label>
-          <input id="claimPostal" class="demo-selector" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" value="${esc(p.postalCode)}"></div>
-        <div><label class="claim-label" for="claimCity">Ort</label>
-          <input id="claimCity" class="demo-selector" type="text" maxlength="60" autocomplete="address-level2" value="${esc(p.city)}"></div>
+        <div><label class="field-label" for="claimPostal">PLZ</label>
+          <input id="claimPostal" class="field" type="text" inputmode="numeric" maxlength="5" autocomplete="postal-code" value="${esc(p.postalCode)}"></div>
+        <div><label class="field-label" for="claimCity">Ort</label>
+          <input id="claimCity" class="field" type="text" maxlength="60" autocomplete="address-level2" value="${esc(p.city)}"></div>
       </div>
-      <label class="claim-label" for="claimIban">IBAN (freiwillig)</label>
+      <label class="field-label" for="claimIban">IBAN (freiwillig)</label>
       ${p.ibanMasked ? `<p class="settings-note claim-masked">Gespeichert: <strong>${esc(p.ibanMasked)}</strong>. Zum Ändern neu eingeben.</p>` : ''}
-      <input id="claimIban" class="demo-selector" type="text" maxlength="42" autocomplete="off" spellcheck="false" placeholder="${p.ibanMasked ? 'neue IBAN' : 'DE…'}" value="">
+      <input id="claimIban" class="field" type="text" maxlength="42" autocomplete="off" spellcheck="false" placeholder="${p.ibanMasked ? 'neue IBAN' : 'DE…'}" value="">
       ${p.ibanMasked ? '<label class="claim-toggle"><input id="claimIbanRemove" type="checkbox"> Gespeicherte IBAN und BIC entfernen</label>' : ''}
-      <label class="claim-label" for="claimBic">BIC (freiwillig)</label>
-      <input id="claimBic" class="demo-selector" type="text" maxlength="11" autocomplete="off" spellcheck="false" value="${esc(p.bic)}">
-      <p class="claim-label">Vorgaben des Vereins</p>
+      <label class="field-label" for="claimBic">BIC (freiwillig)</label>
+      <input id="claimBic" class="field" type="text" maxlength="11" autocomplete="off" spellcheck="false" value="${esc(p.bic)}">
+      <p class="field-label">Vorgaben des Vereins</p>
       <label class="claim-toggle claim-fixed"><input type="checkbox" checked disabled> Ich verzichte ausdrücklich auf den Anspruch auf Vergütung bzw. des Aufwandsersatzes.</label>
       <label class="claim-toggle claim-fixed"><input type="checkbox" checked disabled> Steuerbefreiung nach § 3 Nr. 26 EStG in der gesamten Höhe von ${esc(p.taxExemption ? p.taxExemption.maxText : '3.300,00')} €</label>
       <p class="settings-note">Die IBAN zeigt die App nach dem Speichern nur noch als *** und die letzten vier Zeichen. Vollständig steht sie nur auf dem Beleg.</p>
-      <button type="button" class="btn btn-primary claim-wide" data-claim-profile-save>Abrechnungsdaten speichern</button>
+      <button type="button" class="btn btn-primary btn-wide" data-claim-profile-save>Abrechnungsdaten speichern</button>
       </div>`, 'claimProfile')}
     ${claimFold('signature', 'Meine Unterschrift', claim.signature ? 'gespeichert' : 'noch keine', renderSignatureBox())}`;
 }
@@ -529,7 +529,7 @@ function claimFrame(html) {
 
 function claimPdfButtons(claims) {
   return claims.filter(c => c.hasPdf).map(c =>
-    `<button type="button" class="btn btn-secondary claim-wide" data-claim-pdf="${esc(c.claimId)}">PDF herunterladen${claims.length > 1 ? ` (${esc(CLAIM_FORM_TITLES[c.form] || c.form)})` : ''}</button>`).join('');
+    `<button type="button" class="btn btn-secondary btn-wide" data-claim-pdf="${esc(c.claimId)}">PDF herunterladen${claims.length > 1 ? ` (${esc(CLAIM_FORM_TITLES[c.form] || c.form)})` : ''}</button>`).join('');
 }
 
 function renderClaimStatus(d) {
@@ -542,13 +542,13 @@ function renderClaimStatus(d) {
     inner = (incomplete ? '<p class="claim-hint" role="status">Das Einreichen wurde unterbrochen, ein Beleg fehlt noch. Bitte noch einmal unterschreiben.</p>' : '') + frozen.map(c => `
       <div class="claim-sum-row"><span>${frozen.length > 1 ? esc(CLAIM_FORM_TITLES[c.form] || c.form) + ': ' : ''}${esc(CLAIM_STATUS_TEXT[c.status])}</span>${frozen.length > 1 ? `<strong>${esc(c.amountText)} €</strong>` : ''}</div>
       <p class="settings-note">${esc(c.totalHours)} Std. · eingereicht am ${esc(claimWhen(c.submittedAt))}${c.approvedAt ? ` · gegengezeichnet am ${esc(claimWhen(c.approvedAt))}` : ''}</p>`).join('') +
-      '<button type="button" class="btn btn-secondary claim-wide" data-claim-page="sign">' + (incomplete ? 'Einreichen abschließen' : 'Beleg ansehen') + '</button>' +
-      (frozen.every(c => c.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') +
+      '<button type="button" class="btn btn-secondary btn-wide" data-claim-page="sign">' + (incomplete ? 'Einreichen abschließen' : 'Beleg ansehen') + '</button>' +
+      (frozen.every(c => c.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary btn-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') +
       claimPdfButtons(frozen);
   } else if (d.quarterOver) {
     const late = d.today > d.deadlines.trainer;
     inner = `${late ? `<p class="claim-hint">Die Frist war der ${esc(germanDate(d.deadlines.trainer))}. Bitte jetzt prüfen und unterschreiben.</p>` : ''}
-      <button type="button" class="btn btn-primary claim-wide" data-claim-page="sign">Beleg prüfen</button>
+      <button type="button" class="btn btn-primary btn-wide" data-claim-page="sign">Beleg prüfen</button>
       <p class="settings-note">Unterschreiben kommt erst nach der Vorschau.</p>`;
   } else {
     inner = `<p class="settings-note">Unterschreiben und Einreichen geht ab dem ${esc(germanDate(claimDayAfter(d.quarter.to)))}.</p>`;
@@ -621,29 +621,29 @@ function renderClaimSignPage() {
   const pv = claim.preview;
   const forms = pv.forms.map(f => `
     ${pv.forms.length > 1 ? `<h3 class="team-sub">${esc(CLAIM_FORM_TITLES[f.form] || f.form)}</h3>` : ''}
-    <p class="settings-note">${esc(CLAIM_STATUS_TEXT[f.status] || f.status)} · ${esc(f.totalHours)} Std. · ${esc(f.amountText)} €</p>
+    <p class="settings-note">${esc(CLAIM_STATUS_TEXT[f.status] || f.status)} · ${esc(f.totalHours)} Std. · ${esc(f.amountText)}&nbsp;€</p>
     ${claimFrame(f.html)}`).join('');
   // Eine fehlende Unterschrift ist kein Umweg: das Feld dafür steht unter der Vorschau
   const open = pv.problems.filter(p => p !== 'SIGNATURE_MISSING');
   const problems = open.length
     ? `<div class="claim-hint" role="status"><strong>Unterschreiben geht noch nicht:</strong><ul>${open.map(p => `<li>${esc(CLAIM_PROBLEM_TEXT[p] || p)}</li>`).join('')}</ul>
-      ${open.includes('PROFILE_INCOMPLETE') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-fix-profile>Anschrift eintragen</button>' : ''}</div>` : '';
+      ${open.includes('PROFILE_INCOMPLETE') ? '<button type="button" class="btn btn-secondary btn-wide" data-claim-fix-profile>Anschrift eintragen</button>' : ''}</div>` : '';
   const draw = pv.problems.includes('SIGNATURE_MISSING') ? `
-    <article class="session-card claim-form">
+    <article class="detail-card claim-form">
       <h3 class="claim-card-title">Deine Unterschrift fehlt noch</h3>
       ${renderSignatureBox()}
     </article>` : '';
   const sign = pv.canSubmit ? `
-    <article class="session-card claim-form">
-      <label class="claim-label" for="claimPlace">Ort</label>
-      <input id="claimPlace" class="demo-selector" type="text" maxlength="60" autocomplete="address-level2" value="${esc(pv.placeDefault)}">
-      <p class="claim-label">Deine gespeicherte Unterschrift</p>
+    <article class="detail-card claim-form">
+      <label class="field-label" for="claimPlace">Ort</label>
+      <input id="claimPlace" class="field" type="text" maxlength="60" autocomplete="address-level2" value="${esc(pv.placeDefault)}">
+      <p class="field-label">Deine gespeicherte Unterschrift</p>
       ${claimSignatureImg(claim.signature)}
       <label class="claim-toggle"><input id="claimConfirm" type="checkbox"> Ich bestätige, dass die Angaben stimmen.</label>
-      <button type="button" class="btn btn-primary claim-wide" data-claim-submit disabled>Mit meiner gespeicherten Unterschrift unterschreiben</button>
+      <button type="button" class="btn btn-primary btn-wide" data-claim-submit disabled>Mit meiner gespeicherten Unterschrift unterschreiben</button>
       <p class="settings-note">Danach ist das Quartal eingefroren. Bis zur Gegenzeichnung kannst du den Beleg zurückziehen.</p>
     </article>` : '';
-  const frozen = pv.frozen ? (pv.forms.every(f => f.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary claim-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') + claimPdfButtons(pv.forms) : '';
+  const frozen = pv.frozen ? (pv.forms.every(f => f.status === 'SUBMITTED') ? '<button type="button" class="btn btn-secondary btn-wide" data-claim-withdraw>Zurückziehen und ändern</button>' : '') + claimPdfButtons(pv.forms) : '';
   return `
     <button type="button" class="btn btn-secondary claim-small" data-claim-overview>${ico('back')} Übersicht</button>
     <h3 class="team-sub">Beleg ${pv.quarter.quarter}. Quartal ${pv.quarter.year}</h3>
@@ -656,10 +656,9 @@ function renderClaimSignPage() {
 function renderClaimReviewPage() {
   const rv = claim.review;
   const row = c => `
-    <button type="button" class="team-row claim-review-row" data-claim-page="doc:${esc(c.claimId)}">
-      <span><strong>${esc(c.name)}</strong>${c.outsideApp ? ' <span class="team-chip">eigene Abrechnung</span>' : ''}<br>
-        <span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)}, ${esc(c.amountText)} €<br>${claimReviewNote(c)}${c.incomplete ? ' · unvollständig' : ''}</span></span>
-      ${ico('chev')}
+    <button type="button" class="orga-menu-item" data-claim-page="doc:${esc(c.claimId)}">${esc(c.name)}
+      <span>${esc(CLAIM_FORM_TITLES[c.form] || c.form)}, ${esc(c.amountText)} €${c.outsideApp ? ' · eigene Abrechnung' : ''}</span>
+      <span>${claimReviewNote(c)}${c.incomplete ? ' · unvollständig' : ''}</span>
     </button>`;
   const sendRow = (c, sent) => `<div class="claim-sent-row">${row(c)}
       <button type="button" class="btn btn-secondary" data-claim-sent="${esc(c.claimId)}" data-sent="${sent}" aria-label="${esc(c.name)}, ${esc(CLAIM_FORM_TITLES[c.form] || c.form)}: ${sent ? 'als verschickt markieren' : 'doch nicht verschickt'}">${sent ? 'Verschickt' : 'Zurück'}</button></div>`;
@@ -671,7 +670,7 @@ function renderClaimReviewPage() {
   const rowsHtml = group('Zu prüfen', ['SUBMITTED'], row) +
     group('Versand offen', ['APPROVED'], c => sendRow(c, true)) +
     group('Verschickt', ['SENT'], c => sendRow(c, false)) +
-    group('Beim Trainer', ['DRAFT', 'NEW'], c => `<div class="team-row claim-review-row"><span><strong>${esc(c.name)}</strong><br><span class="team-note">${esc(CLAIM_FORM_TITLES[c.form] || c.form)}${c.returnReason ? ' · zurückgeschickt' : ' · noch nicht eingereicht'}</span></span></div>`) ||
+    group('Beim Trainer', ['DRAFT', 'NEW'], c => `<div class="orga-entry"><strong>${esc(c.name)}</strong><small>${esc(CLAIM_FORM_TITLES[c.form] || c.form)}${c.returnReason ? ' · zurückgeschickt' : ' · noch nicht eingereicht'}</small></div>`) ||
     '<p class="settings-note">Noch kein Beleg für dieses Quartal.</p>';
   const missing = rv.missing.length
     ? `<h3 class="orga-group-title">Noch nicht eingereicht (${rv.missing.length})</h3><p class="settings-note">${rv.missing.map(m => esc(m.name) + (m.outsideApp ? ' (eigene Abrechnung)' : '')).join(', ')}</p>` : '';
@@ -702,26 +701,26 @@ function renderClaimDocPage() {
   return `
     <button type="button" class="btn btn-secondary claim-small" data-claim-page="review">${ico('back')} Prüfliste</button>
     <h3 class="team-sub">${esc(doc.name || '')} · ${esc(CLAIM_FORM_TITLES[doc.form] || doc.form)}</h3>
-    <p class="settings-note">${esc(CLAIM_STATUS_TEXT[doc.status] || doc.status)} · ${esc(doc.totalHours)} Std. · ${esc(doc.amountText)} €</p>
+    <p class="settings-note">${esc(CLAIM_STATUS_TEXT[doc.status] || doc.status)} · ${esc(doc.totalHours)} Std. · ${esc(doc.amountText)}&nbsp;€</p>
     ${doc.incomplete ? `<p class="claim-hint" role="status">${esc(CLAIM_STEP4_ERRORS.CLAIM_INCOMPLETE)}</p>` : ''}
     ${claimFrame(doc.html)}
     ${canApprove ? `
-    <article class="session-card claim-form">
+    <article class="detail-card claim-form">
       ${claim.signature ? claimSignatureImg(claim.signature) : '<p class="claim-hint">Bitte erst unter Ich → Meine Abrechnung bei „Meine Unterschrift“ eine Unterschrift speichern.</p>'}
-      <label class="claim-label" for="claimHeadPlace">Ort</label>
-      <input id="claimHeadPlace" class="demo-selector" type="text" maxlength="60" value="Wietmarschen">
-      <button type="button" class="btn btn-primary claim-wide" data-claim-approve="${esc(doc.claimId)}"${claim.signature ? '' : ' disabled'}>Sachlich richtig: gegenzeichnen</button>
+      <label class="field-label" for="claimHeadPlace">Ort</label>
+      <input id="claimHeadPlace" class="field" type="text" maxlength="60" value="Wietmarschen">
+      <button type="button" class="btn btn-primary btn-wide" data-claim-approve="${esc(doc.claimId)}"${claim.signature ? '' : ' disabled'}>Sachlich richtig: gegenzeichnen</button>
     </article>` : ''}
     ${canReturn ? `
-    <details class="orga-details">
+    <div class="orga-rows"><details class="fold">
       <summary>Zurückschicken</summary>
-      <label class="claim-label" for="claimReturnReason">Was ist zu ändern?</label>
-      <input id="claimReturnReason" class="demo-selector" type="text" maxlength="300" autocomplete="off" placeholder="z. B. Heimspiel am 14.03. fehlt">
-      <button type="button" class="btn btn-secondary claim-wide" data-claim-return="${esc(doc.claimId)}">An den Trainer zurückschicken</button>
-    </details>` : ''}
+      <label class="field-label" for="claimReturnReason">Was ist zu ändern?</label>
+      <input id="claimReturnReason" class="field" type="text" maxlength="300" autocomplete="off" placeholder="z. B. Heimspiel am 14.03. fehlt">
+      <button type="button" class="btn btn-secondary btn-wide" data-claim-return="${esc(doc.claimId)}">An den Trainer zurückschicken</button>
+    </details></div>` : ''}
     ${claimPdfButtons([doc])}
     ${doc.status === 'APPROVED' ? `<p class="claim-hint" role="status">Versand offen: PDF herunterladen, per Mail an die Geschäftsstelle schicken, dann hier bestätigen.</p>
-    <button type="button" class="btn btn-primary claim-wide" data-claim-sent="${esc(doc.claimId)}" data-sent="true">Als verschickt markieren</button>` : ''}`;
+    <button type="button" class="btn btn-primary btn-wide" data-claim-sent="${esc(doc.claimId)}" data-sent="true">Als verschickt markieren</button>` : ''}`;
 }
 
 // Erst nach der Antwort des Servers zeigt die Seite den neuen Stand

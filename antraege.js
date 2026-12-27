@@ -72,24 +72,24 @@ async function openAchvForm(box, options) {
   const tournament = options.kind === 'TOURNAMENT';
   const today = berlinToday();
   const title = tournament ? 'Turnier eintragen' : `Einsatz ${isAdmin ? 'eintragen' : 'vorschlagen'}`;
-  const members = options.members ? `<label class="feedback-label" for="achvMember">Mitglied</label>
-      <select id="achvMember" class="demo-selector"><option value="">Bitte wählen</option>${options.members.map(m => `<option value="${esc(m.playerId)}">${esc(m.name)}</option>`).join('')}</select>` : '';
-  box.innerHTML = `<form class="pref-card achv-form" novalidate>
-      <h3 class="player-card-title">${title}${options.playerName ? ` für ${esc(options.playerName)}` : ''}</h3>
+  const members = options.members ? `<label class="field-label" for="achvMember">Mitglied</label>
+      <select id="achvMember" class="field"><option value="">Bitte wählen</option>${options.members.map(m => `<option value="${esc(m.playerId)}">${esc(m.name)}</option>`).join('')}</select>` : '';
+  box.innerHTML = `<form class="detail-card achv-form" novalidate>
+      <h3 class="detail-label">${title}${options.playerName ? ` für ${esc(options.playerName)}` : ''}</h3>
       <p class="settings-note">${tournament
         ? 'Ranglisten-, Hobby- und Vereinsturniere zählen. Mannschaftsspieltage nicht.'
         : 'Etwas, das dem Verein geholfen hat, zum Beispiel Grillen beim Kinderfest oder Aufbau beim Vereinsturnier.'}</p>
       ${members}
-      <label class="feedback-label" for="achvTitle">${tournament ? 'Name des Turniers' : 'Was wurde gemacht?'}</label>
-      <input id="achvTitle" class="demo-selector" type="text" maxlength="80" autocomplete="off">
-      <label class="feedback-label" for="achvDate">Datum</label>
-      <input id="achvDate" class="demo-selector" type="date" min="${today.substring(0, 4)}-01-01" max="${today}">
-      ${tournament ? `<label class="feedback-label" for="achvPlace">Ort (freiwillig)</label>
-      <input id="achvPlace" class="demo-selector" type="text" maxlength="60" autocomplete="off">
-      <label class="feedback-label" for="achvLink">Link zum Turnier (freiwillig)</label>
-      <input id="achvLink" class="demo-selector" type="url" maxlength="300" inputmode="url" placeholder="https://" autocomplete="off">` : ''}
+      <label class="field-label" for="achvTitle">${tournament ? 'Name des Turniers' : 'Was wurde gemacht?'}</label>
+      <input id="achvTitle" class="field" type="text" maxlength="80" autocomplete="off">
+      <label class="field-label" for="achvDate">Datum</label>
+      <input id="achvDate" class="field" type="date" min="${today.substring(0, 4)}-01-01" max="${today}">
+      ${tournament ? `<label class="field-label" for="achvPlace">Ort (freiwillig)</label>
+      <input id="achvPlace" class="field" type="text" maxlength="60" autocomplete="off">
+      <label class="field-label" for="achvLink">Link zum Turnier (freiwillig)</label>
+      <input id="achvLink" class="field" type="url" maxlength="300" inputmode="url" placeholder="https://" autocomplete="off">` : ''}
       <p class="settings-note">${isAdmin ? 'Als Admin trägst du direkt ein, es zählt sofort.' : 'Ein Admin gibt den Eintrag frei, erst dann zählt er.'}</p>
-      <div class="profile-request-actions">
+      <div class="player-actions">
         <button class="btn btn-secondary" type="button" data-achv-cancel>Abbrechen</button>
         <button class="btn btn-primary" type="submit">${isAdmin ? 'Eintragen' : 'Zur Freigabe einreichen'}</button>
       </div>
@@ -124,7 +124,7 @@ function lockAchvFields(form, locked) {
     note.dataset.achvUnclear = '';
     note.setAttribute('role', 'status');
     note.textContent = 'Noch unklar, ob der Eintrag angekommen ist. Schick ihn unverändert noch einmal ab, er kommt nur einmal an. Ändern kannst du ihn danach.';
-    form.querySelector('.profile-request-actions')?.before(note);
+    form.querySelector('.player-actions')?.before(note);
   }
   if (!locked) note?.remove();
 }
@@ -244,25 +244,25 @@ async function openAchvInbox() {
 
 function achvEntryHtml(c) {
   const kind = ACHV_KIND_LABELS[c.kind] || c.kind;
-  const link = /^https:\/\//.test(c.link || '') ? `<div class="profile-request-change"><a href="${esc(c.link)}" target="_blank" rel="noopener noreferrer">Link zum Turnier</a></div>` : '';
-  const by = c.forSelf ? '' : `<div class="profile-request-change">${c.status === 'SUBMITTED' ? 'Vorgeschlagen' : 'Eingetragen'} von ${esc(c.proposedBy)}</div>`;
+  const link = /^https:\/\//.test(c.link || '') ? `<p><a href="${esc(c.link)}" target="_blank" rel="noopener noreferrer">Link zum Turnier</a></p>` : '';
+  const by = c.forSelf ? '' : `<p>${c.status === 'SUBMITTED' ? 'Vorgeschlagen' : 'Eingetragen'} von ${esc(c.proposedBy)}</p>`;
   const label = esc(`${kind} ${c.title}, ${c.playerName}`);
-  const reason = hint => `<input class="demo-selector" type="text" maxlength="200" data-achv-reason placeholder="${hint}" aria-label="Grund: ${label}">`;
+  const reason = hint => `<input class="field" type="text" maxlength="200" data-achv-reason placeholder="${hint}" aria-label="Grund: ${label}">`;
   let actions = '';
   if (c.status === 'SUBMITTED') {
     // The reason only appears after Ablehnen: approving is the common case (Design-Review 3.12, 12)
-    actions = `<div class="achv-reject-reason" hidden>${reason('Grund der Ablehnung, die Person sieht ihn')}</div><div class="profile-request-actions">
+    actions = `<div class="achv-reject-reason" hidden>${reason('Grund der Ablehnung, die Person sieht ihn')}</div><div class="player-actions">
         <button class="btn btn-confirm" type="button" data-achv-decide="APPROVE" aria-label="Freigeben: ${label}">Freigeben</button>
-        <button class="btn btn-decline" type="button" data-achv-decide="REJECT" aria-label="Ablehnen: ${label}">Ablehnen</button></div>`;
+        <button class="btn btn-secondary" type="button" data-achv-decide="REJECT" aria-label="Ablehnen: ${label}">Ablehnen</button></div>`;
   } else if (c.status === 'APPROVED') {
-    actions = `<details class="achv-undo"><summary>Zurücknehmen</summary>${reason('Grund, warum es nicht zählt')}
-        <button class="btn btn-decline" type="button" data-achv-decide="REJECT" aria-label="Zurücknehmen: ${label}">Eintrag zurücknehmen</button></details>`;
+    actions = `<details class="fold"><summary>Zurücknehmen</summary>${reason('Grund, warum es nicht zählt')}
+        <button class="btn btn-decline btn-wide" type="button" data-achv-decide="REJECT" aria-label="Zurücknehmen: ${label}">Eintrag zurücknehmen</button></details>`;
   }
-  const result = c.status === 'SUBMITTED' ? '' : `<div class="profile-request-change achv-status-${esc(c.status)}">${c.status === 'APPROVED' ? 'Zählt' : 'Abgelehnt'}${c.reason ? `: ${esc(c.reason)}` : ''}${c.decidedBy ? ` (${esc(c.decidedBy)})` : ''}</div>`;
-  return `<div class="profile-request" data-claim="${esc(c.claimId)}" data-status="${esc(c.status)}">
-      <div class="profile-request-name">${esc(c.playerName)}</div>
-      <div class="profile-request-change"><strong>${esc(kind)}:</strong> ${esc(c.title)}</div>
-      <div class="profile-request-change">${esc(formatDate(c.dateLocal))}${c.place ? `, ${esc(c.place)}` : ''}</div>
+  const result = c.status === 'SUBMITTED' ? '' : `<p class="achv-status-${esc(c.status)}">${c.status === 'APPROVED' ? 'Zählt' : 'Abgelehnt'}${c.reason ? `: ${esc(c.reason)}` : ''}${c.decidedBy ? ` (${esc(c.decidedBy)})` : ''}</p>`;
+  return `<div class="orga-entry" data-claim="${esc(c.claimId)}" data-status="${esc(c.status)}">
+      <strong>${esc(c.playerName)}</strong>
+      <p>${esc(kind)}: ${esc(c.title)}</p>
+      <p>${esc(formatDate(c.dateLocal))}${c.place ? `, ${esc(c.place)}` : ''}</p>
       ${link}${by}${result}${actions}
     </div>`;
 }
@@ -275,16 +275,16 @@ function renderAchvInbox(inbox) {
   // Nach einer Entscheidung wird die Liste neu gezeichnet: Gründe, die bei anderen Einträgen stehen, bleiben
   const typed = new Map([...box.querySelectorAll('[data-claim]')]
     .map(row => [`${row.dataset.claim}|${row.dataset.status}`, row.querySelector('[data-achv-reason]')?.value || '']));
-  const wasOpen = box.querySelector('.orga-details')?.open;
+  const wasOpen = box.querySelector('[data-achv-done]')?.open;
   const searched = box.querySelector('[data-achv-search]')?.value || '';
   box.innerHTML = `
-    <h3 class="profile-subtitle">Wartet auf Freigabe${inbox.open.length ? ` (${inbox.open.length})` : ''}</h3>
-    ${inbox.open.length ? inbox.open.map(achvEntryHtml).join('') : '<p class="settings-note">Kein offener Eintrag.</p>'}
-    ${inbox.decided.length ? `<details class="orga-details"><summary>Zuletzt entschieden (${inbox.decided.length})</summary>
-      <input class="demo-selector achv-search" type="search" data-achv-search placeholder="Name oder Titel suchen" aria-label="Entschiedene Einträge durchsuchen">
+    <h3 class="orga-group-title">Wartet auf Freigabe${inbox.open.length ? ` (${inbox.open.length})` : ''}</h3>
+    ${inbox.open.length ? `<div class="orga-rows">${inbox.open.map(achvEntryHtml).join('')}</div>` : '<p class="detail-note">Kein offener Eintrag.</p>'}
+    ${inbox.decided.length ? `<div class="orga-rows"><details class="fold" data-achv-done${wasOpen ? ' open' : ''}>
+      <summary><span class="fold-text"><span>Zuletzt entschieden</span><span class="fold-value">${inbox.decided.length}</span></span></summary>
+      <input class="field" type="search" data-achv-search placeholder="Name oder Titel suchen" aria-label="Entschiedene Einträge durchsuchen">
       <div data-achv-decided>${inbox.decided.map(achvEntryHtml).join('')}</div>
-      <p class="settings-note" data-achv-none hidden>Kein Eintrag passt zur Suche.</p></details>` : ''}`;
-  if (wasOpen && box.querySelector('.orga-details')) box.querySelector('.orga-details').open = true;
+      <p class="detail-note" data-achv-none hidden>Kein Eintrag passt zur Suche.</p></details></div>` : ''}`;
   box.querySelectorAll('[data-claim]').forEach(row => {
     const value = typed.get(`${row.dataset.claim}|${row.dataset.status}`);
     const input = row.querySelector('[data-achv-reason]');

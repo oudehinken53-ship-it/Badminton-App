@@ -19,11 +19,12 @@
     .help p { margin: 0 0 10px; }
     .help .back { display: inline-block; min-height: 44px; line-height: 44px; font-weight: 600; }
     .help .lead { font-size: 1.02rem; }
-    .formula { overflow-x: auto; padding: 12px; margin: 8px 0 12px; background: var(--gray-50, #f8fafc); border: 1px solid var(--gray-200, #e2e8f0); border-radius: 8px; }
-    .formula math { font-size: 1.15rem; }
-    .formula .label { display: block; font-size: 0.8rem; color: var(--gray-600, #475569); margin-bottom: 6px; font-weight: 600; }
+    .formula { overflow-x: auto; text-align: center; padding: 12px; margin: 8px 0 12px; background: var(--gray-50, #f8fafc); border: 1px solid var(--gray-200, #e2e8f0); border-radius: 8px; }
+    /* A long formula stands in pieces: where they do not fit side by side, the next one starts a new line */
+    .formula math { font-size: 1.15rem; margin: 2px 0; }
+    .formula .label { display: block; text-align: left; font-size: 0.8rem; color: var(--gray-600, #475569); margin-bottom: 6px; font-weight: 600; }
     .help table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    .help th, .help td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--gray-200, #e2e8f0); }
+    .help th, .help td { text-align: left; vertical-align: top; hyphens: auto; padding: 6px 8px; border-bottom: 1px solid var(--gray-200, #e2e8f0); }
     .help th { font-weight: 700; }
     .table-wrap { overflow-x: auto; }
     .note { font-size: 0.88rem; color: var(--gray-600, #475569); }
@@ -84,22 +85,22 @@
       <p>Gesucht sind die Werte <var>b</var> und <var>o</var> aller Personen der Staffel, für die dieser Ausdruck am größten wird:</p>
       <div class="formula" role="img" aria-label="Zielfunktion L">
         <span class="label">Passt zu den Ballpunkten</span>
-        <math display="block"><mi>L</mi><mo>=</mo><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>w</mi><mi>g</mi></msub><mo>·</mo><mi>c</mi><mo>·</mo><mo>[</mo><msub><mi>P</mi><mrow><mi>A</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><msub><mi>p</mi><mi>g</mi></msub><mo>+</mo><msub><mi>P</mi><mrow><mi>B</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo><mo>]</mo></math>
+        <math displaystyle="true"><mi>L</mi><mo>=</mo><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>w</mi><mi>g</mi></msub><mo>·</mo><mi>c</mi><mo form="infix">·</mo></math> <math displaystyle="true"><mo>[</mo><msub><mi>P</mi><mrow><mi>A</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><msub><mi>p</mi><mi>g</mi></msub></math> <math displaystyle="true"><mo form="infix">+</mo><msub><mi>P</mi><mrow><mi>B</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo><mo>]</mo></math>
         <span class="label">Vorwissen: ohne Daten liegt man in der Mitte</span>
-        <math display="block"><mo>−</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><msubsup><mi>b</mi><mi>i</mi><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>b</mi><mn>2</mn></msubsup></mrow></mfrac><mo>−</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><mfrac><msubsup><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>o</mi><mn>2</mn></msubsup></mrow></mfrac></math>
+        <math displaystyle="true"><mo>−</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><msubsup><mi>b</mi><mi>i</mi><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>b</mi><mn>2</mn></msubsup></mrow></mfrac></math> <math displaystyle="true"><mo form="infix">−</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><mfrac><msubsup><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>o</mi><mn>2</mn></msubsup></mrow></mfrac></math>
       </div>
       <p><var>P</var><sub>A,g</sub> und <var>P</var><sub>B,g</sub> sind die tatsächlichen Ballpunkte beider Seiten im Spiel <var>g</var>, über alle Sätze. Der erste Teil wird groß, wenn die Stärken die echten Ballpunkte gut erklären. Der zweite zieht Werte mit wenigen Spielen zur Mitte, damit ein einzelnes Spiel nicht alles bestimmt. Eine Einschätzung des Mannschaftsführers kommt in der Rechnung nicht vor. Sonst würde ein übernommener Vorschlag beim nächsten Mal als „unabhängige“ Meinung zurückkommen und sich selbst bestätigen.</p>
 
       <h3>5. Gewicht nach Alter</h3>
       <div class="formula" role="img" aria-label="w g gleich ein halb hoch Alter in Tagen durch 365">
-        <math display="block"><msub><mi>w</mi><mi>g</mi></msub><mo>=</mo><msup><mrow><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></mrow><mrow><mtext>Alter in Tagen</mtext><mo>/</mo><mn>365</mn></mrow></msup></math>
+        <math displaystyle="true"><msub><mi>w</mi><mi>g</mi></msub><mo form="infix">=</mo></math> <math displaystyle="true"><msup><mrow><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></mrow><mrow><mtext>Alter in Tagen</mtext><mo>/</mo><mn>365</mn></mrow></msup></math>
       </div>
       <p class="note">Ein Spiel von heute zählt 1, eins von vor einem Jahr 0,5, von vor zwei Jahren 0,25. Wer schon lange dabei ist, bekommt dadurch keinen Vorteil: Viele Spiele machen den Wert sicherer, nicht höher.</p>
 
       <h3>6. Anteil und Stufe, getrennt für Herren und Damen</h3>
       <p>Für die Anzeige wird jede Person mit dem Durchschnitt ihrer Gruppe verglichen. Gruppen sind Herreneinzel, Dameneinzel, Herrendoppel, Damendoppel, Mixed der Herren und Mixed der Damen. <var>r̄</var><sub>G</sub> ist der Durchschnitt aller, die in der Gruppe <var>G</var> gespielt haben:</p>
       <div class="formula" role="img" aria-label="s gleich 100 Prozent mal 1 durch 1 plus e hoch minus r minus Gruppendurchschnitt">
-        <math display="block"><msub><mi>s</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>%</mo><mo>·</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mo>(</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mover><mi>r</mi><mo>‾</mo></mover><mi>G</mi></msub><mo>)</mo></mrow></msup></mrow></mfrac></math>
+        <math displaystyle="true"><msub><mi>s</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>%</mo><mo form="infix">·</mo></math> <math displaystyle="true"><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mo>(</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mover><mi>r</mi><mo>‾</mo></mover><mi>G</mi></msub><mo>)</mo></mrow></msup></mrow></mfrac></math>
       </div>
       <p>Das ist der erwartete Anteil der Ballpunkte gegen einen durchschnittlichen Gegner der eigenen Gruppe. Die Stufe folgt aus festen Grenzen. Sie bleibt dadurch über Saisons vergleichbar und ändert sich nicht, nur weil die Staffel stärker oder schwächer besetzt ist:</p>
       <div class="table-wrap">
@@ -112,7 +113,7 @@
       <h3>7. Wie sicher die Stufe ist</h3>
       <p>Die Unsicherheit eines Werts folgt aus der Krümmung von Formel 4 an der Lösung, der Hesse-Matrix <var>H</var> (Laplace-Näherung). Gerechnet wird mit der ganzen Matrix, also mit den Abhängigkeiten zwischen Partnern und Gegnern. Für <var>r</var><sub>i,t</sub> = <var>b</var><sub>i</sub> + <var>o</var><sub>i,t</sub> ist <var>e</var> der Vektor mit einer 1 bei <var>b</var><sub>i</sub> und bei <var>o</var><sub>i,t</sub>:</p>
       <div class="formula" role="img" aria-label="SE gleich Wurzel aus e transponiert mal H invers mal e, Spanne r plus minus 1,2816 mal SE">
-        <math display="block"><mi>SE</mi><mo>=</mo><msqrt><mrow><msup><mi>e</mi><mo>⊤</mo></msup><msup><mi>H</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi>e</mi></mrow></msqrt><mo>,</mo><mspace width="1em"></mspace><mtext>Spanne: </mtext><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>±</mo><mn>1,2816</mn><mo>·</mo><mi>SE</mi></math>
+        <math displaystyle="true"><mi>SE</mi><mo>=</mo><msqrt><mrow><msup><mi>e</mi><mo>⊤</mo></msup><msup><mi>H</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi>e</mi></mrow></msqrt><mo>,</mo></math> <math displaystyle="true"><mtext>Spanne:&nbsp;</mtext><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math> <math displaystyle="true"><mo form="infix">±</mo><mn>1,2816</mn><mo>·</mo><mi>SE</mi></math>
       </div>
       <p>Die Spanne umfasst die mittleren 80 Prozent der Unsicherheit. Die App zeigt dazu ein Wort: <strong>recht sicher</strong>, wenn die Spanne höchstens zwei benachbarte Stufen umfasst, <strong>mittel</strong> bei drei Stufen, <strong>unsicher</strong> bei vier oder fünf.</p>
       <p class="note">Ehrlich gesagt: Bei unserer Datenmenge ist die Stufe für die meisten Personen unsicher. Fünf Stufen liegen auf der Skala nur etwa ±0,2 auseinander, eine Saison mit 5 bis 15 Spielen reicht selten für eine genaue Einordnung. Sicherer wird es mit jeder weiteren Saison und später mit Trainingsspielen.</p>

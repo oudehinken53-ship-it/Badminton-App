@@ -61,7 +61,7 @@
       </div>
     </div>
     <div id="personaWrap" style="display: none;">
-      <select id="personaSelect" class="demo-selector" aria-label="Benutzer-Profil umschalten">
+      <select id="personaSelect" aria-label="Benutzer-Profil umschalten">
         <option value="anna">Anna Meier (Spieler)</option>
         <option value="ben">Ben Schmidt (Spieler)</option>
         <option value="orga">Olaf Orga (Trainer)</option>
@@ -209,7 +209,7 @@
               </div>
               <div id="attendanceReasonWrap" hidden>
                 <label for="attendanceReason" class="field-label">Begründung der Korrektur:</label>
-                <input id="attendanceReason" type="text" maxlength="200" class="demo-selector field" placeholder="z. B. War laut Hallenbuch da">
+                <input id="attendanceReason" type="text" maxlength="200" class="field" placeholder="z. B. War laut Hallenbuch da">
               </div>
               <div id="attendanceBulk" class="attendance-bulk" hidden>
                 <button id="attendanceConfirmedBtn" class="btn btn-secondary" type="button"></button>
@@ -222,7 +222,7 @@
               <ul id="attendanceList" class="person-list" aria-live="polite"></ul>
               <details id="attendanceAddBox" class="fold">
                 <summary>Weitere Anwesende bestätigen</summary>
-                <input id="attendanceSearch" type="search" autocomplete="off" aria-label="Mitglied suchen" placeholder="Name suchen" class="demo-selector field">
+                <input id="attendanceSearch" type="search" autocomplete="off" aria-label="Mitglied suchen" placeholder="Name suchen" class="field">
                 <ul id="attendanceSearchResults" class="person-list"></ul>
               </details>
               <div class="attendance-meta">
@@ -250,7 +250,7 @@
               <p class="detail-label">Neuer Gast</p>
             </div>
             <div class="field-row">
-              <input id="guestName" type="text" maxlength="40" autocomplete="off" aria-label="Name des Gastes" placeholder="Name" class="demo-selector">
+              <input id="guestName" type="text" maxlength="40" autocomplete="off" aria-label="Name des Gastes" placeholder="Name">
               <button id="guestAddBtn" class="btn btn-confirm" type="button">Anmelden</button>
             </div>
             <div id="guestJoinNote" hidden>
@@ -271,7 +271,7 @@
             <details id="walkInBox" class="fold">
               <summary>Weiteres Mitglied eintragen</summary>
               <div class="field-row">
-                <select id="walkInSelect" aria-label="Person auswählen" class="demo-selector"></select>
+                <select id="walkInSelect" aria-label="Person auswählen"></select>
                 <button id="walkInBtn" class="btn btn-secondary" type="button">Eintragen</button>
               </div>
             </details>
@@ -281,15 +281,15 @@
               <div class="field-row">
                 <div>
                   <label for="editStart" class="field-label">Beginn:</label>
-                  <input id="editStart" type="time" class="demo-selector field">
+                  <input id="editStart" type="time" class="field">
                 </div>
                 <div>
                   <label for="editEnd" class="field-label">Ende:</label>
-                  <input id="editEnd" type="time" class="demo-selector field">
+                  <input id="editEnd" type="time" class="field">
                 </div>
               </div>
               <label for="editVenue" class="field-label">Halle:</label>
-              <select id="editVenue" class="demo-selector field"></select>
+              <select id="editVenue" class="field"></select>
               <button id="saveSessionBtn" class="btn btn-primary" type="button">Termin ändern</button>
             </details>
 
@@ -302,7 +302,7 @@
             <details id="cancelSessionBox" class="fold">
               <summary>Termin absagen</summary>
               <label for="cancelReason" class="field-label">Grund:</label>
-              <input id="cancelReason" type="text" maxlength="200" class="demo-selector field" placeholder="z. B. Halle gesperrt">
+              <input id="cancelReason" type="text" maxlength="200" class="field" placeholder="z. B. Halle gesperrt">
               <button id="cancelSessionBtn" class="btn btn-decline" type="button"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Termin absagen</button>
             </details>
           </details>
@@ -331,7 +331,7 @@
 
     <!-- Tab 3: Leaderboard (Jahreswertung) -->
     <section id="tab-leaderboard" class="tab-content">
-      <div class="ranking-tabs erfolge-switch" role="group" aria-label="Erfolge">
+      <div class="segmented" role="group" aria-label="Erfolge">
         <button type="button" data-erfolge="profile">Mein Fortschritt</button>
         <button type="button" data-erfolge="leaderboard">Ranglisten</button>
       </div>
@@ -342,18 +342,18 @@
       <p id="rankingInfo" class="info-text" hidden></p>
       <p id="probeHintRankings" class="probe-hint" hidden>Probelauf bis 31.12.: So sieht die Wertung ab Januar aus. Zählt nicht für die Wertung 2026.</p>
       <p id="rankingMe" class="ranking-me" role="status"></p>
-      <div id="rankingGroupTabs" class="ranking-tabs" hidden>
+      <div id="rankingGroupTabs" class="segmented" role="group" aria-label="Altersgruppe" hidden>
         <button type="button" data-group="ADULT">Erwachsene</button>
         <button type="button" data-group="YOUTH">Jugend</button>
       </div>
-      <div id="rankingTabs" class="ranking-tabs">
+      <div id="rankingTabs" class="line-tabs" role="group" aria-label="Rangliste">
         <button type="button" data-board="LEGACY">Saison 2026</button>
         <button type="button" data-board="MONTHLY">Monatscup</button>
         <button type="button" data-board="CONSISTENCY">Dauerbrenner-Cup</button>
         <button type="button" data-board="ANNUAL">Jahrescup</button>
       </div>
-      <label id="rankingMonthWrap" class="ranking-select" hidden>Monat: <select id="rankingMonth" class="demo-selector"></select></label>
-      <label id="rankingSeasonWrap" class="ranking-select" hidden>Saison: <select id="rankingSeason" class="demo-selector"></select></label>
+      <label id="rankingMonthWrap" class="ranking-select" hidden>Monat: <select id="rankingMonth"></select></label>
+      <label id="rankingSeasonWrap" class="ranking-select" hidden>Saison: <select id="rankingSeason"></select></label>
       <p id="rankingHint" class="ranking-hint"></p>
       <button type="button" class="ranking-archive-link" data-board="ARCHIVE">Historische Ranglisten <svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>
       <table class="leaderboard-table" aria-label="Rangliste">
@@ -382,7 +382,7 @@
 
     <section id="tab-profile" class="tab-content">
       <h2 class="section-title">Erfolge</h2>
-      <div class="ranking-tabs erfolge-switch" role="group" aria-label="Erfolge">
+      <div class="segmented" role="group" aria-label="Erfolge">
         <button type="button" data-erfolge="profile">Mein Fortschritt</button>
         <button type="button" data-erfolge="leaderboard">Ranglisten</button>
       </div>
@@ -435,22 +435,24 @@
           </div>
         </div>
         <div id="avatarBox" class="profile-avatar" hidden>
+          <!-- Stays below the header while the choices scroll, so that every tap can be seen (Runde E) -->
           <div class="profile-avatar-head">
             <span id="avatarPreview" class="profile-avatar-preview"></span>
             <div>
-              <p class="profile-avatar-title">Dein Maskottchen</p>
-              <p class="settings-note">Statt eines Fotos zeigt die App bei der Jugend dein Maskottchen. Alle Mitglieder sehen es neben deinem Namen.</p>
+              <p id="avatarTitle" class="profile-avatar-title">Dein Maskottchen</p>
+              <p id="avatarDirty" class="detail-note" role="status" hidden>Noch nicht gespeichert.</p>
             </div>
           </div>
-          <p class="profile-avatar-label" id="avatarFiguresLabel">Figur</p>
+          <p class="settings-note">Statt eines Fotos zeigt die App bei der Jugend dein Maskottchen. Alle Mitglieder sehen es neben deinem Namen.</p>
+          <p class="field-label" id="avatarFiguresLabel">Figur</p>
           <div id="avatarFigures" class="avatar-faces" role="radiogroup" aria-labelledby="avatarFiguresLabel"></div>
-          <p class="profile-avatar-label" id="avatarHeadsLabel">Frisur</p>
+          <p class="field-label" id="avatarHeadsLabel">Frisur</p>
           <div id="avatarHeads" class="avatar-faces" role="radiogroup" aria-labelledby="avatarHeadsLabel"></div>
-          <p class="profile-avatar-label" id="avatarHairsLabel">Haarfarbe</p>
+          <p class="field-label" id="avatarHairsLabel">Haarfarbe</p>
           <div id="avatarHairs" class="avatar-colors" role="radiogroup" aria-labelledby="avatarHairsLabel"></div>
-          <p class="profile-avatar-label" id="avatarColorsLabel">Federfarbe</p>
+          <p class="field-label" id="avatarColorsLabel">Federfarbe</p>
           <div id="avatarColors" class="avatar-colors" role="radiogroup" aria-labelledby="avatarColorsLabel"></div>
-          <p class="profile-avatar-label" id="avatarFacesLabel">Brille</p>
+          <p class="field-label" id="avatarFacesLabel">Brille</p>
           <div id="avatarFaces" class="avatar-faces" role="radiogroup" aria-labelledby="avatarFacesLabel"></div>
           <div class="profile-photo-actions">
             <button id="avatarSaveBtn" class="btn btn-secondary" type="button" disabled>Maskottchen speichern</button>
@@ -459,10 +461,10 @@
         </div>
         <p class="settings-label">Name und Kontakt <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoProfile" aria-label="Erklärung: Meine Daten"><span aria-hidden="true">i</span></button></p>
         <p id="infoProfile" class="info-text" hidden>Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat. Die E-Mail-Adresse gilt sofort. Nur du und die Admins sehen sie. Das Geburtsdatum sehen nur du, die Trainer und die Admins.</p>
-        <div class="profile-field"><label for="profileFirstName">Vorname</label><input id="profileFirstName" class="demo-selector" type="text" maxlength="50" autocomplete="given-name"></div>
-        <div class="profile-field"><label for="profileLastName">Nachname</label><input id="profileLastName" class="demo-selector" type="text" maxlength="50" autocomplete="family-name"></div>
-        <div class="profile-field"><label for="profileBirthDate">Geburtsdatum</label><input id="profileBirthDate" class="demo-selector" type="date" min="1900-01-01"></div>
-        <div id="emailBox" class="profile-field" hidden><label for="profileEmail">E-Mail-Adresse</label><input id="profileEmail" class="demo-selector" type="email" maxlength="100" autocomplete="email" inputmode="email" spellcheck="false"></div>
+        <div class="profile-field"><label for="profileFirstName">Vorname</label><input id="profileFirstName" type="text" maxlength="50" autocomplete="given-name"></div>
+        <div class="profile-field"><label for="profileLastName">Nachname</label><input id="profileLastName" type="text" maxlength="50" autocomplete="family-name"></div>
+        <div class="profile-field"><label for="profileBirthDate">Geburtsdatum</label><input id="profileBirthDate" type="date" min="1900-01-01"></div>
+        <div id="emailBox" class="profile-field" hidden><label for="profileEmail">E-Mail-Adresse</label><input id="profileEmail" type="email" maxlength="100" autocomplete="email" inputmode="email" spellcheck="false"></div>
         <p id="profileStatus" class="settings-note" role="status"></p>
         <button id="profileSaveBtn" class="btn btn-primary" type="button">Speichern</button>
         <button id="profileWithdrawBtn" class="btn btn-decline" type="button" hidden>Anfrage zurückziehen</button>
@@ -661,36 +663,30 @@
       <div id="orga-sessions" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Termine</h2>
-        <details class="orga-details" id="newSessionCard">
-          <summary>+ Termin anlegen</summary>
-          <label for="newDate" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Datum:</label>
-          <input id="newDate" type="date" class="demo-selector field">
-          <div style="display: flex; gap: 8px;">
-            <div style="flex: 1; min-width: 0;">
-              <label for="newStart" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Beginn:</label>
-              <input id="newStart" type="time" class="demo-selector field">
+        <div class="orga-rows">
+          <details class="fold" id="newSessionCard">
+            <summary>+ Termin anlegen</summary>
+            <label for="newDate" class="field-label">Datum:</label>
+            <input id="newDate" type="date" class="field">
+            <div class="field-row">
+              <div><label for="newStart" class="field-label">Beginn:</label><input id="newStart" type="time" class="field"></div>
+              <div><label for="newEnd" class="field-label">Ende:</label><input id="newEnd" type="time" class="field"></div>
             </div>
-            <div style="flex: 1; min-width: 0;">
-              <label for="newEnd" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Ende:</label>
-              <input id="newEnd" type="time" class="demo-selector field">
-            </div>
-          </div>
-          <label for="newVenue" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Halle:</label>
-          <select id="newVenue" class="demo-selector field"></select>
-          <label for="newAudience" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Für:</label>
-          <select id="newAudience" class="demo-selector field">
-            <option value="ADULT">Erwachsene</option>
-            <option value="YOUTH">Jugend</option>
-          </select>
-          <label for="newGroup" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Gruppe (freiwillig):</label>
-          <input id="newGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis" class="demo-selector field">
-          <label style="display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 0.85rem;">
-            <input id="newCounts" type="checkbox" checked> Zählt für die Wertung
-          </label>
-          <button id="createSessionBtn" class="btn btn-primary" style="width: 100%; margin-top: 12px;">Termin anlegen</button>
-        </details>
-        <div id="orgaSessionFilter" class="seg-switch" role="group" aria-label="Welche Termine">
-          <button type="button" data-filter="COMING" class="active" aria-pressed="true">Kommende</button>
+            <label for="newVenue" class="field-label">Halle:</label>
+            <select id="newVenue" class="field"></select>
+            <label for="newAudience" class="field-label">Für:</label>
+            <select id="newAudience" class="field">
+              <option value="ADULT">Erwachsene</option>
+              <option value="YOUTH">Jugend</option>
+            </select>
+            <label for="newGroup" class="field-label">Gruppe (freiwillig):</label>
+            <input id="newGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis" class="field">
+            <label class="switch-row"><span class="switch-text">Zählt für die Wertung</span><input id="newCounts" class="switch-input" type="checkbox" role="switch" checked><span class="switch-track" aria-hidden="true"></span></label>
+            <button id="createSessionBtn" class="btn btn-primary btn-wide" type="button">Termin anlegen</button>
+          </details>
+        </div>
+        <div id="orgaSessionFilter" class="segmented" role="group" aria-label="Welche Termine">
+          <button type="button" data-filter="COMING" aria-pressed="true">Kommende</button>
           <button type="button" data-filter="PAST" aria-pressed="false">Vorbei, noch&nbsp;offen</button>
           <button id="orgaFilterClosed" type="button" data-filter="CLOSED" aria-pressed="false" hidden>Abgeschlossen</button>
         </div>
@@ -701,13 +697,11 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Trainingsplan <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTemplates" aria-label="Erklärung: Trainingsplan"><span aria-hidden="true">i</span></button></h2>
         <p id="infoTemplates" class="info-text" hidden>Daraus entstehen automatisch die Termine der nächsten 2 Wochen.</p>
-        <div class="pref-card" id="templateCard">
-          <div id="templateRows" class="template-rows" aria-label="Standardtermine"></div>
-          <label for="templateSelect" class="template-select-legacy">Standardtermin:</label>
-          <select id="templateSelect" class="demo-selector template-select-legacy"></select>
-          <h3 id="templateFormTitle" class="orga-group-title">Neuer Standardtermin</h3>
-          <label for="templateWeekday" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Wochentag:</label>
-          <select id="templateWeekday" class="demo-selector field">
+        <!-- One row per standard session. The one form belongs to the row that is open, app.js puts it there. -->
+        <div id="templateRows"></div>
+        <div id="templateForm" hidden>
+          <label for="templateWeekday" class="field-label">Wochentag:</label>
+          <select id="templateWeekday" class="field">
             <option value="1">Montag</option>
             <option value="2">Dienstag</option>
             <option value="3">Mittwoch</option>
@@ -716,34 +710,24 @@
             <option value="6">Samstag</option>
             <option value="7">Sonntag</option>
           </select>
-          <div style="display: flex; gap: 8px;">
-            <div style="flex: 1; min-width: 0;">
-              <label for="templateStart" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Beginn:</label>
-              <input id="templateStart" type="time" class="demo-selector field">
-            </div>
-            <div style="flex: 1; min-width: 0;">
-              <label for="templateEnd" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Ende:</label>
-              <input id="templateEnd" type="time" class="demo-selector field">
-            </div>
+          <div class="field-row">
+            <div><label for="templateStart" class="field-label">Beginn:</label><input id="templateStart" type="time" class="field"></div>
+            <div><label for="templateEnd" class="field-label">Ende:</label><input id="templateEnd" type="time" class="field"></div>
           </div>
-          <label for="templateVenue" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Halle:</label>
-          <select id="templateVenue" class="demo-selector field"></select>
-          <label for="templateTrainer" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Verantwortlicher Trainer:</label>
-          <select id="templateTrainer" class="demo-selector field"></select>
-          <label for="templateAudience" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Für:</label>
-          <select id="templateAudience" class="demo-selector field">
+          <label for="templateVenue" class="field-label">Halle:</label>
+          <select id="templateVenue" class="field"></select>
+          <label for="templateTrainer" class="field-label">Verantwortlicher Trainer:</label>
+          <select id="templateTrainer" class="field"></select>
+          <label for="templateAudience" class="field-label">Für:</label>
+          <select id="templateAudience" class="field">
             <option value="ADULT">Erwachsene</option>
             <option value="YOUTH">Jugend</option>
           </select>
-          <label for="templateGroup" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Gruppe (freiwillig):</label>
-          <input id="templateGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis, Aufbau, Leistung" class="demo-selector field">
-          <label style="display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 0.85rem;">
-            <input id="templateActive" type="checkbox"> Aktiv, neue Termine werden erzeugt
-          </label>
-          <label id="templateApplyWrap" style="display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 0.85rem;">
-            <input id="templateApply" type="checkbox"> Auch auf schon erzeugte offene Termine anwenden
-          </label>
-          <button id="saveTemplateBtn" class="btn btn-primary" style="width: 100%; margin-top: 12px;">Standardtermin speichern</button>
+          <label for="templateGroup" class="field-label">Gruppe (freiwillig):</label>
+          <input id="templateGroup" type="text" maxlength="30" autocomplete="off" placeholder="z. B. Basis, Aufbau, Leistung" class="field">
+          <label class="switch-row"><span class="switch-text">Aktiv, neue Termine werden erzeugt</span><input id="templateActive" class="switch-input" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+          <label id="templateApplyWrap" class="switch-row"><span class="switch-text">Auch auf schon erzeugte offene Termine anwenden</span><input id="templateApply" class="switch-input" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+          <button id="saveTemplateBtn" class="btn btn-primary btn-wide" type="button">Standardtermin speichern</button>
         </div>
       </div>
 
@@ -751,7 +735,7 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Wertungszuordnung <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoRankingMembers" aria-label="Erklärung: Wertungszuordnung"><span aria-hidden="true">i</span></button></h2>
         <p id="infoRankingMembers" class="info-text" hidden>Jede Person steht in genau einer Rangliste. „Automatisch“ heißt: unter 18 laut Jahrgang in der Jugend, sonst bei den Erwachsenen. Von Hand gesetzte stehen oben.</p>
-        <input id="rankingMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; margin-bottom: 10px;">
+        <input id="rankingMemberSearch" type="search" class="field" placeholder="Name suchen" aria-label="Mitglied suchen">
         <div id="rankingMemberList" aria-live="polite"></div>
       </div>
 
@@ -759,9 +743,8 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Trainerplanung <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoTrainerSignups" aria-label="Erklärung: Trainerplanung"><span aria-hidden="true">i</span></button></h2>
         <p id="infoTrainerSignups" class="info-text" hidden>Oben stehen die kommenden Jugendtrainings, für die noch niemand eingetragen ist. Darunter die Zusagen als Trainer im laufenden Jahr, ohne abgesagte Termine. Sie zählen nicht für Ranglisten und Punkte. Was abgerechnet wird, steht in der Abrechnung jedes Trainers.</p>
-        <h3 class="profile-subtitle">Noch ohne Trainer</h3>
+        <h3 class="orga-group-title">Noch ohne Trainer</h3>
         <div id="trainerMissingList" aria-live="polite"></div>
-        <h3 class="profile-subtitle">Eingetragen</h3>
         <div id="trainerSignupList" aria-live="polite"></div>
       </div>
 
@@ -776,46 +759,44 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Mitglieder</h2>
         <div id="profileAdminArea" hidden>
-          <h3 class="profile-subtitle">Offene Anfragen</h3>
+          <h3 class="orga-group-title">Offene Anfragen</h3>
           <div id="profileRequestList" aria-live="polite"></div>
           <div id="profileSyncProblems" aria-live="polite"></div>
-          <details class="orga-details">
-            <summary>Ruhende Mitglieder</summary>
-            <p class="settings-note">Ruhende können sich nicht anmelden und stehen in keiner Liste. Ihre Punkte im Archiv bleiben. Der Status in der Teilnehmerverwaltung ändert sich mit.</p>
-            <div id="profileInactiveList" aria-live="polite"></div>
-          </details>
+          <div class="orga-rows">
+            <details class="fold">
+              <summary>Ruhende Mitglieder</summary>
+              <p class="detail-note">Ruhende können sich nicht anmelden und stehen in keiner Liste. Ihre Punkte im Archiv bleiben. Der Status in der Teilnehmerverwaltung ändert sich mit.</p>
+              <div id="profileInactiveList" aria-live="polite"></div>
+            </details>
+          </div>
         </div>
-        <h3 class="profile-subtitle">Mitgliederakte <button class="info-btn" type="button" aria-expanded="false" aria-controls="profileEditNote" aria-label="Erklärung: Mitgliederakte"><span aria-hidden="true">i</span></button></h3>
+        <h3 class="orga-group-title">Mitgliederakte <button class="info-btn" type="button" aria-expanded="false" aria-controls="profileEditNote" aria-label="Erklärung: Mitgliederakte"><span aria-hidden="true">i</span></button></h3>
         <p id="profileEditNote" class="info-text" hidden></p>
-        <input id="profileMemberSearch" type="search" class="demo-selector" placeholder="Name suchen" aria-label="Mitglied suchen" style="width: 100%; margin-bottom: 10px;">
+        <input id="profileMemberSearch" type="search" class="field" placeholder="Name suchen" aria-label="Mitglied suchen">
         <div id="profileMemberList" aria-live="polite"></div>
       </div>
 
       <div id="orga-access" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Einladungen &amp; Rollen</h2>
-        <button class="link-card" type="button" id="accessToMembers">
-          <svg class="i link-card-icon" aria-hidden="true"><use href="#i-idcard"/></svg>
-          <span class="link-card-text"><strong>Einzelne Person</strong><span>Code, Rolle und Sperre unter Mitglieder</span></span>
-          <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-        </button>
-        <details class="orga-details" open>
-          <summary>Codes für alle ohne Zugang</summary>
-        <div class="pref-card">
-          <p class="settings-note">Erzeugt für jede aktive Person ohne Gerät und ohne offenen Code einen Einladungscode. Die Codes werden nur einmal angezeigt.</p>
-          <button id="bulkInviteBtn" class="btn btn-primary" type="button" style="width: 100%;">Codes erzeugen</button>
-          <div id="bulkInviteResult" hidden>
-            <p id="bulkInviteInfo" class="settings-note" role="status"></p>
-            <div id="bulkInviteList" class="orga-rows"></div>
-            <button id="bulkInviteCopyBtn" class="btn btn-secondary" type="button" style="width: 100%; margin-top: 8px;">Ganze Liste kopieren</button>
-          </div>
+        <div class="orga-rows">
+          <button id="accessToMembers" class="orga-menu-item" type="button">Einzelne Person<span>Code, Rolle und Sperre unter Mitglieder</span></button>
+          <details class="fold" open>
+            <summary>Codes für alle ohne Zugang</summary>
+            <p class="detail-note">Erzeugt für jede aktive Person ohne Gerät und ohne offenen Code einen Einladungscode. Die Codes werden nur einmal angezeigt.</p>
+            <button id="bulkInviteBtn" class="btn btn-primary btn-wide" type="button">Codes erzeugen</button>
+            <div id="bulkInviteResult" hidden>
+              <p id="bulkInviteInfo" class="detail-note" role="status"></p>
+              <ul id="bulkInviteList" class="person-list"></ul>
+              <button id="bulkInviteCopyBtn" class="btn btn-secondary btn-wide" type="button">Ganze Liste kopieren</button>
+            </div>
+          </details>
+          <details class="fold">
+            <summary>Rollen abgleichen</summary>
+            <p class="detail-note">Die Rechte kommen aus der Spalte Rolle der Teilnehmerverwaltung: Admin, Trainer, sonst Spieler. Der Abgleich läuft stündlich. Steht dort eine Rolle, gilt sie auch für neue Codes, die Auswahl in der Mitgliederakte zählt nur für Personen ohne Eintrag.</p>
+            <button id="syncRolesBtn" class="btn btn-secondary btn-wide" type="button">Rollen jetzt abgleichen</button>
+          </details>
         </div>
-        </details>
-        <details class="orga-details">
-          <summary>Rollen abgleichen</summary>
-          <p class="settings-note">Die Rechte kommen aus der Spalte Rolle der Teilnehmerverwaltung: Admin, Trainer, sonst Spieler. Der Abgleich läuft stündlich. Steht dort eine Rolle, gilt sie auch für neue Codes, die Auswahl in der Mitgliederakte zählt nur für Personen ohne Eintrag.</p>
-        <button id="syncRolesBtn" class="btn btn-primary" type="button" style="width: 100%; margin-bottom: 12px;">Rollen jetzt abgleichen</button>
-        </details>
       </div>
 
       <!-- Switches for new functions (docs/ENTWICKLUNG-NEBEN-LIVE.md, Stufe 5), only for admins -->
@@ -832,8 +813,8 @@
         <h2 class="section-title">Turniere &amp; Einsätze <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoAchvClaims" aria-label="Erklärung: Turniere und Einsätze"><span aria-hidden="true">i</span></button></h2>
         <p id="infoAchvClaims" class="info-text" hidden>Freigegebene Turniere zählen für den Stern „Turnier“ (1, 2, 3), Einsätze für den Ehrenstern (1, 3, 5). Was du hier selbst einträgst, zählt sofort. Einen Eintrag kannst du später zurücknehmen, der Stern ändert sich dann mit.</p>
         <div id="achvInbox" aria-live="polite"></div>
-        <h3 class="profile-subtitle">Selbst eintragen</h3>
-        <p class="settings-note">Zählt sofort, ohne Freigabe.</p>
+        <h3 class="orga-group-title">Selbst eintragen</h3>
+        <p class="detail-note">Zählt sofort, ohne Freigabe.</p>
         <div class="player-actions">
           <button class="btn btn-secondary" type="button" data-achv-direct="TOURNAMENT">Turnier eintragen</button>
           <button class="btn btn-secondary" type="button" data-achv-direct="HONOR">Einsatz eintragen</button>
@@ -851,22 +832,20 @@
       <div id="orga-system" class="orga-view" hidden>
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Wertung</h2>
-        <div class="pref-card" style="margin-bottom: 16px;">
-          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);">Anwesenheit korrigieren</h3>
-          <p class="settings-note">Punkte kommen aus der Anwesenheit. Stimmt etwas nicht, öffne den abgeschlossenen Termin und korrigiere dort die Person, mit Begründung.</p>
-          <button id="correctAttendanceBtn" class="btn btn-secondary" type="button" style="width: 100%; margin-top: 12px;">Abgeschlossene Termine zeigen</button>
-        </div>
-        <div class="pref-card archive-danger">
-          <h3 style="font-size: 1rem; font-weight: 800; margin-bottom: 10px; color: var(--gray-900);"><svg class="i" aria-hidden="true"><use href="#i-warn"/></svg> Saison archivieren <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoArchive" aria-label="Erklärung: Saison archivieren"><span aria-hidden="true">i</span></button></h3>
-          <p id="infoArchive" class="info-text" hidden>Sichert den endgültigen Stand einer abgeschlossenen Saison. Danach sind keine Änderungen an ihr mehr möglich.</p>
-          <p class="archive-warning">Nicht umkehrbar. Erst „Prüfen“, dann nur archivieren, wenn die Saison wirklich abgeschlossen ist.</p>
-          <label for="archiveYear" style="display: block; margin-top: 10px; font-size: 0.85rem; font-weight: 600;">Saison:</label>
-          <select id="archiveYear" class="demo-selector field"></select>
-          <div id="archiveInfo" role="status" style="font-size: 0.85rem; color: var(--gray-600); margin-top: 8px;"></div>
-          <div style="display: flex; gap: 8px; margin-top: 12px;">
-            <button id="archivePreviewBtn" class="btn btn-primary" style="flex: 1;">Prüfen</button>
-            <button id="archiveApplyBtn" class="btn btn-decline" style="flex: 1;" disabled>Endgültig archivieren</button>
-          </div>
+        <div class="orga-rows">
+          <button id="correctAttendanceBtn" class="orga-menu-item" type="button">Anwesenheit korrigieren<span>Im abgeschlossenen Termin, mit Begründung</span></button>
+          <details class="fold">
+            <summary>Saison archivieren</summary>
+            <p class="detail-note">Sichert den endgültigen Stand einer abgeschlossenen Saison. Danach sind keine Änderungen an ihr mehr möglich.</p>
+            <p class="archive-warning">Nicht umkehrbar. Erst „Prüfen“, dann nur archivieren, wenn die Saison wirklich abgeschlossen ist.</p>
+            <label for="archiveYear" class="field-label">Saison:</label>
+            <select id="archiveYear" class="field"></select>
+            <p id="archiveInfo" class="detail-note" role="status"></p>
+            <div class="player-actions">
+              <button id="archivePreviewBtn" class="btn btn-secondary" type="button">Prüfen</button>
+              <button id="archiveApplyBtn" class="btn btn-decline" type="button" disabled>Endgültig archivieren</button>
+            </div>
+          </details>
         </div>
       </div>
       <div id="orga-certificates" class="orga-view" hidden>
@@ -878,7 +857,7 @@
         <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
         <h2 class="section-title">Systemprüfung</h2>
         <div id="systemHealthBody" aria-live="polite"></div>
-        <button id="systemHealthBtn" class="btn btn-secondary" type="button" style="width: 100%; margin-top: 16px;">Erneut prüfen</button>
+        <button id="systemHealthBtn" class="btn btn-secondary btn-wide" type="button">Erneut prüfen</button>
       </div>
     </section>
 

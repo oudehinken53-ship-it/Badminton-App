@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.28';
+const APP_VERSION = '3.29';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -85,7 +85,9 @@ const state = {
   preferences: {},
   leaderboard: [],
   orgaRoster: [],
-  templates: [],
+  // The standard sessions, null until they are loaded. templateId: the row that is open, '' a new one, null none
+  templates: null,
+  templateId: null,
   trainers: [],
   orgaView: 'menu',
   detailSessionId: null,
@@ -253,6 +255,8 @@ const dom = {
   avatarHairs: document.getElementById('avatarHairs'),
   avatarColors: document.getElementById('avatarColors'),
   avatarFaces: document.getElementById('avatarFaces'),
+  avatarTitle: document.getElementById('avatarTitle'),
+  avatarDirty: document.getElementById('avatarDirty'),
   avatarSaveBtn: document.getElementById('avatarSaveBtn'),
   avatarRemoveBtn: document.getElementById('avatarRemoveBtn'),
   installBox: document.getElementById('installBox'),
@@ -295,8 +299,7 @@ const dom = {
   rankingGroupTabs: document.getElementById('rankingGroupTabs'),
   rankingMemberSearch: document.getElementById('rankingMemberSearch'),
   rankingMemberList: document.getElementById('rankingMemberList'),
-  templateCard: document.getElementById('templateCard'),
-  templateSelect: document.getElementById('templateSelect'),
+  templateForm: document.getElementById('templateForm'),
   templateWeekday: document.getElementById('templateWeekday'),
   templateStart: document.getElementById('templateStart'),
   templateEnd: document.getElementById('templateEnd'),
@@ -2601,8 +2604,8 @@ function sessionPeople({ session, participants, myRegistration }) {
 }
 
 // One row: picture, name, a second line only where there is something to say, on the right a word or a button
-function personRow(person, { note = '', more = '' } = {}) {
-  const row = document.createElement('li');
+function personRow(person, { note = '', more = '', tag = 'li' } = {}) {
+  const row = document.createElement(tag);
   row.className = 'person-row';
   // The name stands right next to the picture, so screen readers skip the picture
   row.innerHTML = `<span aria-hidden="true">${avatarHtml(person)}</span><span class="person-name">${esc(person.name)}${note ? `<small>${esc(note)}</small>` : ''}</span>${more ? `<span class="person-more">${esc(more)}</span>` : ''}`;
@@ -2833,30 +2836,36 @@ document.getElementById('detailTrainerBtn').addEventListener('click', async even
 async function loadTrainerSignups() {
   const isLatest = appPerf.guard('loadTrainerSignups');
   const box = document.getElementById('trainerSignupList');
-  box.innerHTML = '';
+  box.replaceChildren();
   try {
     const report = await callApi('getTrainerSignups', { year: String(new Date().getFullYear()) });
     if (!isLatest()) return;
     appPerf.frame('trainers');
-    if (report.entries.length === 0) {
-      box.innerHTML = '<p class="settings-note">Noch keine Zusagen.</p>';
-      return;
-    }
-    box.innerHTML = `
-      <table class="trainer-report">
-        <thead><tr><th>Trainer</th><th>Statt&shy;gefunden</th><th>Geplant</th></tr></thead>
-        <tbody>${report.totals.map(t => `<tr><td>${esc(t.name)}</td><td>${esc(t.done)}</td><td>${esc(t.planned)}</td></tr>`).join('')}</tbody>
-      </table>
-      <table class="trainer-report">
-        <thead><tr><th>Termin</th><th>Halle</th><th>Trainer</th></tr></thead>
-        <tbody>${report.entries.map(e => `<tr><td>${esc(formatDate(e.dateLocal))}, ${esc(e.startLocal)}</td><td>${esc(e.venue)}</td><td>${esc(e.name)}</td></tr>`).join('')}</tbody>
-      </table>`;
+    renderTrainerSignups(box, report);
   } catch (err) {
     if (!isLatest()) return;
-    box.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
+    box.replaceChildren(orgaNote(err.message, true));
   }
 }
 
+// Trainerplanung, lower part: who leads what is still to come, then the year per person. What is over waits behind a row.
+function renderTrainerSignups(box, report) {
+  const title = text => Object.assign(document.createElement('h3'), { className: 'orga-group-title', textContent: text });
+  const line = (tag, e) => Object.assign(document.createElement('li'), { innerHTML: `<${tag}>${esc(sessionLabel(e))}</${tag}><small>${esc(e.name)}</small>` });
+  const coming = report.entries.filter(e => !e.done), past = report.entries.filter(e => e.done).reverse();
+  box.replaceChildren(title('Eingetragen'), coming.length ? orgaCard(coming.map(e => Object.assign(line('strong', e), { className: 'orga-entry' })), 'ul') : orgaNote('Noch keine kommenden Zusagen.'));
+  if (report.totals.length === 0) return;
+  // The answer names the trainers without an id. The list for the selection fields knows it, with it comes the picture.
+  const ids = new Map((state.trainers || []).map(t => [t.name, t.playerId]));
+  box.append(title(`Im Jahr ${report.year}`), orgaCard(report.totals.map(t => personRow(
+    { playerId: ids.get(t.name), name: t.name, initials: nameInitials(t.name) }, { note: `${t.done} stattgefunden · ${t.planned} geplant` })), 'ul'));
+  if (past.length === 0) return;
+  const fold = orgaFold('Vergangene Termine', { value: String(past.length) });
+  const list = Object.assign(document.createElement('ul'), { className: 'audit-list' });
+  list.append(...past.map(e => line('span', e)));
+  fold.append(list);
+  box.append(orgaCard([fold]));
+}
 
 async function addGuest(picked, pickButton) {
   const label = dom.guestName.value.trim();
@@ -3153,7 +3162,10 @@ document.addEventListener('visibilitychange', () => {
     reconnect();
     return;
   }
-  if (document.visibilityState !== 'visible' || !state.currentUser || state.activeTab !== 'sessions') return;
+  if (document.visibilityState !== 'visible' || !state.currentUser) return;
+  // Back from sending a code: it may have been redeemed in the meantime
+  if (state.activeTab === 'admin' && state.orgaView === 'profiles') refreshPlayerLinks(0);
+  if (state.activeTab !== 'sessions') return;
   const at = state.sessionsInfo ? state.sessionsInfo.at : 0;
   if (Date.now() - at < STALE_AFTER_MS) return;
   refreshTraining();
@@ -3506,6 +3518,9 @@ function renderAvatarBox() {
   dom.avatarFaces.innerHTML = A.CATALOG.pilot.face.map(id =>
     radioHtml('data-face', id, id === 'none' ? 'Keine' : A.CATALOG.face[id].label, (choice ? choice.faceId : 'none') === id, choice ? '' : ' disabled')).join('');
   const changed = Boolean(state.avatarDraft) && JSON.stringify(state.avatarDraft) !== JSON.stringify(saved);
+  // One line at a time: the preview keeps its height, so it never slides over the choice that was just tapped
+  dom.avatarTitle.hidden = changed;
+  dom.avatarDirty.hidden = !changed;
   dom.avatarSaveBtn.disabled = !changed;
   dom.avatarRemoveBtn.hidden = !saved;
 }
@@ -3525,7 +3540,15 @@ dom.avatarBox.addEventListener('click', event => {
     state.avatarDraft = { ...current, ...part };
   }
   renderAvatarBox();
+  // All choices are drawn anew, the keyboard goes on where it was
+  const [part, id] = Object.entries(button.dataset)[0];
+  dom.avatarBox.querySelector(`[data-${part}="${id}"]`)?.focus({ preventScroll: true });
 });
+
+// The red header keeps its place while a page scrolls. What stays below it, like the preview of the mascot, needs to
+// know how high it is: large text makes it higher.
+const appHeader = document.querySelector('header.app-header');
+new ResizeObserver(() => document.documentElement.style.setProperty('--head-height', `${Math.floor(appHeader.getBoundingClientRect().height)}px`)).observe(appHeader);
 
 async function saveAvatar(avatar, message) {
   [dom.avatarSaveBtn, dom.avatarRemoveBtn].forEach(el => { el.disabled = true; });
@@ -3767,6 +3790,25 @@ dom.saveNotificationsBtn.addEventListener('click', async () => {
   renderNotificationDirty();
 });
 
+// On or off in one row: the text first, the switch on the right, the whole row reacts
+function switchRow(text, checked) {
+  const row = document.createElement('label');
+  row.className = 'switch-row';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.setAttribute('role', 'switch');
+  input.className = 'switch-input';
+  input.checked = checked;
+  const label = document.createElement('span');
+  label.className = 'switch-text';
+  label.textContent = text;
+  const track = document.createElement('span');
+  track.className = 'switch-track';
+  track.setAttribute('aria-hidden', 'true');
+  row.append(label, input, track);
+  return { row, input };
+}
+
 function renderNotificationBox(settings, on) {
   const denied = state.persona === 'live' && Notification.permission === 'denied';
   // The switch shows on or off itself, the status line only speaks when something blocks it
@@ -3790,24 +3832,10 @@ function renderNotificationBox(settings, on) {
     .filter(key => (key !== 'TRAINER_ALERT' || role === 'ORGANIZER' || role === 'ADMIN') && (key !== 'SYSTEM_ALERT' || role === 'ADMIN') &&
       (key !== 'TEAM' || featureOn('mannschaft')))
     .forEach(key => {
-      // One switch per kind: the text first, the switch on the right, the whole row reacts
-      const label = document.createElement('label');
-      label.className = 'switch-row';
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.setAttribute('role', 'switch');
-      input.className = 'switch-input';
+      const { row, input } = switchRow(NOTIFICATION_LABELS[key], key in pending ? pending[key] : settings[key] === true);
       input.dataset.kind = key;
-      input.checked = key in pending ? pending[key] : settings[key] === true;
       input.addEventListener('change', renderNotificationDirty);
-      const text = document.createElement('span');
-      text.className = 'switch-text';
-      text.textContent = NOTIFICATION_LABELS[key];
-      const track = document.createElement('span');
-      track.className = 'switch-track';
-      track.setAttribute('aria-hidden', 'true');
-      label.append(text, input, track);
-      dom.notificationCategories.append(label);
+      dom.notificationCategories.append(row);
     });
   renderNotificationDirty();
 }
@@ -4057,6 +4085,22 @@ function avatarHtml(person, cls = '') {
   return `<span class="avatar avatar-initials ${cls}" title="${esc(name)}" aria-label="${esc(name)}">${esc(person && person.initials ? person.initials : '?')}</span>`;
 }
 
+// Picture and name of a member in the lists of Orga
+function memberLine(member, options = {}) {
+  const name = fullName(member);
+  const line = personRow({ playerId: member.playerId, name, initials: nameInitials(name) }, { tag: 'span', ...options });
+  Object.assign(line.children[0].dataset, { photoOf: member.playerId, photoName: name });
+  return line;
+}
+
+// The pictures may arrive after the list: only they are drawn again, an open member file stays as it is
+function drawMemberPhotos() {
+  document.querySelectorAll('[data-photo-of]').forEach(spot => {
+    const { photoOf, photoName } = spot.dataset;
+    spot.innerHTML = avatarHtml({ playerId: photoOf, name: photoName, initials: nameInitials(photoName) });
+  });
+}
+
 // A small card stays one row high: five heads, then the number of the others (DECISIONS 51)
 const FACES_ON_SMALL_CARD = 5;
 
@@ -4181,6 +4225,7 @@ async function loadPhotos() {
       renderHeaderAvatar();
       renderProfilePhoto();
       renderAvatarBox();
+      drawMemberPhotos();
       if (state.detailSessionId) drawPeople();
       else if (Array.isArray(state.sessions)) renderSessions(state.sessions);
     });
@@ -5052,7 +5097,7 @@ function renderProfile(progress) {
   }
   const thisYear = String(new Date().getFullYear());
   const isCurrent = progress.seasonYear === thisYear;
-  const season = `<label class="profile-season">${isCurrent ? 'Frühere Saison ansehen' : 'Saison'}: <select id="profileSeason" class="demo-selector"></select></label>`;
+  const season = `<label class="profile-season">${isCurrent ? 'Frühere Saison ansehen' : 'Saison'}: <select id="profileSeason"></select></label>`;
   // One page for the own achievements (Design-Review 3.12, decision 21.12.2026): first what one can be
   // proud of, then what comes next, then the comparison with others
   dom.profileBody.innerHTML = isCurrent ? `
@@ -5095,11 +5140,7 @@ function medalFor(rank) {
 
 function setBoard(board) {
   state.rankingBoard = board;
-  document.querySelectorAll('#tab-leaderboard [data-board]').forEach(btn => {
-    const active = btn.dataset.board === board;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
+  document.querySelectorAll('#tab-leaderboard [data-board]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.board === board)));
   renderBoard();
 }
 
@@ -5120,11 +5161,7 @@ dom.rankingGroupTabs.querySelectorAll('button').forEach(btn => {
 
 function syncRankingGroupTabs(visible) {
   dom.rankingGroupTabs.hidden = !visible;
-  dom.rankingGroupTabs.querySelectorAll('button').forEach(btn => {
-    const active = btn.dataset.group === state.rankingGroup;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  });
+  dom.rankingGroupTabs.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.group === state.rankingGroup)));
 }
 
 dom.rankingMonth.addEventListener('change', () => {
@@ -5250,8 +5287,10 @@ document.querySelectorAll('[data-orga-view]').forEach(btn => {
   btn.addEventListener('click', () => {
     navigate(() => showOrgaView(btn.dataset.orgaView));
     if (btn.dataset.orgaView === 'sessions' && state.orgaSessionFilter === 'CLOSED') loadClosedSessions();
+    // Whoever comes in sees the list, no form
+    if (btn.dataset.orgaView === 'templates') openTemplate(null);
     if (btn.dataset.orgaView === 'ranking') loadRankingMembers();
-    if (btn.dataset.orgaView === 'profiles') loadProfilesView();
+    if (btn.dataset.orgaView === 'profiles') loadProfilesView(new Set());
     if (btn.dataset.orgaView === 'trainers') loadTrainerSignups();
     if (btn.dataset.orgaView === 'health') loadSystemHealth();
     if (btn.dataset.orgaView === 'features') loadFeatures();
@@ -5276,22 +5315,21 @@ const FEATURE_LEVEL_LABELS = { off: 'Aus', admins: 'Nur Admins', alpha: 'Alphate
 async function loadFeatures() {
   const isLatest = appPerf.guard('loadFeatures');
   const box = document.getElementById('featureList');
-  box.textContent = 'Lade …';
+  box.replaceChildren(orgaNote('Lade …'));
   try {
     const { levels, features } = await callApi('listFeatures');
     if (!isLatest()) return;
     appPerf.frame('features');
-    box.replaceChildren();
     if (features.length === 0) {
-      box.innerHTML = '<p class="settings-note">Gerade gibt es keine neue Funktion zum Freigeben.</p>';
+      box.replaceChildren(orgaNote('Gerade gibt es keine neue Funktion zum Freigeben.'));
       return;
     }
-    features.forEach(feature => {
+    box.replaceChildren(orgaCard(features.map(feature => {
       const row = document.createElement('label');
-      row.className = 'pref-item';
-      row.innerHTML = `<div><div class="pref-label">${esc(feature.label)}</div><div class="pref-sub">Sichtbar für: ${esc(FEATURE_LEVEL_LABELS[feature.level] || feature.level)}</div></div>`;
+      row.className = 'orga-entry';
+      row.innerHTML = `<strong>${esc(feature.label)}</strong><small>Sichtbar für</small>`;
       const select = document.createElement('select');
-      select.className = 'demo-selector';
+      select.className = 'field';
       select.setAttribute('aria-label', `${feature.label}: sichtbar für`);
       (feature.levels || levels).forEach(level => select.append(new Option(FEATURE_LEVEL_LABELS[level] || level, level, false, level === feature.level)));
       select.addEventListener('change', async () => {
@@ -5299,7 +5337,6 @@ async function loadFeatures() {
         try {
           const saved = await callApi('setFeature', { name: feature.name, level: select.value });
           feature.level = saved.level;
-          row.querySelector('.pref-sub').textContent = `Sichtbar für: ${FEATURE_LEVEL_LABELS[saved.level]}`;
           showToast(`${feature.label}: ${FEATURE_LEVEL_LABELS[saved.level]} ✓`);
         } catch (err) {
           select.value = feature.level;
@@ -5309,11 +5346,11 @@ async function loadFeatures() {
         }
       });
       row.append(select);
-      box.append(row);
-    });
+      return row;
+    })));
   } catch (err) {
     if (!isLatest()) return;
-    box.innerHTML = `<p class="settings-note" role="alert">${esc(err.message)}</p>`;
+    box.replaceChildren(orgaNote(err.message, true));
   }
 }
 
@@ -5348,7 +5385,7 @@ async function refreshProfileRequestCount() {
 
 async function loadProfileRequests() {
   const isLatest = appPerf.guard('loadProfileRequests');
-  dom.profileRequestList.textContent = 'Lade …';
+  dom.profileRequestList.replaceChildren(orgaNote('Lade …'));
   try {
     const answer = await callApi('listProfileRequests');
     if (!isLatest()) return;
@@ -5359,21 +5396,22 @@ async function loadProfileRequests() {
     renderSyncProblems(syncProblems);
   } catch (err) {
     if (!isLatest()) return;
-    dom.profileRequestList.textContent = `Fehler: ${err.message}`;
+    dom.profileRequestList.replaceChildren(orgaNote(`Fehler: ${err.message}`, true));
   }
 }
 
-async function loadProfilesView() {
+async function loadProfilesView(opened = openMembers()) {
   const isLatest = appPerf.guard('loadProfilesView');
   const isAdmin = state.currentUser?.role === 'ADMIN';
   dom.profileAdminArea.hidden = !isAdmin;
   dom.profileEditNote.textContent = isAdmin
     ? 'Deine Änderung gilt sofort.'
     : 'Deine Änderung geht als Anfrage an die Admins und gilt erst nach der Freigabe.';
-  dom.profileMemberList.textContent = 'Lade …';
+  dom.profileMemberList.replaceChildren(orgaNote('Lade …'));
   if (isAdmin) {
     loadProfileRequests();
     loadInactiveMembers();
+    refreshPlayerLinks();
   }
   try {
     // Read fresh every time: the member list carries other people's master data (birth dates, ranking)
@@ -5381,10 +5419,10 @@ async function loadProfilesView() {
     const { players } = await callApi('listRankingMembers');
     if (!isLatest()) return;
     state.profileMembers = players;
-    renderProfileMembers();
+    renderProfileMembers(opened);
   } catch (err) {
     if (!isLatest()) return;
-    dom.profileMemberList.textContent = `Fehler: ${err.message}`;
+    dom.profileMemberList.replaceChildren(orgaNote(`Fehler: ${err.message}`, true));
   }
 }
 
@@ -5402,31 +5440,34 @@ async function setMemberActive(member, active) {
 
 async function loadInactiveMembers() {
   const isLatest = appPerf.guard('loadInactiveMembers');
-  dom.profileInactiveList.textContent = 'Lade …';
+  dom.profileInactiveList.replaceChildren(orgaNote('Lade …'));
   try {
     const { players } = await callApi('listInactiveMembers');
     if (!isLatest()) return;
-    dom.profileInactiveList.replaceChildren();
-    if (players.length === 0) dom.profileInactiveList.textContent = 'Niemand ruht gerade.';
-    players.forEach(member => {
-      const row = document.createElement('div');
-      row.className = 'profile-inactive';
-      const name = document.createElement('span');
-      name.textContent = `${member.firstName} ${member.lastName}`;
+    if (players.length === 0) {
+      dom.profileInactiveList.replaceChildren(orgaNote('Niemand ruht gerade.'));
+      return;
+    }
+    const list = Object.assign(document.createElement('ul'), { className: 'person-list' });
+    list.append(...players.map(member => {
+      const row = memberLine(member, { tag: 'li' });
+      row.classList.add('attendance-row');
       const on = document.createElement('button');
       on.type = 'button';
-      on.className = 'btn btn-primary';
+      on.className = 'btn btn-secondary';
       on.textContent = 'Wieder aktivieren';
+      on.setAttribute('aria-label', `${fullName(member)} wieder aktivieren`);
       on.addEventListener('click', () => {
         on.disabled = true;
         setMemberActive(member, true);
       });
-      row.append(name, on);
-      dom.profileInactiveList.append(row);
-    });
+      row.append(on);
+      return row;
+    }));
+    dom.profileInactiveList.replaceChildren(list);
   } catch (err) {
     if (!isLatest()) return;
-    dom.profileInactiveList.textContent = `Fehler: ${err.message}`;
+    dom.profileInactiveList.replaceChildren(orgaNote(`Fehler: ${err.message}`, true));
   }
 }
 
@@ -5436,16 +5477,13 @@ const SYNC_NOTICE = {
 };
 
 function renderSyncProblems(problems) {
-  dom.profileSyncProblems.replaceChildren();
-  problems.forEach(problem => {
+  const rows = problems.map(problem => {
     const row = document.createElement('div');
-    row.className = 'profile-request';
-    const text = document.createElement('div');
-    text.className = 'profile-request-change';
-    text.textContent = `${problem.name}: ${SYNC_NOTICE[problem.syncStatus]} In der App ist die Änderung gespeichert.`;
+    row.className = 'orga-entry';
+    row.innerHTML = `<strong>${esc(problem.name)}</strong><small>${esc(SYNC_NOTICE[problem.syncStatus])} In der App ist die Änderung gespeichert.</small>`;
     const retry = document.createElement('button');
     retry.type = 'button';
-    retry.className = 'btn btn-primary';
+    retry.className = 'btn btn-secondary btn-wide';
     retry.textContent = 'Erneut übertragen';
     retry.addEventListener('click', async () => {
       retry.disabled = true;
@@ -5457,180 +5495,193 @@ function renderSyncProblems(problems) {
       }
       await loadProfileRequests();
     });
-    row.append(text, retry);
-    dom.profileSyncProblems.append(row);
+    row.append(retry);
+    return row;
   });
+  dom.profileSyncProblems.replaceChildren(...(rows.length ? [orgaCard(rows)] : []));
 }
 
-function renderProfileMembers() {
+// Who is open stays open when the list is drawn anew, for instance after saving or a decision on a request
+const openMembers = () => new Set([...dom.profileMemberList.querySelectorAll('details')].filter(row => row.open).map(row => row.dataset.member));
+
+function renderProfileMembers(opened = openMembers()) {
   globalThis.appPerf?.frame('profiles');
   const needle = dom.profileMemberSearch.value.trim().toLowerCase();
   const isAdmin = state.currentUser?.role === 'ADMIN';
-  dom.profileMemberList.replaceChildren();
-  (state.profileMembers || [])
-    .filter(m => `${m.firstName} ${m.lastName}`.toLowerCase().includes(needle))
-    .forEach(member => {
-      const row = document.createElement('details');
-      row.className = 'profile-member';
-      const title = document.createElement('summary');
-      title.textContent = `${member.firstName} ${member.lastName}`;
-      if (isAdmin) {
-        const access = document.createElement('span');
-        access.className = 'team-chip member-access';
-        access.dataset.accessOf = member.playerId;
-        title.append(' ', access);
-      }
-      row.append(title);
-      // Built when opened: the list can hold many people and most rows are never opened
-      row.addEventListener('toggle', () => {
-        if (row.open && !row.querySelector('.member-file')) row.append(memberFile(member, isAdmin));
-      }, { once: false });
-      dom.profileMemberList.append(row);
+  const rows = (state.profileMembers || []).filter(m => fullName(m).toLowerCase().includes(needle)).map(member => {
+    const row = document.createElement('details');
+    row.className = 'fold';
+    row.dataset.member = member.playerId;
+    const title = document.createElement('summary');
+    title.append(memberLine(member));
+    if (isAdmin) {
+      const access = document.createElement('small');
+      access.dataset.accessOf = member.playerId;
+      title.querySelector('.person-name').append(access);
+    }
+    row.append(title);
+    // Built when opened: the list can hold many people and most rows are never opened
+    const fill = () => {
+      if (!row.open || row.querySelector('.member-file')) return;
+      row.append(memberFile(member, isAdmin));
+    };
+    row.addEventListener('toggle', () => {
+      fill();
+      if (row.open) refreshPlayerLinks();
     });
+    row.open = opened.has(member.playerId);
+    fill();
+    return row;
+  });
+  dom.profileMemberList.replaceChildren(rows.length ? orgaCard(rows) : orgaNote(needle ? 'Niemand gefunden.' : 'Noch keine Mitglieder.'));
   markMemberAccess();
 }
 
-// Who already has the app: visible in the list, without opening anybody. Fills the marks only, open files stay open.
+// Who is still missing in the app: visible in the list, without opening anybody. Who has it needs no word.
+// Fills the marks and the part "App-Zugang" of open files, the files stay open.
 function markMemberAccess() {
   const links = new Map((state.playerLinks || []).map(p => [p.playerId, p]));
   document.querySelectorAll('[data-access-of]').forEach(mark => {
     const link = links.get(mark.dataset.accessOf);
-    mark.hidden = !link;
-    if (!link) return;
-    mark.textContent = link.linked ? 'App' : link.invitePending ? 'Code offen' : 'Ohne App';
-    mark.classList.toggle('team-yes', link.linked);
-    mark.classList.toggle('team-maybe', !link.linked && link.invitePending);
-    mark.classList.toggle('team-no', !link.linked && !link.invitePending);
+    mark.textContent = !link || link.linked ? '' : link.invitePending ? 'Code offen' : 'Kein Zugang';
+    mark.hidden = !mark.textContent;
   });
+  document.querySelectorAll('.member-access').forEach(box => box.refresh());
+}
+
+// Somebody may have redeemed a code in the meantime. Asked when an admin looks, never on a timer.
+function refreshPlayerLinks(ttl = 10000) {
+  if (state.currentUser?.role !== 'ADMIN' || state.orgaChecks?.links?.state === 'pending') return undefined;
+  return orgaRefresh('links', ttl, loadPlayerLinks);
+}
+
+// A field below its label
+function labelled(text, field, id) {
+  const wrap = document.createElement('div');
+  const label = document.createElement('label');
+  label.className = 'field-label';
+  label.htmlFor = field.id = id;
+  label.textContent = text;
+  field.classList.add('field');
+  wrap.append(label, field);
+  return wrap;
 }
 
 // Mitgliederakte (Navigation 2.0, Phase 3): one person, everything the actor may do with her in one place.
 // The lists Wertungszuordnung and Einladungen & Rollen stay as views over everybody; all three use the same functions.
+// Red stays with the two steps that take something away: resting and blocking (Umsetzungsplan, Runde E).
 function memberFile(member, isAdmin) {
   const file = document.createElement('div');
   file.className = 'member-file';
   const part = (title, ...content) => {
+    const section = document.createElement('div');
+    section.className = 'detail-part';
     const h = document.createElement('h4');
-    h.className = 'member-file-title';
+    h.className = 'detail-label';
     h.textContent = title;
-    file.append(h, ...content);
+    section.append(h, ...content);
+    file.append(section);
   };
   part('Stammdaten', profileMemberForm(member, isAdmin));
   if (isAdmin && typeof member.alphaTester === 'boolean') {
-    const label = document.createElement('label');
-    label.className = 'pref-item';
-    const toggle = document.createElement('input');
-    toggle.type = 'checkbox';
-    toggle.checked = member.alphaTester;
-    toggle.addEventListener('change', async () => {
-      toggle.disabled = true;
-      const enabled = toggle.checked;
-      toggle.checked = member.alphaTester;
+    const { row, input } = switchRow('Alphatester', member.alphaTester);
+    input.addEventListener('change', async () => {
+      input.disabled = true;
+      const enabled = input.checked;
+      input.checked = member.alphaTester;
       try {
         const saved = await callApi('setAlphaTester', { playerId: member.playerId, enabled });
-        member.alphaTester = toggle.checked = saved.enabled;
+        member.alphaTester = input.checked = saved.enabled;
         showToast(saved.enabled ? 'In der Testgruppe.' : 'Aus der Testgruppe entfernt.');
       } catch (err) {
         showToast(err.message, 5000);
       } finally {
-        toggle.disabled = false;
+        input.disabled = false;
       }
     });
-    label.append('Alphatester', toggle);
-    const note = document.createElement('p');
-    note.className = 'settings-note';
-    note.textContent = 'Gilt für Funktionen mit Freigabe „Alphatester und Admins“. Die Rolle bleibt gleich.';
-    part('Testgruppe', label, note);
+    part('Testgruppe', row, orgaNote('Gilt für Funktionen mit Freigabe „Alphatester und Admins“. Die Rolle bleibt gleich.'));
   }
   const ranking = document.createElement('div');
-  ranking.className = 'member-file-row';
-  const drawRanking = () => ranking.replaceChildren(...rankingMemberControls(member, drawRanking));
+  ranking.className = 'field-row ranking-fields';
+  const drawRanking = () => {
+    const [year, select] = rankingMemberControls(member, drawRanking);
+    ranking.replaceChildren(labelled('Jahrgang', year, `Jahrgang-${member.playerId}`), labelled('Rangliste', select, `Rangliste-${member.playerId}`));
+  };
   drawRanking();
   part('Wertung', ranking);
   if (isAdmin) part('App-Zugang', memberAccess(member));
   if (isAdmin) {
     const points = document.createElement('button');
     points.type = 'button';
-    points.className = 'btn btn-secondary';
+    points.className = 'btn btn-secondary btn-wide';
     points.textContent = 'Anwesenheit korrigieren';
     points.addEventListener('click', openClosedSessions);
-    const note = document.createElement('p');
-    note.className = 'settings-note';
-    note.textContent = 'Punkte kommen aus der Anwesenheit. Öffne den Termin und korrigiere sie dort.';
-    part('Punkte', points, note);
+    part('Punkte', orgaNote('Punkte kommen aus der Anwesenheit. Öffne den Termin und korrigiere sie dort.'), points);
   }
   return file;
 }
 
+// The box stays the same as long as the file is open. refresh() only brings status, role and the red button up to
+// date, so a code that is on screen stays there.
 function memberAccess(member) {
   const box = document.createElement('div');
-  const link = (state.playerLinks || []).find(p => p.playerId === member.playerId);
-  const status = document.createElement('p');
-  status.className = 'settings-note';
-  status.textContent = !link ? 'Stand des Zugangs wird geladen …'
-    : link.linked ? `${ROLE_LABELS[link.role] || link.role}, ${link.deviceCount === 1 ? '1 Gerät' : `${link.deviceCount} Geräte`}`
-      : (link.invitePending ? 'Code offen, noch kein Gerät' : 'Kein Zugang');
+  box.className = 'member-access';
+  const status = orgaNote('');
+  status.setAttribute('role', 'status');
   const role = document.createElement('select');
-  role.className = 'demo-selector';
-  role.setAttribute('aria-label', `Rolle von ${member.firstName} ${member.lastName}`);
   fillSelect(role, Object.entries(ROLE_LABELS));
-  role.value = link && link.role ? link.role : 'PLAYER';
-  const code = document.createElement('p');
+  let picked = false;
+  role.addEventListener('change', () => { picked = true; });
+  const code = document.createElement('div');
   code.className = 'member-invite';
   code.setAttribute('role', 'status');
   code.hidden = true;
-  const make = document.createElement('button');
-  make.type = 'button';
-  make.className = 'btn btn-primary';
-  make.textContent = 'Code erzeugen';
-  make.addEventListener('click', async () => {
-    make.disabled = true;
+  const button = (cls, text) => Object.assign(document.createElement('button'), { type: 'button', className: `btn ${cls} btn-wide`, textContent: text });
+  const make = button('btn-secondary', 'Code erzeugen');
+  const block = button('btn-decline', 'Zugang sperren');
+  // One after the other: a block also withdraws a code that is still open
+  const run = async task => {
+    make.disabled = block.disabled = true;
     try {
-      const invite = await createInviteFor(member.playerId, role.value);
-      code.innerHTML = `Einladungscode, wird nur jetzt angezeigt: <strong>${esc(invite.code)}</strong><br>${esc(invite.expiry)}`;
-      code.append(inviteCopyButton(member.firstName, invite.code, invite.expiresAt));
-      code.hidden = false;
+      await task();
     } catch (err) {
       showToast(`Fehler: ${err.message}`);
     }
-    make.disabled = false;
-  });
-  const block = document.createElement('button');
-  block.type = 'button';
-  block.className = 'btn btn-decline';
-  block.textContent = 'Zugang sperren';
-  // Locking oneself out from here would be one tap too easy
-  block.hidden = !link || !link.linked || member.playerId === state.currentUser?.playerId;
-  block.addEventListener('click', async () => {
-    block.disabled = true;
-    try {
-      if (await blockAccessFor(member.playerId)) box.replaceWith(memberAccess(member));
-    } catch (err) {
-      showToast(`Fehler: ${err.message}`);
-    }
-    block.disabled = false;
-  });
-  box.append(status, role, make, block, code);
+    make.disabled = block.disabled = false;
+  };
+  make.addEventListener('click', () => run(async () => {
+    const invite = await createInviteFor(member.playerId, role.value);
+    code.innerHTML = `Einladungscode, wird nur jetzt angezeigt: <strong>${esc(invite.code)}</strong>${esc(invite.expiry)}`;
+    code.append(inviteCopyButton(member.firstName, invite.code, invite.expiresAt));
+    code.hidden = false;
+  }));
+  block.addEventListener('click', () => run(async () => {
+    if (await blockAccessFor(member.playerId)) code.hidden = true;
+  }));
+  box.refresh = () => {
+    const link = (state.playerLinks || []).find(p => p.playerId === member.playerId);
+    const text = !link ? 'Stand des Zugangs wird geladen …'
+      : link.linked ? `${ROLE_LABELS[link.role] || link.role}, ${link.deviceCount === 1 ? '1 Gerät' : `${link.deviceCount} Geräte`}`
+        : (link.invitePending ? 'Code offen, noch kein Gerät' : 'Kein Zugang');
+    // Read aloud only when it changed
+    if (status.textContent !== text) status.textContent = text;
+    if (!picked) role.value = link && link.role ? link.role : 'PLAYER';
+    // Locking oneself out from here would be one tap too easy
+    block.hidden = !link || !link.linked || member.playerId === state.currentUser?.playerId;
+  };
+  box.refresh();
+  box.append(status, labelled('Rolle für den neuen Code', role, `Rolle-${member.playerId}`), make, code, block);
   return box;
 }
 
 function profileMemberForm(member, isAdmin) {
   const form = document.createElement('div');
-  form.className = 'profile-member-form';
   const field = (label, type, value, maxLength) => {
-    const wrap = document.createElement('div');
-    wrap.className = 'profile-field';
-    const caption = document.createElement('label');
     const input = document.createElement('input');
-    input.id = `${label}-${member.playerId}`;
-    caption.htmlFor = input.id;
-    caption.textContent = label;
     input.type = type;
-    input.className = 'demo-selector';
     input.value = value;
     if (maxLength) input.maxLength = maxLength;
-    wrap.append(caption, input);
-    form.append(wrap);
+    form.append(labelled(label, input, `${label}-${member.playerId}`));
     return input;
   };
   const first = field('Vorname', 'text', member.firstName, 50);
@@ -5640,14 +5691,13 @@ function profileMemberForm(member, isAdmin) {
   birth.max = berlinToday();
   // Only admins get the address. The member sets it alone, so it is shown here but not editable.
   if (typeof member.email === 'string') {
-    const mail = document.createElement('p');
-    mail.className = 'settings-note member-email';
-    mail.textContent = member.email ? `E-Mail: ${member.email}` : 'Keine E-Mail hinterlegt.';
+    const mail = orgaNote(member.email ? `E-Mail: ${member.email}` : 'Keine E-Mail hinterlegt.');
+    mail.classList.add('member-email');
     form.append(mail);
   }
   const save = document.createElement('button');
   save.type = 'button';
-  save.className = 'btn btn-primary';
+  save.className = 'btn btn-secondary btn-wide';
   save.textContent = isAdmin ? 'Speichern' : 'Anfrage an Admins senden';
   save.addEventListener('click', async () => {
     save.disabled = true;
@@ -5656,8 +5706,9 @@ function profileMemberForm(member, isAdmin) {
       if (result.applied) {
         Object.assign(member, result.member);
         showToast(SYNC_NOTICE[result.syncStatus] ? `Gespeichert. ${SYNC_NOTICE[result.syncStatus]}` : 'Gespeichert.', SYNC_NOTICE[result.syncStatus] ? 6000 : undefined);
-        // Always shows what the server has stored
+        // Always shows what the server has stored. The person stays open, the keyboard goes on with the name.
         renderProfileMembers();
+        dom.profileMemberList.querySelector(`[data-member="${member.playerId}"]`)?.querySelector('summary').focus({ preventScroll: true });
         loadProfileRequests();
       } else {
         showToast('Anfrage an die Admins geschickt.');
@@ -5671,7 +5722,7 @@ function profileMemberForm(member, isAdmin) {
   if (isAdmin && member.playerId !== state.currentUser?.playerId) {
     const rest = document.createElement('button');
     rest.type = 'button';
-    rest.className = 'btn btn-decline';
+    rest.className = 'btn btn-decline btn-wide';
     rest.textContent = 'Auf ruhend setzen';
     rest.addEventListener('click', async () => {
       if (!(await askInPage(`${member.firstName} ${member.lastName} auf ruhend setzen? Die Person kann sich dann nicht mehr anmelden, ihre Punkte bleiben.`, 'Auf ruhend setzen'))) return;
@@ -5683,7 +5734,7 @@ function profileMemberForm(member, isAdmin) {
   return form;
 }
 
-dom.profileMemberSearch.addEventListener('input', renderProfileMembers);
+dom.profileMemberSearch.addEventListener('input', () => renderProfileMembers());
 
 function profileChangeLines(request) {
   const { current, requested } = request;
@@ -5703,39 +5754,30 @@ function profileChangeLines(request) {
 }
 
 function renderProfileRequests(requests) {
-  dom.profileRequestList.replaceChildren();
   if (requests.length === 0) {
-    dom.profileRequestList.textContent = 'Keine offenen Anfragen.';
+    dom.profileRequestList.replaceChildren(orgaNote('Keine offenen Anfragen.'));
     return;
   }
-  requests.forEach(request => {
+  dom.profileRequestList.replaceChildren(orgaCard(requests.map(request => {
     const row = document.createElement('div');
-    row.className = 'profile-request';
-    const name = document.createElement('div');
-    name.className = 'profile-request-name';
-    name.textContent = `${request.current.firstName} ${request.current.lastName}, ${formatDate(request.createdAt.substring(0, 10))}`;
-    row.append(name);
-    profileChangeLines(request).forEach(text => {
-      const line = document.createElement('div');
-      line.className = 'profile-request-change';
-      line.textContent = text;
-      row.append(line);
-    });
+    row.className = 'orga-entry';
+    const name = `${request.current.firstName} ${request.current.lastName}`;
+    row.innerHTML = `<strong>${esc(name)}, ${esc(formatDate(request.createdAt.substring(0, 10)))}</strong>${profileChangeLines(request).map(text => `<p>${esc(text)}</p>`).join('')}`;
     const note = document.createElement('input');
     note.type = 'text';
-    note.className = 'demo-selector';
+    note.className = 'field';
     note.maxLength = 200;
     note.placeholder = 'Begründung (optional)';
-    note.setAttribute('aria-label', `Begründung zur Anfrage von ${request.current.firstName} ${request.current.lastName}`);
+    note.setAttribute('aria-label', `Begründung zur Anfrage von ${name}`);
     const actions = document.createElement('div');
-    actions.className = 'profile-request-actions';
+    actions.className = 'player-actions';
     const approve = document.createElement('button');
     approve.type = 'button';
-    approve.className = 'btn btn-primary';
+    approve.className = 'btn btn-confirm';
     approve.textContent = 'Freigeben';
     const reject = document.createElement('button');
     reject.type = 'button';
-    reject.className = 'btn btn-decline';
+    reject.className = 'btn btn-secondary';
     reject.textContent = 'Ablehnen';
     const decide = async decision => {
       approve.disabled = true;
@@ -5755,13 +5797,13 @@ function renderProfileRequests(requests) {
     reject.addEventListener('click', () => decide('REJECT'));
     actions.append(approve, reject);
     row.append(note, actions);
-    dom.profileRequestList.append(row);
-  });
+    return row;
+  })));
 }
 
 async function loadRankingMembers() {
   const isLatest = appPerf.guard('loadRankingMembers');
-  dom.rankingMemberList.textContent = 'Lade …';
+  dom.rankingMemberList.replaceChildren(orgaNote('Lade …'));
   try {
     const { players } = await callApi('listRankingMembers');
     if (!isLatest()) return;
@@ -5770,7 +5812,7 @@ async function loadRankingMembers() {
     renderRankingMembers();
   } catch (err) {
     if (!isLatest()) return;
-    dom.rankingMemberList.textContent = `Fehler: ${err.message}`;
+    dom.rankingMemberList.replaceChildren(orgaNote(`Fehler: ${err.message}`, true));
   }
 }
 
@@ -5782,27 +5824,23 @@ function autoGroupLabel(member) {
 
 function renderRankingMembers() {
   const needle = dom.rankingMemberSearch.value.trim().toLowerCase();
-  dom.rankingMemberList.replaceChildren();
   // Set by hand first, those are the ones somebody decided. The order inside stays by name.
   const byHand = m => (m.rankingGroup && m.rankingGroup !== 'AUTO' ? 0 : 1);
-  (state.rankingMembers || [])
-    .filter(m => `${m.firstName} ${m.lastName}`.toLowerCase().includes(needle))
+  const rows = (state.rankingMembers || [])
+    .filter(m => fullName(m).toLowerCase().includes(needle))
     .slice().sort((a, b) => byHand(a) - byHand(b))
-    .forEach(member => {
+    .map(member => {
       const row = document.createElement('div');
-      row.className = 'ranking-member';
-      const name = document.createElement('div');
-      name.className = 'ranking-member-name';
-      name.textContent = `${member.firstName} ${member.lastName}`;
-      if (byHand(member) === 0) {
-        const mark = document.createElement('span');
-        mark.className = 'ranking-by-hand';
-        mark.textContent = 'von Hand';
-        name.append(' ', mark);
-      }
-      row.append(name, ...rankingMemberControls(member, renderRankingMembers));
-      dom.rankingMemberList.append(row);
+      row.className = 'orga-entry';
+      const line = memberLine(member, { note: byHand(member) === 0 ? 'von Hand' : '' });
+      const [year, select] = rankingMemberControls(member, renderRankingMembers);
+      year.placeholder = 'Jahrgang';
+      select.classList.add('field');
+      line.append(year);
+      row.append(line, select);
+      return row;
     });
+  dom.rankingMemberList.replaceChildren(rows.length ? orgaCard(rows) : orgaNote(needle ? 'Niemand gefunden.' : 'Noch keine Mitglieder.'));
 }
 
 // Jahrgang and ranking of one person: in the list Wertungszuordnung and in the member file (Navigation 2.0, Phase 3)
@@ -5811,15 +5849,12 @@ function rankingMemberControls(member, redraw) {
   year.type = 'text';
   year.inputMode = 'numeric';
   year.maxLength = 4;
-  year.className = 'demo-selector';
-  year.placeholder = 'Jahrgang';
   year.setAttribute('aria-label', `Jahrgang von ${member.firstName} ${member.lastName}`);
   year.value = member.birthYear;
   // A trainer asks through the member data, and a known birth date already gives the year
   const yearEditable = state.currentUser?.role === 'ADMIN' && !member.birthDate;
   year.disabled = !yearEditable;
   const select = document.createElement('select');
-  select.className = 'demo-selector';
   select.setAttribute('aria-label', `Rangliste von ${member.firstName} ${member.lastName}`);
   fillSelect(select, [['AUTO', autoGroupLabel(member)], ['ADULT', RANKING_GROUP_LABELS.ADULT], ['YOUTH', RANKING_GROUP_LABELS.YOUTH]]);
   select.value = member.rankingGroup;
@@ -5900,7 +5935,7 @@ async function loadOrgaTab() {
 
   noteOrgaCheck('sessions', 'pending');
   // Says that something is coming, the first load can take some seconds
-  if (!state.orgaSessions && state.orgaSessionFilter !== 'CLOSED') dom.orgaSessionList.textContent = 'Lade …';
+  if (!state.orgaSessions && state.orgaSessionFilter !== 'CLOSED') dom.orgaSessionList.replaceChildren(orgaNote('Lade …'));
   renderTrainerMissing();
 
   // Trainers manage every session, whatever they chose to see on their own start page
@@ -5911,7 +5946,7 @@ async function loadOrgaTab() {
       noteOrgaCheck('sessions', 'ok');
     }, { slot: 'orgaSessions', reuseMs: 10000 }).catch(err => {
       noteOrgaCheck('sessions', 'failed');
-      if (state.orgaSessionFilter !== 'CLOSED') dom.orgaSessionList.textContent = `Fehler: ${err.message}`;
+      if (state.orgaSessionFilter !== 'CLOSED') dom.orgaSessionList.replaceChildren(orgaNote(`Fehler: ${err.message}`, true));
       renderTrainerMissing();
     }),
     // The lists for the selection fields, the session page needs them
@@ -6068,17 +6103,37 @@ function orgaSessionRow(s, parts, mark = '') {
   return btn;
 }
 
+// The white card for every list in Orga: rows with a hairline between them
+function orgaCard(rows, tag = 'div') {
+  const card = document.createElement(tag);
+  card.className = 'orga-rows';
+  card.append(...rows);
+  return card;
+}
+
+// A sentence in place of a list or above it: it loads, there is nothing, something went wrong
+function orgaNote(text, failed = false) {
+  const note = document.createElement('p');
+  note.className = 'detail-note';
+  note.textContent = text;
+  if (failed) note.setAttribute('role', 'alert');
+  return note;
+}
+
+// A row of the card that opens, in grey a number behind its name or a line below it
+function orgaFold(title, { value = '', note = '' } = {}) {
+  const row = document.createElement('details');
+  row.className = 'fold';
+  row.innerHTML = `<summary><span class="fold-text"><span>${esc(title)}${note ? `<small>${esc(note)}</small>` : ''}</span>${value ? `<span class="fold-value">${esc(value)}</span>` : ''}</span></summary>`;
+  return row;
+}
+
 const signupCountText = s => `${s.confirmedCount} ${s.confirmedCount === 1 ? 'Zusage' : 'Zusagen'}`;
 
 // Trainerplanung, upper part: from the list of sessions that Orga has loaded anyway
 function renderTrainerMissing() {
   const box = document.getElementById('trainerMissingList');
-  const note = text => {
-    const p = document.createElement('p');
-    p.className = 'settings-note';
-    p.textContent = text;
-    box.replaceChildren(p);
-  };
+  const note = text => box.replaceChildren(orgaNote(text));
   if (!state.orgaSessions) {
     note(state.orgaChecks?.sessions?.state === 'failed' ? 'Die Termine ließen sich nicht laden. Öffne Orga noch einmal.' : 'Lade …');
     return;
@@ -6086,7 +6141,7 @@ function renderTrainerMissing() {
   const missing = state.orgaSessions.filter(s => lacksTrainer(s, berlinToday()))
     .sort((a, b) => a.dateLocal.localeCompare(b.dateLocal) || a.startLocal.localeCompare(b.startLocal));
   if (missing.length === 0) note('Kein Jugendtraining ohne Trainer.');
-  else box.replaceChildren(...missing.map(s => orgaSessionRow(s, [signupCountText(s)])));
+  else box.replaceChildren(orgaCard(missing.map(s => orgaSessionRow(s, [signupCountText(s)]))));
 }
 
 function renderOrgaMenu() {
@@ -6105,12 +6160,9 @@ function renderOrgaMenu() {
   const shown = filter === 'COMING'
     ? sessions.filter(s => s.dateLocal >= today)
     : sessions.filter(s => s.dateLocal < today).slice().reverse();
-  dom.orgaSessionList.replaceChildren();
-  if (shown.length === 0) {
-    dom.orgaSessionList.innerHTML = `<p class="settings-note">${filter === 'COMING' ? 'Keine kommenden Termine.' : 'Kein vergangener Termin ist mehr offen.'}</p>`;
-  }
-  shown.forEach(s => dom.orgaSessionList.append(
-    orgaSessionRow(s, [STATUS_LABELS[s.status] || s.status, signupCountText(s)], lacksTrainer(s, today) ? 'Ohne Trainer' : '')));
+  dom.orgaSessionList.replaceChildren(shown.length === 0
+    ? orgaNote(filter === 'COMING' ? 'Keine kommenden Termine.' : 'Kein vergangener Termin ist mehr offen.')
+    : orgaCard(shown.map(s => orgaSessionRow(s, [STATUS_LABELS[s.status] || s.status, signupCountText(s)], lacksTrainer(s, today) ? 'Ohne Trainer' : ''))));
 }
 
 // Closed sessions, admins only: only they correct the attendance afterwards (DECISIONS 28), and this is the way
@@ -6146,17 +6198,14 @@ async function loadClosedSessions(older = false) {
 
 function renderClosedSessions() {
   const { list, more, loading, error, older } = state.orgaClosed || { list: [], more: false, loading: true, error: '' };
-  const note = document.createElement('p');
-  note.className = 'settings-note';
-  note.textContent = error ? `Konnte nicht geladen werden: ${error}`
+  const text = error ? `Konnte nicht geladen werden: ${error}`
     : list.length ? 'Termin öffnen und dort die Anwesenheit korrigieren. Dafür brauchst du eine Begründung.'
       : loading ? 'Lade …' : 'Noch kein abgeschlossener Termin. Archivierte Jahre stehen hier nicht.';
-  if (error) note.setAttribute('role', 'alert');
-  dom.orgaSessionList.append(note, ...list.map(s => orgaSessionRow(s, [`${s.presentCount} anwesend`])));
+  dom.orgaSessionList.append(orgaNote(text, Boolean(error)), ...(list.length ? [orgaCard(list.map(s => orgaSessionRow(s, [`${s.presentCount} anwesend`])))] : []));
   if (!error && !(more && list.length)) return;
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'btn btn-secondary orga-more';
+  btn.className = 'btn btn-secondary btn-wide orga-more';
   btn.disabled = Boolean(loading);
   btn.textContent = error ? 'Erneut versuchen' : loading ? 'Lade …' : 'Ältere zeigen';
   btn.addEventListener('click', async () => {
@@ -6171,10 +6220,7 @@ function renderClosedSessions() {
 
 function setOrgaSessionFilter(filter) {
   state.orgaSessionFilter = filter;
-  document.querySelectorAll('#orgaSessionFilter button').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.filter === filter);
-    btn.setAttribute('aria-pressed', String(btn.dataset.filter === filter));
-  });
+  document.querySelectorAll('#orgaSessionFilter button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.filter === filter)));
 }
 
 document.querySelectorAll('#orgaSessionFilter button').forEach(btn => {
@@ -6213,64 +6259,61 @@ async function loadTemplates() {
     if (!isLatest()) return;
     state.trainers = trainers;
     state.templates = templates.sort((a, b) => a.weekdayIso - b.weekdayIso || a.startLocal.localeCompare(b.startLocal));
-
-    const selected = dom.templateSelect.value;
-    dom.templateSelect.replaceChildren();
-    state.templates.forEach(t => {
-      const opt = document.createElement('option');
-      opt.value = t.templateId;
-      // textContent, so the name needs no escaping here
-      opt.textContent = `${WEEKDAYS[t.weekdayIso]} ${t.startLocal}–${t.endLocal}, ${t.venue}${t.audience === 'YOUTH' ? ', Jugend' : ''}${t.groupName ? ', ' + t.groupName : ''}${t.active ? '' : ' (inaktiv)'}`;
-      dom.templateSelect.append(opt);
-    });
-    const fresh = document.createElement('option');
-    fresh.value = '';
-    fresh.textContent = '+ Neuer Standardtermin';
-    dom.templateSelect.append(fresh);
-    if ([...dom.templateSelect.options].some(o => o.value === selected)) dom.templateSelect.value = selected;
-    renderTemplateRows();
     const venueEntries = venues.map(code => [code, code]);
     [dom.editVenue, dom.newVenue, dom.templateVenue].forEach(select => fillSelect(select, venueEntries));
     fillSelect(dom.templateTrainer, [['', 'Kein Trainer'], ...trainers.map(t => [t.playerId, t.name])]);
-    showTemplate();
+    renderTemplateRows();
     return true;
   } catch (err) {
     if (!isLatest()) return;
     showToast(`Fehler: ${err.message}`);
+    if (!state.templates) document.getElementById('templateRows').replaceChildren(orgaNote(`Fehler: ${err.message}`, true));
   }
 }
 
-// The standard sessions as a list: one row each, and one row for a new one. The form below edits the chosen row.
+// Trainingsplan: a row per standard session and one for a new one. There is one form, it belongs to the row that is
+// open, so nothing empty lies around (Umsetzungsplan, Runde E). While a row is open the list is not drawn again:
+// somebody may be typing there.
 function renderTemplateRows() {
+  if (state.templateId !== null) return;
   const box = document.getElementById('templateRows');
-  box.replaceChildren();
-  [...state.templates, null].forEach(t => {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'orga-menu-item template-row';
-    const id = t ? t.templateId : '';
-    row.classList.toggle('active', dom.templateSelect.value === id);
-    row.setAttribute('aria-pressed', String(dom.templateSelect.value === id));
-    if (t) {
-      row.textContent = `${WEEKDAYS[t.weekdayIso]} ${t.startLocal}–${t.endLocal}, ${t.venue}`;
-      const sub = document.createElement('span');
-      sub.textContent = [t.audience === 'YOUTH' ? 'Jugend' : 'Erwachsene', t.groupName, t.active ? '' : 'inaktiv'].filter(Boolean).join(' · ');
-      row.append(sub);
-    } else {
-      row.textContent = '+ Neuer Standardtermin';
-    }
-    row.addEventListener('click', () => {
-      dom.templateSelect.value = id;
-      showTemplate();
-      document.getElementById('templateFormTitle').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  // The form is needed again, so it leaves the rows before they go
+  dom.templateForm.hidden = true;
+  box.after(dom.templateForm);
+  if (!state.templates) {
+    box.replaceChildren(orgaNote('Lade …'));
+    return;
+  }
+  box.replaceChildren(orgaCard([...state.templates, null].map(t => {
+    const row = t
+      ? orgaFold(`${WEEKDAYS[t.weekdayIso]} ${t.startLocal}–${t.endLocal}, ${t.venue}`, { note: [t.audience === 'YOUTH' ? 'Jugend' : 'Erwachsene', t.groupName, t.active ? '' : 'inaktiv'].filter(Boolean).join(' · ') })
+      : orgaFold('+ Neuer Standardtermin');
+    row.dataset.template = t ? t.templateId : '';
+    row.addEventListener('toggle', () => {
+      if (row.open) openTemplate(row, t);
+      else if (state.templateId === row.dataset.template) state.templateId = null;
     });
-    box.append(row);
-  });
+    return row;
+  })));
 }
 
-function showTemplate() {
-  const t = state.templates.find(x => x.templateId === dom.templateSelect.value);
-  document.getElementById('templateFormTitle').textContent = t ? `Bearbeiten: ${WEEKDAYS[t.weekdayIso]} ${t.startLocal}` : 'Neuer Standardtermin';
+// Opens one row with the form, the others close. Without a row all are closed and the list is up to date.
+function openTemplate(row, t) {
+  if (!row) {
+    state.templateId = null;
+    renderTemplateRows();
+    return;
+  }
+  state.templateId = row.dataset.template;
+  document.getElementById('templateRows').querySelectorAll('details').forEach(other => { if (other !== row) other.open = false; });
+  // Closed and opened again: what was typed is still there
+  if (dom.templateForm.parentElement === row) return;
+  showTemplate(t);
+  row.append(dom.templateForm);
+  dom.templateForm.hidden = false;
+}
+
+function showTemplate(t) {
   // The weekday is fixed once sessions exist for it
   dom.templateWeekday.disabled = Boolean(t);
   dom.templateWeekday.value = String(t ? t.weekdayIso : 1);
@@ -6282,9 +6325,7 @@ function showTemplate() {
   dom.templateGroup.value = t ? (t.groupName || '') : '';
   dom.templateActive.checked = t ? t.active : true;
   dom.templateApply.checked = false;
-  dom.templateApplyWrap.style.display = t ? 'flex' : 'none';
-  // The list marks the template the form shows, also after saving
-  renderTemplateRows();
+  dom.templateApplyWrap.hidden = !t;
 }
 
 async function loadPlayerLinks() {
@@ -6558,20 +6599,16 @@ dom.bulkInviteBtn.addEventListener('click', async () => {
     dom.bulkInviteList.replaceChildren();
     const until = new Date(expiresAt).toLocaleDateString('de-DE');
     state.bulkInviteText = invites.map(i => `${i.firstName} ${i.lastName}: ${i.code}`).join('\n');
-    invites.forEach(invite => {
-      const row = document.createElement('div');
-      row.className = 'bulk-invite-row';
-      const name = document.createElement('span');
-      name.textContent = `${invite.firstName} ${invite.lastName}${invite.role === 'PLAYER' ? '' : ` (${ROLE_LABELS[invite.role]})`}`;
-      const code = document.createElement('code');
-      code.textContent = invite.code;
-      name.append(code);
-      row.append(name, inviteCopyButton(invite.firstName, invite.code, expiresAt, `${invite.firstName} ${invite.lastName}`));
-      dom.bulkInviteList.append(row);
-    });
+    dom.bulkInviteList.append(...invites.map(invite => {
+      const name = fullName(invite);
+      const row = personRow({ playerId: invite.playerId, name: name + (invite.role === 'PLAYER' ? '' : ` (${ROLE_LABELS[invite.role]})`), initials: nameInitials(name) }, { note: invite.code });
+      row.classList.add('attendance-row');
+      row.append(inviteCopyButton(invite.firstName, invite.code, expiresAt, name));
+      return row;
+    }));
     dom.bulkInviteInfo.textContent = invites.length === 0
       ? 'Alle aktiven Personen haben schon einen Zugang oder einen offenen Code.'
-      : `${invites.length} Codes, gültig bis ${until}. Bitte jetzt sichern, sie werden nicht noch einmal angezeigt.`;
+      : `${invites.length === 1 ? '1 Code' : `${invites.length} Codes`}, gültig bis ${until}. Bitte jetzt sichern, danach sieht man sie nicht mehr.`;
     dom.bulkInviteCopyBtn.hidden = invites.length === 0;
     dom.bulkInviteResult.hidden = false;
     await loadPlayerLinks();
@@ -6622,7 +6659,7 @@ dom.bulkInviteCopyBtn.addEventListener('click', async () => {
 async function createInviteFor(playerId, role) {
   const invite = await callApi('createInvite', { playerId, role });
   if (invite.role !== role) showToast(`Rolle laut Teilnehmerverwaltung: ${ROLE_LABELS[invite.role]}.`, 6000);
-  await loadPlayerLinks();
+  linkChanged(playerId, { invitePending: true });
   return { code: invite.code, expiresAt: invite.expiresAt, expiry: `Gültig bis ${new Date(invite.expiresAt).toLocaleDateString('de-DE')}, nur einmal verwendbar. Fügt ein Gerät hinzu, ein früherer offener Code verfällt damit.` };
 }
 
@@ -6630,11 +6667,17 @@ async function blockAccessFor(playerId) {
   if (!(await askInPage('Zugang wirklich sperren? Alle Geräte des Spielers werden abgemeldet, er braucht danach neue Einladungscodes.', 'Sperren'))) return false;
   await callApi('unlinkIdentity', { playerId });
   showToast('Zugang gesperrt.');
-  await loadPlayerLinks();
+  linkChanged(playerId, { linked: false, role: '', deviceCount: 0, invitePending: false });
   return true;
 }
 
-dom.templateSelect.addEventListener('change', showTemplate);
+// The answer of the server already says what has changed, so nobody waits for the list. That comes afterwards.
+function linkChanged(playerId, change) {
+  const link = (state.playerLinks || []).find(p => p.playerId === playerId);
+  if (link) Object.assign(link, change);
+  markMemberAccess();
+  loadPlayerLinks();
+}
 
 dom.saveSessionBtn.addEventListener('click', async () => {
   const sessionId = state.detailSessionId;
@@ -6683,10 +6726,11 @@ dom.createSessionBtn.addEventListener('click', async () => {
 });
 
 dom.saveTemplateBtn.addEventListener('click', async () => {
+  const templateId = dom.templateForm.parentElement.dataset.template;
   dom.saveTemplateBtn.disabled = true;
   try {
     const res = await callApi('saveTemplate', {
-      templateId: dom.templateSelect.value,
+      templateId,
       weekdayIso: Number(dom.templateWeekday.value),
       venue: dom.templateVenue.value.trim(),
       startLocal: dom.templateStart.value,
@@ -6697,11 +6741,17 @@ dom.saveTemplateBtn.addEventListener('click', async () => {
       active: dom.templateActive.checked,
       applyToExisting: dom.templateApply.checked
     });
-    dom.templateSelect.value = '';
     showToast(`Gespeichert. Angepasste Termine: ${res.updatedSessions}, neu erzeugt: ${res.generatedCount}.`, 5000);
+    // The row closes and shows what is stored now, read again in any case. Somebody already in another row stays there.
+    if (state.templateId === templateId) state.templateId = null;
+    delete state.orgaReady?.templates;
     await loadOrgaTab();
-    dom.templateSelect.value = res.templateId;
-    showTemplate();
+    renderTemplateRows();
+    const saved = [...document.getElementById('templateRows').querySelectorAll('details')].find(row => row.dataset.template === res.templateId);
+    if (state.templateId === null && saved) {
+      saved.querySelector('summary').focus({ preventScroll: true });
+      saved.scrollIntoView({ block: 'nearest' });
+    }
   } catch (err) {
     showToast(`Fehler: ${err.message}`, 6000);
   } finally {
@@ -6805,7 +6855,7 @@ function knowledgeIcon(name) {
 function knowledgeLinksHtml(links) {
   const safe = (links || []).filter(link => /^https?:\/\//i.test(link.url));
   if (safe.length === 0) return '';
-  return `<ul class="knowledge-links">${safe.map(link => `<li><a href="${esc(link.url)}" target="_blank" rel="noopener noreferrer"><span>${esc(link.label || link.url)}</span>${knowledgeIcon('ext')}</a></li>`).join('')}</ul>`;
+  return `<ul class="orga-rows">${safe.map(link => `<li><a class="orga-menu-item" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label || link.url)}</a></li>`).join('')}</ul>`;
 }
 
 // The text stays plain text in the sheet. Only for reading, "# ", "- " and "1. " at the start of a line become
@@ -6854,10 +6904,8 @@ function knowledgePreview(article) {
 
 function knowledgeRowHtml(article) {
   const preview = knowledgePreview(article);
-  return `<li><button class="knowledge-row" type="button" data-knowledge="open" data-id="${esc(article.id)}">
-    <span class="knowledge-row-text"><strong>${esc(article.title)}</strong><span>${esc(article.category)}${preview ? ` · ${esc(preview)}` : ''}</span></span>
-    ${knowledgeIcon('chev')}
-  </button></li>`;
+  return `<li><button class="orga-menu-item" type="button" data-knowledge="open" data-id="${esc(article.id)}">${esc(article.title)}
+    <span class="knowledge-preview">${esc(article.category)}${preview ? ` · ${esc(preview)}` : ''}</span></button></li>`;
 }
 
 function renderKnowledgeList() {
@@ -6877,7 +6925,7 @@ function renderKnowledgeList() {
   box.innerHTML = `
     ${knowledge.showArchived ? '<p class="settings-note">Archiv: Diese Artikel stehen nicht mehr in der normalen Liste.</p>' : ''}
     ${!query && categories.length > 1 ? `<div class="knowledge-chips" role="group" aria-label="Kategorie">${chip('', 'Alle', pool.length)}${categories.map(category => chip(category, category, pool.filter(article => article.category === category).length)).join('')}</div>` : ''}
-    ${shown.length ? `<ul class="knowledge-rows">${shown.map(knowledgeRowHtml).join('')}</ul>`
+    ${shown.length ? `<ul class="orga-rows">${shown.map(knowledgeRowHtml).join('')}</ul>`
       : `<p class="settings-note" role="status">${query ? 'Nichts gefunden.' : 'Noch keine Artikel. Mit „Neu“ legst du den ersten an.'}</p>`}
     ${archivedCount ? `<button class="knowledge-quiet" type="button" data-knowledge="toggle-archived">${knowledge.showArchived ? 'Zurück zu den aktuellen Artikeln' : `Archiv ansehen (${archivedCount})`}</button>` : ''}`;
 }
@@ -6891,8 +6939,8 @@ function knowledgeArticleHtml(article) {
       ${archived ? '<p class="settings-note">Dieser Artikel ist archiviert.</p>' : ''}
       <div class="knowledge-paper">${article.body.trim() ? knowledgeTextHtml(article.body) : '<p class="settings-note">Noch kein Text.</p>'}</div>
       ${knowledgeLinksHtml(article.links)}
-      <button class="btn btn-secondary knowledge-main" type="button" data-knowledge="${archived ? 'restore' : 'edit'}">${archived ? 'Wiederherstellen' : 'Bearbeiten'}</button>
-      <details class="knowledge-more">
+      <button class="btn btn-secondary btn-wide" type="button" data-knowledge="${archived ? 'restore' : 'edit'}">${archived ? 'Wiederherstellen' : 'Bearbeiten'}</button>
+      <details class="fold">
         <summary>Mehr</summary>
         <div class="knowledge-actions">
           <button class="btn btn-secondary" type="button" data-knowledge="history">Verlauf</button>
@@ -6975,21 +7023,21 @@ function renderKnowledgeForm(body) {
         ${knowledgeTextHtml(conflict.body)}
         <button class="btn btn-secondary" type="button" data-knowledge="use-current">Meine Fassung auf diesen Stand setzen</button>
       </div>` : ''}
-      <label for="knowledgeTitle">Titel</label>
-      <input id="knowledgeTitle" type="text" maxlength="120" required value="${esc(edit.title)}">
+      <label for="knowledgeTitle" class="field-label">Titel</label>
+      <input id="knowledgeTitle" class="field" type="text" maxlength="120" required value="${esc(edit.title)}">
       <fieldset class="knowledge-categories">
-        <legend>Kategorie</legend>
+        <legend class="field-label">Kategorie</legend>
         ${categories.length ? `<div class="knowledge-chips">${categories.map(category => choice(category, category, !own && category === edit.category)).join('')}${choice('', '+ Neue', own)}</div>` : ''}
-        <input id="knowledgeCategory" type="text" maxlength="40" aria-label="Neue Kategorie" placeholder="Neue Kategorie"${own ? ' required' : ' hidden'} value="${esc(own ? edit.category : '')}">
+        <input id="knowledgeCategory" class="field" type="text" maxlength="40" aria-label="Neue Kategorie" placeholder="Neue Kategorie"${own ? ' required' : ' hidden'} value="${esc(own ? edit.category : '')}">
       </fieldset>
-      <label for="knowledgeText">Text</label>
+      <label for="knowledgeText" class="field-label">Text</label>
       <div class="knowledge-format" role="group" aria-label="Zeilen gestalten">
         <button type="button" data-knowledge="format" data-format="heading">Überschrift</button>
         <button type="button" data-knowledge="format" data-format="list">Liste</button>
         <button type="button" data-knowledge="format" data-format="steps">Schritte</button>
       </div>
-      <textarea id="knowledgeText" maxlength="6000">${esc(edit.body)}</textarea>
-      <h3 class="knowledge-links-title">Links</h3>
+      <textarea id="knowledgeText" class="field" maxlength="6000">${esc(edit.body)}</textarea>
+      <h3 class="field-label">Links</h3>
       <div id="knowledgeLinks"></div>
       <button class="knowledge-quiet" type="button" data-knowledge="add-link">${knowledgeIcon('plus')} Link hinzufügen</button>
       <div class="knowledge-actions">
@@ -7198,9 +7246,9 @@ async function showKnowledgeHistory(card) {
   try {
     const { entries } = await callApi('getKnowledgeHistory', { articleId: card.dataset.id });
     box.innerHTML = entries.map(entry => `
-      <details class="knowledge-version">
-        <summary>${esc(KNOWLEDGE_ACTIONS[entry.action] || entry.action)}, ${esc(entry.editedByName || 'unbekannt')}<span>${esc(knowledgeWhen(entry.editedAt))} · Version ${esc(entry.version)}</span></summary>
-        <h3>${esc(entry.title)}</h3>
+      <details class="fold">
+        <summary><span class="fold-text"><span>${esc(KNOWLEDGE_ACTIONS[entry.action] || entry.action)}, ${esc(entry.editedByName || 'unbekannt')}</span><span class="fold-value">${esc(knowledgeWhen(entry.editedAt))} · Version ${esc(entry.version)}</span></span></summary>
+        <h3 class="team-sub">${esc(entry.title)}</h3>
         ${knowledgeTextHtml(entry.body)}
         ${knowledgeLinksHtml(entry.links)}
       </details>`).join('');

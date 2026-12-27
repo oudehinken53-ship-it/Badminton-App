@@ -966,58 +966,58 @@ function renderCertAdmin() {
   const adults = certOverviewEntries();
   const count = Math.min(30, adults.length);
   const seasonSelect = seasons.length
-    ? `<label class="feedback-label" for="certSeason">Saison</label>
-       <select id="certSeason" class="demo-selector">${seasons.map(s => `<option value="${esc(s.seasonYear)}"${s.seasonYear === data.seasonYear ? ' selected' : ''}>${esc(s.seasonYear)}${s.oldRules ? ' · Teilnahmen' : ' · Punkte'}</option>`).join('')}</select>
-       <p class="settings-note">${data.entries.length} ${certPlural(data.entries.length, 'Person hat', 'Personen haben')} eine Urkunde. Jeder sieht seine eigene unter Ich → Meine Urkunden.</p>`
-    : '<p class="settings-note">Noch keine Saison abgeschlossen. Erst nach dem Archivieren gibt es Urkunden.</p>';
-  const check = e => `<label class="cert-check"><input type="checkbox" value="${esc(e.playerId)}"${certAdmin.volunteers.has(e.playerId) ? ' checked' : ''}> <span>${esc(e.firstName)} ${esc(e.lastName)}${certRoleGroup(e) ? ` <small class="cert-role">${esc(certRoleText(e.volunteerKind))}</small>` : ''}</span></label>`;
+    ? `<label class="field-label" for="certSeason">Saison</label>
+       <select id="certSeason" class="field">${seasons.map(s => `<option value="${esc(s.seasonYear)}"${s.seasonYear === data.seasonYear ? ' selected' : ''}>${esc(s.seasonYear)}${s.oldRules ? ' · Teilnahmen' : ' · Punkte'}</option>`).join('')}</select>
+       <p class="detail-note">${data.entries.length} ${certPlural(data.entries.length, 'Person hat', 'Personen haben')} eine Urkunde. Jeder sieht seine eigene unter Ich → Meine Urkunden.</p>`
+    : '<p class="detail-note">Noch keine Saison abgeschlossen. Erst nach dem Archivieren gibt es Urkunden.</p>';
+  const check = e => `<label class="cert-check"><input type="checkbox" value="${esc(e.playerId)}"${certAdmin.volunteers.has(e.playerId) ? ' checked' : ''}> <span>${esc(e.firstName)} ${esc(e.lastName)}${certRoleGroup(e) ? ` <small>${esc(certRoleText(e.volunteerKind))}</small>` : ''}</span></label>`;
   const roleEntries = data.entries.filter(certRoleGroup);
   const otherEntries = data.entries.filter(e => !certRoleGroup(e));
-  const volunteers = !data.entries.length ? '' : `<details class="orga-details" id="certVolunteerBox">
-      <summary>Ehrenamt <span class="settings-section-value">${certAdmin.volunteers.size}</span></summary>
-      <p class="settings-note">Wer angehakt ist, bekommt auf der Urkunde einen eigenen Dank fürs Ehrenamt.</p>
-      ${data.volunteersReady === false ? '<p class="settings-note"><strong>Für das Speichern fehlt noch die Tabelle im Sheet</strong> (setupAllTables).</p>' : ''}
-      <h4 class="cert-group-title">Trainer und Vorstand</h4>
-      <p class="settings-note">${data.volunteersSaved
+  const volunteers = !data.entries.length ? '' : `<details class="fold" id="certVolunteerBox">
+      <summary><span class="fold-text"><span>Ehrenamt</span><span class="fold-value">${certAdmin.volunteers.size}</span></span></summary>
+      <p class="detail-note">Wer angehakt ist, bekommt auf der Urkunde einen eigenen Dank fürs Ehrenamt.</p>
+      ${data.volunteersReady === false ? '<p class="detail-note"><strong>Für das Speichern fehlt noch die Tabelle im Sheet</strong> (setupAllTables).</p>' : ''}
+      <h4 class="detail-label">Trainer und Vorstand</h4>
+      <p class="detail-note">${data.volunteersSaved
         ? 'So für diese Saison gespeichert. Spätere Wechsel in den Rollen ändern daran nichts.'
         : 'Kommt von selbst aus der Trainerrolle, den Trainereinsätzen der Saison und „Vorstand“ in der Teilnehmerliste, nach dem heutigen Stand. War jemand in dieser Saison noch nicht dabei, nimm den Haken weg. Mit dem Speichern gilt die Liste fest für diese Saison, beim Saisonabschluss passiert das von selbst.'}</p>
-      ${roleEntries.length ? `<div class="cert-checks">${roleEntries.map(check).join('')}</div>` : '<p class="settings-note">Niemand mit Trainerrolle oder im Vorstand hat in dieser Saison teilgenommen.</p>'}
-      ${otherEntries.length ? `<h4 class="cert-group-title">Sonstige Freiwillige</h4>
-      <p class="settings-note">Wer sonst geholfen hat, etwa beim Turnier, beim Fest oder mit Fahrdiensten.</p>
+      ${roleEntries.length ? `<div class="cert-checks">${roleEntries.map(check).join('')}</div>` : '<p class="detail-note">Niemand mit Trainerrolle oder im Vorstand hat in dieser Saison teilgenommen.</p>'}
+      ${otherEntries.length ? `<h4 class="detail-label">Sonstige Freiwillige</h4>
+      <p class="detail-note">Wer sonst geholfen hat, etwa beim Turnier, beim Fest oder mit Fahrdiensten.</p>
       <div class="cert-checks">${otherEntries.map(check).join('')}</div>` : ''}
       <p id="certVolunteerDirty" class="pref-dirty" role="status"${certVolunteersDirty() ? '' : ' hidden'}>Noch nicht gespeichert.</p>
-      <button id="certVolunteerSave" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;"${certVolunteersCanSave() ? '' : ' disabled'}>Ehrenamt speichern</button>
+      <button id="certVolunteerSave" class="btn btn-primary btn-wide" type="button"${certVolunteersCanSave() ? '' : ' disabled'}>Ehrenamt speichern</button>
     </details>`;
-  const overview = !adults.length ? '' : `<details class="orga-details" id="certOverviewBox">
+  const overview = !adults.length ? '' : `<details class="fold" id="certOverviewBox">
       <summary>Gesamtbild für Social Media</summary>
-      <p class="settings-note">Siegertreppchen und Rangliste als Bild, wie 2025. Nur Erwachsene. Fotos bleiben auf diesem Gerät. Nimm nur Fotos, mit denen die Person einverstanden ist.</p>
-      <label class="feedback-label" for="certCount">Anzahl</label>
-      <select id="certCount" class="demo-selector">${[10, 20, 30].filter(n => n <= Math.max(10, adults.length)).map(n => `<option value="${n}"${n === Math.min(30, Math.max(10, Math.ceil(count / 10) * 10)) ? ' selected' : ''}>Top ${n}</option>`).join('')}</select>
-      <label class="feedback-label" for="certTitle">Überschrift</label>
-      <input id="certTitle" class="demo-selector" type="text" maxlength="40" value="TOP ${Math.min(30, Math.max(10, Math.ceil(count / 10) * 10))} Hobbys">
-      <label class="feedback-label" for="certFormat">Format</label>
-      <select id="certFormat" class="demo-selector"><option value="square">Quadratisch, 1080 × 1080</option><option value="portrait">Hoch für Instagram, 1080 × 1350</option></select>
-      ${adults.slice(0, 3).map((e, i) => `<label class="feedback-label" for="certPhoto${i}">Foto Platz ${esc(e.rank)}: ${esc(e.firstName)} ${esc(e.lastName)}</label>
+      <p class="detail-note">Siegertreppchen und Rangliste als Bild, wie 2025. Nur Erwachsene. Fotos bleiben auf diesem Gerät. Nimm nur Fotos, mit denen die Person einverstanden ist.</p>
+      <label class="field-label" for="certCount">Anzahl</label>
+      <select id="certCount" class="field">${[10, 20, 30].filter(n => n <= Math.max(10, adults.length)).map(n => `<option value="${n}"${n === Math.min(30, Math.max(10, Math.ceil(count / 10) * 10)) ? ' selected' : ''}>Top ${n}</option>`).join('')}</select>
+      <label class="field-label" for="certTitle">Überschrift</label>
+      <input id="certTitle" class="field" type="text" maxlength="40" value="TOP ${Math.min(30, Math.max(10, Math.ceil(count / 10) * 10))} Hobbys">
+      <label class="field-label" for="certFormat">Format</label>
+      <select id="certFormat" class="field"><option value="square">Quadratisch, 1080 × 1080</option><option value="portrait">Hoch für Instagram, 1080 × 1350</option></select>
+      ${adults.slice(0, 3).map((e, i) => `<label class="field-label" for="certPhoto${i}">Foto Platz ${esc(e.rank)}: ${esc(e.firstName)} ${esc(e.lastName)}</label>
         <input id="certPhoto${i}" class="cert-file" type="file" accept="image/*" data-cert-photo="${i}">`).join('')}
-      <label class="feedback-label" for="certBackground">Hintergrund (optional, z. B. ein Hallenfoto)</label>
+      <label class="field-label" for="certBackground">Hintergrund (optional, z. B. ein Hallenfoto)</label>
       <input id="certBackground" class="cert-file" type="file" accept="image/*">
-      <button id="certOverviewBtn" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;">Bild erstellen</button>
+      <button id="certOverviewBtn" class="btn btn-primary btn-wide" type="button">Bild erstellen</button>
       <div id="certOverviewOut" class="cert-viewer"></div>
     </details>`;
-  const importBox = `<details class="orga-details" id="certImportBox">
+  const importBox = `<details class="fold" id="certImportBox">
       <summary>Alte Saison übernehmen</summary>
-      <p class="settings-note">Nur für eine Saison, die es in der App nicht gibt, etwa 2025. Eine Zeile je Person: „Platz;Name;Teilnahmen“ oder „Name;Teilnahmen“. Namen ohne Profil in der App werden ausgelassen, ihr Platz bleibt frei. Danach steht die Saison auch unter Historische Ranglisten.</p>
-      <label class="feedback-label" for="certImportYear">Saison</label>
-      <input id="certImportYear" class="demo-selector" type="text" inputmode="numeric" maxlength="4" placeholder="2025">
-      <label class="feedback-label" for="certImportText">Liste</label>
-      <textarea id="certImportText" class="demo-selector cert-import-text" rows="8" spellcheck="false" placeholder="1;Vorname Nachname;72"></textarea>
-      <div id="certImportInfo" role="status" class="settings-note"></div>
+      <p class="detail-note">Nur für eine Saison, die es in der App nicht gibt, etwa 2025. Eine Zeile je Person: „Platz;Name;Teilnahmen“ oder „Name;Teilnahmen“. Namen ohne Profil in der App werden ausgelassen, ihr Platz bleibt frei. Danach steht die Saison auch unter Historische Ranglisten.</p>
+      <label class="field-label" for="certImportYear">Saison</label>
+      <input id="certImportYear" class="field" type="text" inputmode="numeric" maxlength="4" placeholder="2025">
+      <label class="field-label" for="certImportText">Liste</label>
+      <textarea id="certImportText" class="field cert-import-text" rows="8" spellcheck="false" placeholder="1;Vorname Nachname;72"></textarea>
+      <div id="certImportInfo" role="status" class="detail-note"></div>
       <div class="player-actions">
         <button id="certImportPreview" class="btn btn-secondary" type="button">Prüfen</button>
         <button id="certImportApply" class="btn btn-decline" type="button" disabled>Endgültig übernehmen</button>
       </div>
     </details>`;
-  box.innerHTML = `<div class="pref-card">${seasonSelect}</div>${volunteers}${overview}${importBox}`;
+  box.innerHTML = `${seasonSelect}<div class="orga-rows">${volunteers}${overview}${importBox}</div>`;
   bindCertAdmin();
 }
 
@@ -1038,7 +1038,7 @@ function bindCertAdmin() {
     const dirty = certVolunteersDirty();
     document.getElementById('certVolunteerDirty').hidden = !dirty;
     document.getElementById('certVolunteerSave').disabled = !certVolunteersCanSave();
-    document.querySelector('#certVolunteerBox .settings-section-value').textContent = String(certAdmin.volunteers.size);
+    document.querySelector('#certVolunteerBox .fold-value').textContent = String(certAdmin.volunteers.size);
   }));
   document.getElementById('certVolunteerSave')?.addEventListener('click', saveCertVolunteers);
   document.querySelectorAll('[data-cert-photo]').forEach(input => input.addEventListener('change', async () => {

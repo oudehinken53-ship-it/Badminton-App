@@ -853,7 +853,7 @@ function teamSquadHtml() {
   };
   const list = group('M', 'Herren') + group('W', 'Damen') || '<p class="settings-note">Noch niemand im Kader.</p>';
   return `<h3 class="team-sub">Kader (${members.length})</h3>${list}
-    ${d.canPlan ? '<button class="btn btn-secondary claim-wide" data-team-page="squad">Kader bearbeiten</button>' : ''}`;
+    ${d.canPlan ? '<button class="btn btn-secondary btn-wide" data-team-page="squad">Kader bearbeiten</button>' : ''}`;
 }
 
 function pairStatsHtml(games) {
@@ -1281,7 +1281,7 @@ function matchdayPageHtml(md) {
     if (panel === 'answers') return parts.join('') + availabilityHtml(md);
   }
   parts.push(matchdayCardHtml(md, false));
-  if (plan) parts.push('<button class="btn btn-secondary claim-wide" data-team-jump>Zur Aufstellung</button>');
+  if (plan) parts.push('<button class="btn btn-secondary btn-wide" data-team-jump>Zur Aufstellung</button>');
   if (plan && !['PUBLISHED', 'CONFIRMED'].includes(md.lineupState)) {
     const choices = md.fixtures.filter(f => !(f.lineup || []).length);
     if (choices.length) parts.push(replayFormHtml(md, choices));
