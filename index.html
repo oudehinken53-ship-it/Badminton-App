@@ -203,11 +203,7 @@
             <summary><span class="fold-text"><span id="attendanceTitle">Wann zählt meine Zusage?</span> <span id="attendanceUntil" class="fold-value"></span></span></summary>
             <p id="attendanceStatus" class="detail-note" role="status"></p>
             <div id="attendanceTools" hidden>
-              <div id="attendanceSelf" class="action-buttons">
-                <button id="attendanceSelfPresent" class="btn btn-confirm" type="button"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Ich war da</button>
-                <button id="attendanceSelfAbsent" class="btn btn-secondary" type="button"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg> Ich war nicht da</button>
-              </div>
-              <div id="attendanceReasonWrap" hidden>
+              <div>
                 <label for="attendanceReason" class="field-label">Begründung der Korrektur:</label>
                 <input id="attendanceReason" type="text" maxlength="200" class="field" placeholder="z. B. War laut Hallenbuch da">
               </div>
@@ -225,10 +221,6 @@
                 <input id="attendanceSearch" type="search" autocomplete="off" aria-label="Mitglied suchen" placeholder="Name suchen" class="field">
                 <ul id="attendanceSearchResults" class="person-list"></ul>
               </details>
-              <div class="attendance-meta">
-                <span id="attendanceStand"></span>
-                <button id="attendanceRefreshBtn" class="team-link" type="button">Aktualisieren</button>
-              </div>
             </div>
           </details>
           <details id="attendanceAuditBox" class="fold" hidden>

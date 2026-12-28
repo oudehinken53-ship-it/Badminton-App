@@ -102,9 +102,7 @@ const state = {
   // The page of a person with their achievements (web/spielerseite.js)
   playerPageId: null,
   archive: null,
-  sharedSession: false,
-  // Unter „Zusage zählt“: Beim Abschluss werden die Zusagen zur Anwesenheit
-  signupSession: false
+  sharedSession: false
 };
 
 // Mock In-Memory Backend (Deterministic Demo/Fallback)
@@ -317,10 +315,6 @@ const dom = {
   attendanceUntil: document.getElementById('attendanceUntil'),
   attendanceTools: document.getElementById('attendanceTools'),
   attendanceStatus: document.getElementById('attendanceStatus'),
-  attendanceSelf: document.getElementById('attendanceSelf'),
-  attendanceSelfPresent: document.getElementById('attendanceSelfPresent'),
-  attendanceSelfAbsent: document.getElementById('attendanceSelfAbsent'),
-  attendanceReasonWrap: document.getElementById('attendanceReasonWrap'),
   attendanceReason: document.getElementById('attendanceReason'),
   attendanceList: document.getElementById('attendanceList'),
   attendanceBulk: document.getElementById('attendanceBulk'),
@@ -337,8 +331,6 @@ const dom = {
   attendanceAddBox: document.getElementById('attendanceAddBox'),
   attendanceSearch: document.getElementById('attendanceSearch'),
   attendanceSearchResults: document.getElementById('attendanceSearchResults'),
-  attendanceStand: document.getElementById('attendanceStand'),
-  attendanceRefreshBtn: document.getElementById('attendanceRefreshBtn'),
   attendanceAuditBox: document.getElementById('attendanceAuditBox'),
   attendanceAuditList: document.getElementById('attendanceAuditList'),
   profileBody: document.getElementById('profileBody'),
@@ -958,8 +950,6 @@ loadStoredReads();
 const DEMO_RULES = { ...BMS_SCORING_DEFAULT_RULES, attendanceFrom: '2000-01-01', validFrom: '2000-01-01' };
 const demoRules = [DEMO_RULES];
 // Like live: sign-ups count, until 09:00 on the morning after the training (DECISIONS 28)
-const DEMO_ATTENDANCE_MODE = 'SIGNUP';
-
 function demoSignupCutoff(session) {
   return new Date(`${scoringAddDays_(session.dateLocal, 1)}T09:00:00`);
 }
@@ -1054,16 +1044,8 @@ function buildDemoSessions() {
 
 function demoWindow(session) {
   if (session.status === 'CANCELED') return { state: 'CANCELED', deadline: '' };
-  if (DEMO_ATTENDANCE_MODE === 'SIGNUP') {
-    const cutoff = demoSignupCutoff(session);
-    return { state: Date.now() < cutoff.getTime() ? 'NOT_YET' : 'LOCKED', deadline: cutoff.toISOString(), opensAt: cutoff.toISOString() };
-  }
-  const start = new Date(`${session.dateLocal}T${session.startLocal}:00`);
-  const end = new Date(`${session.dateLocal}T${session.endLocal}:00`);
-  const deadline = new Date(end.getTime() + DEMO_RULES.editWindowHours * 3600000);
-  const now = new Date();
-  const windowState = now < start ? 'NOT_YET' : now > deadline ? 'LOCKED' : 'OPEN';
-  return { state: windowState, deadline: deadline.toISOString(), opensAt: start.toISOString() };
+  const cutoff = demoSignupCutoff(session);
+  return { state: Date.now() < cutoff.getTime() ? 'NOT_YET' : 'LOCKED', deadline: cutoff.toISOString(), opensAt: cutoff.toISOString() };
 }
 
 function demoMembers() {
@@ -1123,7 +1105,7 @@ function demoProgress(user, seasonYear) {
 }
 
 function demoSignupUntil(session) {
-  return DEMO_ATTENDANCE_MODE === 'SIGNUP' && session.status !== 'CANCELED' ? demoSignupCutoff(session).toISOString() : '';
+  return session.status !== 'CANCELED' ? demoSignupCutoff(session).toISOString() : '';
 }
 
 function demoAttendanceInfo(session, playerId) {
@@ -1162,12 +1144,11 @@ function demoGetAttendance(user, data) {
   const byName = (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
   return {
     sharedAttendance: true,
-    mode: DEMO_ATTENDANCE_MODE,
+    mode: 'SIGNUP',
     sessionId: session.sessionId,
     windowState: window.state,
     opensAt: window.opensAt,
     deadline: window.deadline,
-    canEdit: window.state === 'OPEN',
     canCorrect: window.state === 'LOCKED' && user.role === 'ADMIN',
     entries: entries.sort(byName),
     others: others.sort(byName),
@@ -1183,17 +1164,15 @@ function demoSetAttendance(user, data) {
   const window = demoWindow(session);
   if (window.state === 'NOT_YET') throw apiError('ATTENDANCE_NOT_OPEN');
   const reason = String(data.reason || '').trim();
-  if (window.state === 'LOCKED') {
-    if (user.role !== 'ADMIN') throw apiError('ATTENDANCE_WINDOW_CLOSED');
-    if (!reason) throw apiError('CORRECTION_REASON_REQUIRED');
-  }
+  if (user.role !== 'ADMIN') throw apiError('ATTENDANCE_WINDOW_CLOSED');
+  if (!reason) throw apiError('CORRECTION_REASON_REQUIRED');
   const current = session.attendance[data.playerId] || 'UNKNOWN';
   const meta = session.attendanceMeta[data.playerId] || { version: 0 };
   if (current === data.state) return { sessionId: session.sessionId, playerId: data.playerId, state: current, version: meta.version, unchanged: true };
   if (meta.version !== data.expectedVersion) throw apiError('ATTENDANCE_CONFLICT');
   const version = meta.version + 1;
   const at = new Date().toISOString();
-  session.audit.push({ playerId: data.playerId, actorId: user.playerId, oldState: current, newState: data.state, reason: window.state === 'LOCKED' ? reason : '', createdAt: at });
+  session.audit.push({ playerId: data.playerId, actorId: user.playerId, oldState: current, newState: data.state, reason, createdAt: at });
   session.attendance[data.playerId] = data.state;
   session.attendanceMeta[data.playerId] = { version, by: user.playerId, at };
   return { sessionId: session.sessionId, playerId: data.playerId, state: data.state, version, updatedAt: at };
@@ -1766,7 +1745,7 @@ async function runMockApi(action, data) {
       const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
       if (!session) throw apiError('SESSION_NOT_FOUND');
       if (session.status !== 'OPEN') throw apiError('SESSION_NOT_OPEN');
-      if (DEMO_ATTENDANCE_MODE === 'SIGNUP' && Date.now() >= demoSignupCutoff(session).getTime()) throw apiError('SESSION_NOT_OPEN');
+      if (Date.now() >= demoSignupCutoff(session).getTime()) throw apiError('SESSION_NOT_OPEN');
 
       const current = session.registrations[user.playerId];
       const newState = data.state;
@@ -1887,14 +1866,14 @@ async function runMockApi(action, data) {
         firstName: u.firstName,
         lastName: u.lastName
       }));
-      return { session: { ...session, sharedAttendance: true, attendanceMode: DEMO_ATTENDANCE_MODE }, roster, otherPlayers };
+      return { session: { ...session, sharedAttendance: true, attendanceMode: 'SIGNUP' }, roster, otherPlayers };
     }
 
     case 'closeSession': {
       const session = mockDb.sessions.find(s => s.sessionId === data.sessionId);
       if (!session) throw apiError('SESSION_NOT_FOUND');
       // „Zusage zählt“: closing turns the confirmed sign-ups into attendance (DECISIONS 28)
-      const awardedCount = DEMO_ATTENDANCE_MODE === 'SIGNUP' ? demoAttendanceFromSignups(session, user.playerId, new Date().toISOString()) : 0;
+      const awardedCount = demoAttendanceFromSignups(session, user.playerId, new Date().toISOString());
       session.status = 'CLOSED';
       return { sessionId: session.sessionId, status: 'CLOSED', awardedCount };
     }
@@ -2528,11 +2507,10 @@ function leadsYouth(session) {
   return canManageSessions() && session.audience === 'YOUTH' && session.status === 'OPEN';
 }
 
-// From here on it is about who was there, no longer about who signed up: once the session is closed, or in the
-// mode SHARED after the time for entries. Under the old rules the page does not know it.
+// From here on it is about who was there, no longer about who signed up: once the session is closed. Under
+// the rules before 2027 the page does not know it.
 function attendanceSettled(session) {
-  if (!session.attendance) return false;
-  return session.signupUntil ? session.status === 'CLOSED' : session.attendance.windowState === 'LOCKED';
+  return Boolean(session.attendance) && session.status === 'CLOSED';
 }
 
 // My own part in one line, and a second one only where something has to be explained
@@ -2595,13 +2573,12 @@ async function savedOnPage(sessionId, res) {
 }
 
 // After a sign-up the page takes the card from the answer and saves the second request. Guests and the row about the
-// attendance stay as loaded. Not for trainers and admins, their roster has versions, and not while members enter who was
-// there themselves (mode SHARED). false: load the page.
+// attendance stay as loaded. Not for trainers and admins, their roster has versions. false: load the page.
 function showSavedOnPage(session) {
   const detail = state.detailPage;
   const data = state.attendance;
   if (!session || !Array.isArray(session.signups) || !detail || detail.session.sessionId !== session.sessionId || detail.guests === null || canManageSessions()) return false;
-  if (session.attendance && !(data && data.sessionId === session.sessionId && data.mode === 'SIGNUP' && session.status === 'OPEN')) return false;
+  if (session.attendance && !(data && data.sessionId === session.sessionId && session.status === 'OPEN')) return false;
   if (data) {
     const known = new Map([...data.entries, ...data.others].map(p => [p.playerId, p]));
     const here = new Set(session.signups.map(p => p.playerId));
@@ -4319,11 +4296,6 @@ function registrationButtonHtml(session) {
   return `<button class="btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}">${registrationLabel(target)}</button>`;
 }
 
-function attendanceLinkHtml(session) {
-  if (!session.attendance || session.attendance.windowState !== 'OPEN') return '';
-  return `<span class="wk-attend">Wer war da? ${ico('chev')}</span>`;
-}
-
 function weekCard(session, size, tag) {
   const card = document.createElement('article');
   const state = sessionStateText(session, size === 'big');
@@ -4347,7 +4319,6 @@ function weekCard(session, size, tag) {
       ${trainerChipHtml(session) ? `<div class="wk-trainer">${trainerChipHtml(session)}</div>` : ''}
       <div class="wk-state">${stateHtml}</div>
       ${registrationButtonHtml(session)}
-      ${attendanceLinkHtml(session)}
       <div class="wk-count-row"><span class="wk-count"><strong>${n}</strong> ${n === 1 ? 'Zusage' : 'Zusagen'}${esc(guestText(session))}</span><span class="wk-swipe" aria-hidden="true" hidden>wischen →</span></div>
       ${facesHtml(session, 'big')}
     `;
@@ -4370,16 +4341,14 @@ function weekCard(session, size, tag) {
 
 function pastRow(session) {
   const row = document.createElement('div');
-  const open = session.attendance && session.attendance.windowState === 'OPEN';
   row.className = 'wk-past';
   // Until 09:00 the next morning one still signs up or declines (DECISIONS 28)
   const late = canChangeRegistration_(session, berlinToday());
   const what = session.status === 'CANCELED' ? 'abgesagt' : late ? `Zusage bis ${formatDeadline(session.signupUntil)}` : 'vorbei';
   row.innerHTML = `
     <span>${esc(shortDate(session.dateLocal))} · ${esc(session.startLocal)} · ${esc(what)}${late && session.myRegistration === 'CONFIRMED' ? ' · <span class="wk-yes">✓ dabei</span>' : ''}</span>
-    ${late ? registrationButtonHtml(session) : `<span class="wk-past-link">${open ? 'Wer war da?' : 'Details'} ${ico('chev')}</span>`}
+    ${late ? registrationButtonHtml(session) : `<span class="wk-past-link">Details ${ico('chev')}</span>`}
   `;
-  if (open && session.attendance.deadline) row.title = `Eintragen bis ${formatDeadline(session.attendance.deadline)}`;
   wireWeekCard(row, session);
   return row;
 }
@@ -4820,16 +4789,10 @@ function attendanceTopic(data, sessionStatus) {
   if (data.canCorrect) return { title: 'Anwesenheit korrigieren', text: 'Jede Korrektur braucht eine Begründung und wird mit deinem Namen gespeichert.' };
   // „Zusage zählt“: nobody enters who was there, the sign-ups decide (DECISIONS 28). Closed early by a trainer
   // there is nothing left to wait for.
-  if (data.mode === 'SIGNUP') {
-    return data.windowState === 'NOT_YET' && sessionStatus === 'OPEN'
-      // The day stands in the card above, so weekday and hour are enough: "bis Di., 9 Uhr"
-      ? { title: 'Wann zählt meine Zusage?', until: `bis ${until.replace(/\d\d\.\d\d\., /, '').replace(/0?(\d+):00 Uhr/, '$1 Uhr')}`, text: `Wer bis ${until} zugesagt hat, bekommt die Punkte. Bis dahin kannst du oben zu- und absagen.` }
-      : null;
-  }
-  if (data.windowState === 'NOT_YET') return { title: 'Wer war da?', until: 'ab Trainingsbeginn', text: `Ab Trainingsbeginn kannst du hier eintragen, wer tatsächlich da ist, bis ${until}.` };
-  if (data.windowState !== 'OPEN') return null;
-  return { title: 'Wer war da?', until: `bis ${until}`, open: true,
-    text: data.canEdit ? 'Trage ein, wer tatsächlich da war. Eine Zusage allein zählt nicht.' : 'Die Liste kann gerade nicht bearbeitet werden.' };
+  return data.windowState === 'NOT_YET' && sessionStatus === 'OPEN'
+    // The day stands in the card above, so weekday and hour are enough: "bis Di., 9 Uhr"
+    ? { title: 'Wann zählt meine Zusage?', until: `bis ${until.replace(/\d\d\.\d\d\., /, '').replace(/0?(\d+):00 Uhr/, '$1 Uhr')}`, text: `Wer bis ${until} zugesagt hat, bekommt die Punkte. Bis dahin kannst du oben zu- und absagen.` }
+    : null;
 }
 
 function drawAttendanceTopic(topic) {
@@ -4838,37 +4801,26 @@ function drawAttendanceTopic(topic) {
   document.getElementById('attendanceTitle').textContent = topic.title;
   dom.attendanceUntil.textContent = topic.until || '';
   dom.attendanceStatus.textContent = topic.text;
-  // Open by itself only while everybody enters who was there. A redraw leaves it as it is.
+  // A redraw leaves it as it is, another topic starts closed
   if (dom.attendanceWhen.dataset.shown !== topic.title) {
     dom.attendanceWhen.dataset.shown = topic.title;
-    dom.attendanceWhen.open = Boolean(topic.open);
+    dom.attendanceWhen.open = false;
   }
 }
 
 function renderAttendance() {
   const data = state.attendance;
   if (!data) return;
-  const canChange = data.canEdit || data.canCorrect;
-  const me = state.currentUser ? state.currentUser.playerId : null;
-  const mine = data.entries.find(e => e.playerId === me);
-  const myState = mine ? mine.attendanceState : 'UNKNOWN';
+  const canChange = Boolean(data.canCorrect);
 
   const topic = attendanceTopic(data, state.detailSession && state.detailSession.sessionId === data.sessionId ? state.detailSession.status : '');
   drawAttendanceTopic(topic);
-  // Who was there: in here only to change it, or in the mode SHARED to follow the entries of the others
-  const collecting = data.windowState === 'OPEN';
-  dom.attendanceTools.hidden = !canChange && !collecting;
-  dom.attendanceStand.textContent = `Stand: ${new Date(data.loadedAt).toLocaleTimeString('de-DE', { timeZone: BERLIN, hour: '2-digit', minute: '2-digit' })} Uhr`;
-  dom.attendanceStand.parentElement.hidden = !collecting;
-  dom.attendanceReasonWrap.hidden = !data.canCorrect;
+  // Who was there: in here only to change it, only for admins
+  dom.attendanceTools.hidden = !canChange;
   dom.attendanceAddBox.hidden = !canChange;
   const entered = data.entries.some(e => e.attendanceState !== 'UNKNOWN');
   dom.attendanceAuditBox.hidden = state.currentUser?.role !== 'ADMIN' || !(canChange || entered);
   dom.attendanceBox.hidden = !topic && dom.attendanceAuditBox.hidden;
-
-  dom.attendanceSelf.hidden = !data.canEdit;
-  dom.attendanceSelfPresent.disabled = myState === 'PRESENT';
-  dom.attendanceSelfAbsent.disabled = myState === 'ABSENT';
 
   const rows = dom.attendanceTools.hidden ? [] : data.entries.map(entry => ({ entry, name: fullName(entry) })).sort(byName);
   dom.attendanceList.replaceChildren(...rows.map(({ entry }) => attendanceRow(entry, canChange)));
@@ -4983,7 +4935,7 @@ function attendanceRow(entry, canChange) {
   row.className = 'person-row attendance-row';
   const name = fullName(entry);
   // Came from the sign-up by itself, nobody touched it: then who stored it and taking it back are of no use
-  const bySignup = state.attendance?.mode === 'SIGNUP' && entry.registrationState === 'CONFIRMED' && entry.attendanceState === 'PRESENT';
+  const bySignup = entry.registrationState === 'CONFIRMED' && entry.attendanceState === 'PRESENT';
 
   const info = document.createElement('span');
   info.className = 'person-name';
@@ -5098,21 +5050,7 @@ function mergeSavedAttendance(sessionId, entry, saved) {
   return true;
 }
 
-function setMyAttendance(nextState) {
-  const data = state.attendance;
-  const me = state.currentUser;
-  if (!data || !me) return;
-  const entry = data.entries.find(e => e.playerId === me.playerId) ||
-    { playerId: me.playerId, firstName: me.firstName, lastName: me.lastName, attendanceState: 'UNKNOWN', version: 0 };
-  changeAttendance(entry, nextState, dom.attendanceSelf);
-}
-
-dom.attendanceSelfPresent.addEventListener('click', () => setMyAttendance('PRESENT'));
-dom.attendanceSelfAbsent.addEventListener('click', () => setMyAttendance('ABSENT'));
 dom.attendanceSearch.addEventListener('input', renderAttendanceSearch);
-dom.attendanceRefreshBtn.addEventListener('click', () => {
-  if (state.detailSessionId) loadAttendance(state.detailSessionId);
-});
 
 dom.attendanceAuditBox.addEventListener('toggle', async () => {
   if (!dom.attendanceAuditBox.open || !state.attendance) return;
@@ -6508,10 +6446,9 @@ function signupSessionHint(status) {
 }
 
 // When a session closes by itself depends on the rules of its day: since 2027 at 09:00 the morning after
-// (DECISIONS 28), under the shared list one evening later, under the old rules the same evening.
-function autoCloseText(session, shared) {
-  if (session?.signupUntil) return `am ${formatDeadline(session.signupUntil)}`;
-  return shared ? 'am Abend danach gegen 23 Uhr' : 'am selben Abend gegen 23 Uhr';
+// (DECISIONS 28), under the old rules the same evening.
+function autoCloseText(session) {
+  return session?.signupUntil ? `am ${formatDeadline(session.signupUntil)}` : 'am selben Abend gegen 23 Uhr';
 }
 
 function renderRoster(sessionId, roster, session, otherPlayers) {
@@ -6519,7 +6456,7 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
 
   const isOpen = session.status === 'OPEN';
   // The roster itself does not say until when one can sign up, the page of the session does
-  state.autoClose = autoCloseText(state.detailSession?.sessionId === sessionId ? state.detailSession : session, session.sharedAttendance);
+  state.autoClose = autoCloseText(state.detailSession?.sessionId === sessionId ? state.detailSession : session);
   document.getElementById('closeHint').textContent = `Sonst geschieht das automatisch ${state.autoClose}.`;
   const hints = {
     OPEN: `Wird ${state.autoClose} automatisch abgeschlossen. Bis dahin kannst du hier korrigieren.`,
@@ -6528,15 +6465,9 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
     CANCELED: 'Dieser Termin ist abgesagt.',
     PLANNED: 'Dieser Termin ist noch nicht geöffnet.'
   };
-  // „Zusage zählt“ (DECISIONS 28): Ein älteres Backend nennt den Modus noch nicht, dann zählt der aus der Anwesenheit
-  const mode = session.attendanceMode || (state.attendance && state.attendance.mode) || 'SHARED';
-  state.signupSession = Boolean(session.sharedAttendance) && mode === 'SIGNUP';
-  dom.orgaSessionHint.textContent = state.signupSession
-    ? signupSessionHint(session.status)
-    : session.sharedAttendance
-      ? 'Die Anwesenheit pflegen alle Mitglieder oben unter „Wer war da?“.'
-      : hints[session.status] || '';
+  // „Zusage zählt“ (DECISIONS 28)
   state.sharedSession = Boolean(session.sharedAttendance);
+  dom.orgaSessionHint.textContent = state.sharedSession ? signupSessionHint(session.status) : hints[session.status] || '';
 
   // A confirmation counts as attendance unless a trainer set ABSENT
   const isPresent = p => p.attendanceState === 'PRESENT' || (p.attendanceState === 'UNKNOWN' && p.registrationState === 'CONFIRMED');
@@ -6655,11 +6586,9 @@ dom.archiveApplyBtn.addEventListener('click', async () => {
 
 dom.closeSessionBtn.addEventListener('click', async () => {
   const sessionId = state.detailSessionId;
-  const then = state.signupSession
+  const then = state.sharedSession
     ? 'Danach sind keine Zu- und Absagen mehr möglich, und alle Zugesagten gelten als anwesend.'
-    : state.sharedSession
-      ? 'Danach sind keine Zu- und Absagen mehr möglich, die Anwesenheit bleibt bis zur Frist offen.'
-      : 'Alle als anwesend Markierten bekommen +1 Punkt, danach sind keine Änderungen mehr möglich.';
+    : 'Alle als anwesend Markierten bekommen +1 Punkt, danach sind keine Änderungen mehr möglich.';
   const question = `Termin jetzt schon abschließen? Sonst geschieht das automatisch ${state.autoClose}. ${then}`;
   if (!(await askInPage(question, 'Abschließen'))) {
     return;
@@ -6668,9 +6597,9 @@ dom.closeSessionBtn.addEventListener('click', async () => {
   dom.closeSessionBtn.disabled = true;
   try {
     const res = await callApi('closeSession', { sessionId });
-    showToast(state.signupSession
+    showToast(state.sharedSession
       ? `Termin abgeschlossen. ${res.awardedCount === 1 ? 'Eine Zusage gilt' : `${res.awardedCount} Zusagen gelten`} als anwesend.`
-      : state.sharedSession ? 'Termin abgeschlossen. Die Anwesenheit bleibt bis zur Frist offen.' : `Spieltag abgeschlossen! ${res.awardedCount} Punkte gutgeschrieben.`);
+      : `Spieltag abgeschlossen! ${res.awardedCount} Punkte gutgeschrieben.`);
     await loadOrgaTab();
   } catch (err) {
     showToast(`Fehler beim Abschluss: ${err.message}`, 8000);
