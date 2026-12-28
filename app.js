@@ -79,7 +79,7 @@ const state = {
   currentUser: null,
   deviceToken: loadDeviceToken(),
   sessions: [],
-  // Sign-ups on their way, sessionId -> target, sent one after the other through regChain (AT-001)
+  // Sign-ups on their way, sessionId -> { want, ... }, sent one after the other through regChain (AT-001)
   regPending: new Map(),
   regChain: Promise.resolve(),
   preferences: {},
@@ -2574,21 +2574,36 @@ function drawMyRegistration(session, myRegistration, version) {
   const title = document.getElementById('detailMineTitle');
   title.textContent = lead ? 'Meine Teilnahme' : 'Meine Zusage';
   title.classList.toggle('sr-only', !lead);
-  const target = registrationTarget_(myRegistration);
   const waits = session.signupWaits === 'NOT_IN_SHEET';
   dom.detailRegBtn.hidden = waits || !canChangeRegistration_(session, berlinToday());
   dom.detailRegBtn.disabled = false;
-  dom.detailRegBtn.removeAttribute('aria-busy');
-  dom.detailRegBtn.dataset.target = target;
   dom.detailRegBtn.dataset.version = version ?? '';
-  dom.detailRegBtn.className = `btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}${lead ? ' wk-quiet' : ''}`;
-  dom.detailRegBtn.textContent = lead ? (target === 'CONFIRMED' ? 'Ich spiele mit' : 'Ich spiele nicht mit') : registrationLabel(target);
-  // Still being saved from the week: the page waits for it too
-  if (state.regPending.has(session.sessionId)) {
-    dom.detailRegBtn.disabled = true;
-    dom.detailRegBtn.setAttribute('aria-busy', 'true');
-    dom.detailRegBtn.textContent = 'Speichert …';
-  }
+  dom.detailRegBtn.dataset.saved = myRegistration || '';
+  drawMyButton(session);
+}
+
+// The button and the line above it: the last tap while it is being saved, also one from the week, otherwise what the
+// server said. "Du hast nicht zugesagt" above "Absagen" would contradict itself, so the line waits.
+function drawMyButton(session) {
+  const button = dom.detailRegBtn;
+  const lead = leadsYouth(session);
+  const saved = button.dataset.saved;
+  const wish = wishedRegistration(session.sessionId, saved);
+  const target = registrationTarget_(wish);
+  const mine = target === registrationTarget_(saved) ? ownStateText(session, saved) : { cls: 'wk-no', text: 'Wird gespeichert …' };
+  dom.detailMyState.className = `wk-state ${mine.cls}`;
+  dom.detailMyState.textContent = mine.text;
+  button.dataset.target = target;
+  button.className = `btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}${lead ? ' wk-quiet' : ''}`;
+  button.textContent = lead ? (target === 'CONFIRMED' ? 'Ich spiele mit' : 'Ich spiele nicht mit') : registrationLabel(target);
+}
+
+// The server confirmed it: the own state shows at once. The answer also names who comes. Without it, and for trainers with
+// their roster, the page is loaded again. Only for the session it was sent for, another page may be open by then (B02).
+async function savedOnPage(sessionId, res) {
+  if (state.detailSessionId !== sessionId) return;
+  if (state.detailSession && state.detailSession.sessionId === sessionId) drawMyRegistration(state.detailSession, res.state, res.version);
+  if (!showSavedOnPage(res.session)) await loadSessionPage(sessionId);
 }
 
 // After a sign-up the page takes the card from the answer and saves the second request. Guests and the row about the
@@ -2887,25 +2902,24 @@ dom.guestName.addEventListener('input', renderGuestList);
 
 dom.detailRegBtn.addEventListener('click', async () => {
   const button = dom.detailRegBtn;
-  if (button.disabled) return;
-  button.disabled = true;
-  button.setAttribute('aria-busy', 'true');
   // The answer belongs to this session, even if another page is open by then (outside review B02)
   const sessionId = state.detailSessionId;
-  const stillHere = () => state.detailSessionId === sessionId;
+  const seen = button.dataset.version;
+  // Through the same queue as the week, so card and page never write the same session at once (AT-001)
+  const run = queueRegistration(sessionId, button.dataset.target, seen ? Number(seen) : undefined);
+  const entry = state.regPending.get(sessionId);
+  const session = state.detailSession;
+  const redraw = () => { if (state.detailSessionId === sessionId && session && state.detailSession === session) drawMyButton(session); };
+  redraw();
+  // Another tap on the same save: the first one brings the answer to the page
+  if (entry.page) return;
+  entry.page = true;
   try {
-    // Through the same queue as the week, so card and page never write the same session at once (AT-001)
-    const seen = button.dataset.version;
-    const res = await queueRegistration(sessionId, button.dataset.target, seen ? Number(seen) : undefined);
-    // The server confirmed it: show that at once, the reload of the list comes after
-    if (stillHere() && state.detailSession && state.detailSession.sessionId === sessionId) drawMyRegistration(state.detailSession, res.state, res.version);
-    // The answer also names who comes. Without it, and for trainers with their roster, the page is loaded again.
-    if (stillHere() && !showSavedOnPage(res.session)) await loadSessionPage(sessionId);
+    await savedOnPage(sessionId, await run);
   } catch (err) {
-    // The queue has already shown the message
-    button.disabled = false;
-    button.removeAttribute('aria-busy');
-    if ((err.unclear || err.code === 'REGISTRATION_CONFLICT') && stillHere()) loadSessionPage(sessionId);
+    // The queue has already shown the message. What is saved now, only the server knows after two tries or a lost answer.
+    redraw();
+    if (state.detailSessionId === sessionId) loadSessionPage(sessionId);
   }
 });
 document.getElementById('detailTrainerBtn').addEventListener('click', async event => {
@@ -4314,11 +4328,8 @@ function registrationButtonHtml(session) {
   if (!canChangeRegistration_(session, berlinToday())) return '';
   // Until 29.12. the Teilnehmerliste in the sheet decides, a session without its column waits for it
   if (session.signupWaits === 'NOT_IN_SHEET') return '<span class="wk-wait">Zusage ab Wochenbeginn</span>';
-  const target = registrationTarget_(session.myRegistration);
-  // A sign-up still on its way keeps showing so after a reload of the list, and cannot be sent twice
-  if (state.regPending.has(session.sessionId)) {
-    return `<button class="btn wk-btn wk-pending ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}" disabled aria-busy="true">Speichert …</button>`;
-  }
+  // While a sign-up is on its way the button already offers the way back, also after a reload of the list
+  const target = registrationTarget_(wishedRegistration(session.sessionId, session.myRegistration));
   return `<button class="btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}">${registrationLabel(target)}</button>`;
 }
 
@@ -4408,41 +4419,52 @@ function wireWeekCard(card, session) {
 
 // Sign-ups one after the other without waiting (AT-001, a member ticks three trainings in a row). Each click goes into
 // a queue and is sent in turn: the server writes under its lock anyway, and one at a time no request waits there
-// for long. Only the tapped button waits and says "Speichert …", the others stay free. The card only
-// shows the sign-up once the server has confirmed it (AGENTS.md, rule 10). The answer replaces the card. Where it cannot,
-// the week is loaded once when the queue is empty, not once per click.
+// for long. The button changes at once and stays free, the last tap counts. That something is still being saved says the
+// shuttle ("Wird gespeichert …"), from the first tap until the server has everything. Edge, count and faces of the card
+// show the sign-up only once the server has confirmed it (AGENTS.md, rule 10). The answer replaces the card. Where it
+// cannot, the week is loaded once when the queue is empty, not once per click.
 async function saveRegistration(button, session) {
-  if (button.disabled || state.regPending.has(session.sessionId)) return;
   try {
     // The version of the state this button shows, kept up to date by every answer of the server
     const shown = (state.sessions || []).find(s => s.sessionId === session.sessionId) || session;
-    await queueRegistration(session.sessionId, button.dataset.target, shown.myRegistrationVersion);
+    const run = queueRegistration(session.sessionId, button.dataset.target, shown.myRegistrationVersion);
+    const entry = state.regPending.get(session.sessionId);
+    const res = await run;
+    // Its page was opened in the meantime
+    if (!entry.page) await savedOnPage(session.sessionId, res);
   } catch {
     // The queue has shown the message and drawn the button again
   }
 }
 
 // expectedVersion: what the button was drawn from. The server refuses a tap on an old picture (REGISTRATION_CONFLICT).
+// The same session again while it is on its way: only the wish changes, the answer is the one for the last wish.
+const DOUBLE_TAP_MS = 400;
 function queueRegistration(sessionId, target, expectedVersion) {
-  if (state.regPending.has(sessionId)) return Promise.reject(Object.assign(new Error('Wird schon gespeichert.'), { code: 'PENDING' }));
-  state.regPending.set(sessionId, target);
-  paintRegistration(sessionId);
-  const run = state.regChain.then(() => callApi('setRegistration', { sessionId, state: target, ...(Number.isInteger(expectedVersion) ? { expectedVersion } : {}) }));
-  state.regChain = run.catch(() => {});
-  return run.then(res => {
-    state.regPending.delete(sessionId);
-    showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgesagt');
-    if (!swapSession(res.session)) {
-      // An older script, or a week from before another save: the card shows it at once, the counts come with the reload
-      state.regReload = true;
-      if (Array.isArray(state.sessions)) {
-        state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state, myRegistrationVersion: res.version } : s));
-      }
+  const open = state.regPending.get(sessionId);
+  if (open) {
+    // The second half of a double tap is no change of mind
+    if (Date.now() - open.at >= DOUBLE_TAP_MS) {
+      open.want = target;
+      open.at = Date.now();
       paintRegistration(sessionId);
     }
+    return open.run;
+  }
+  const entry = { want: target, at: Date.now(), page: false, who: state.persona + (state.deviceToken || '') };
+  state.regPending.set(sessionId, entry);
+  // One shuttle from the tap to the last answer, so the calls themselves are quiet
+  const stopLoading = startLoading('setRegistration');
+  paintRegistration(sessionId);
+  const run = state.regChain.then(() => sendRegistration(sessionId, entry, expectedVersion));
+  state.regChain = run.catch(() => {});
+  entry.run = run.then(res => {
+    stopLoading();
+    showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgesagt');
     afterRegistrations();
     return res;
   }, err => {
+    stopLoading();
     state.regPending.delete(sessionId);
     const conflict = err.code === 'REGISTRATION_CONFLICT';
     // Another device was faster: what this one remembers of the week is old
@@ -4454,6 +4476,36 @@ function queueRegistration(sessionId, target, expectedVersion) {
     afterRegistrations();
     throw err;
   });
+  return entry.run;
+}
+
+// Sends the wish, and once more if it changed while the answer was on its way. Each time with the version of the answer
+// before, so a tap on another device in between is still noticed.
+async function sendRegistration(sessionId, entry, expectedVersion) {
+  let version = expectedVersion;
+  for (;;) {
+    const target = entry.want;
+    const res = await callApi('setRegistration', { sessionId, state: target, ...(Number.isInteger(version) ? { expectedVersion: version } : {}) }, { quiet: true });
+    // Somebody else signed in on this phone: the wish was not theirs
+    const done = entry.want === target || entry.who !== state.persona + (state.deviceToken || '');
+    if (done) state.regPending.delete(sessionId);
+    if (!swapSession(res.session)) {
+      // An older script, or a week from before another save: the card shows it at once, the counts come with the reload
+      state.regReload = true;
+      if (Array.isArray(state.sessions)) {
+        state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state, myRegistrationVersion: res.version } : s));
+      }
+      paintRegistration(sessionId);
+    }
+    if (done) return res;
+    version = res.version;
+  }
+}
+
+// What the member wants right now: the last tap, otherwise what the server said
+function wishedRegistration(sessionId, saved) {
+  const open = state.regPending.get(sessionId);
+  return open ? open.want : saved;
 }
 
 // Redraws only the buttons of this session in place, so a button the user is about to tap is not replaced
@@ -4461,14 +4513,10 @@ function paintRegistration(sessionId) {
   const session = (state.sessions || []).find(s => s.sessionId === sessionId);
   document.querySelectorAll('[data-reg-session]').forEach(button => {
     if (button.dataset.regSession !== sessionId) return;
-    const pending = state.regPending.has(sessionId);
-    const target = session ? registrationTarget_(session.myRegistration) : button.dataset.target;
+    const target = registrationTarget_(wishedRegistration(sessionId, session ? session.myRegistration : registrationTarget_(button.dataset.target)));
     button.dataset.target = target;
-    button.className = `btn wk-btn${pending ? ' wk-pending' : ''} ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}`;
-    button.disabled = pending;
-    if (pending) button.setAttribute('aria-busy', 'true');
-    else button.removeAttribute('aria-busy');
-    button.textContent = pending ? 'Speichert …' : registrationLabel(target);
+    button.className = `btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}`;
+    button.textContent = registrationLabel(target);
     const card = button.closest('.wk-card');
     if (card && session) {
       const signedUp = session.status === 'OPEN' && session.myRegistration === 'CONFIRMED';
