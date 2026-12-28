@@ -867,10 +867,7 @@ function renderCertificatesBox() {
     return;
   }
   body.innerHTML = `<p class="settings-note">Nur du siehst deine Urkunden. Teilen oder speichern kannst du sie als Bild.</p>
-    <div class="cert-list">${list.map(cert => `<button type="button" class="cert-item" data-cert-season="${esc(cert.seasonYear)}" aria-expanded="${certMine.open === cert.seasonYear}">
-      <span class="cert-item-year">${esc(cert.seasonYear)}</span>
-      <span class="cert-item-text"><strong>Urkunde Saison ${esc(cert.seasonYear)}</strong><span>${esc(certSummaryText(cert))}${cert.volunteer ? ' · mit Dank fürs Ehrenamt' : ''}</span></span>
-      <svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>`).join('')}</div>
+    ${list.map(cert => `<button type="button" class="orga-menu-item" data-cert-season="${esc(cert.seasonYear)}" aria-expanded="${certMine.open === cert.seasonYear}">Urkunde Saison ${esc(cert.seasonYear)}<span>${esc(certSummaryText(cert))}${cert.volunteer ? ' · mit Dank fürs Ehrenamt' : ''}</span></button>`).join('')}
     <div id="certViewer" class="cert-viewer" hidden></div>`;
   body.querySelectorAll('[data-cert-season]').forEach(btn => btn.addEventListener('click', () => openCertificate(btn.dataset.certSeason)));
   if (certMine.open) openCertificate(certMine.open, true);
@@ -888,7 +885,11 @@ async function openCertificate(seasonYear, keep) {
   const cert = (certMine.data.certificates || []).find(c => c.seasonYear === seasonYear);
   if (!cert) return;
   certMine.open = seasonYear;
-  document.querySelectorAll('[data-cert-season]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.certSeason === seasonYear)));
+  // In the row that was tapped, like everything that opens in place (Runde F)
+  document.querySelectorAll('[data-cert-season]').forEach(b => {
+    b.setAttribute('aria-expanded', String(b.dataset.certSeason === seasonYear));
+    if (b.dataset.certSeason === seasonYear) b.after(viewer);
+  });
   viewer.hidden = false;
   viewer.innerHTML = '<p class="settings-note">Urkunde wird gezeichnet …</p>';
   const who = certMine.data;

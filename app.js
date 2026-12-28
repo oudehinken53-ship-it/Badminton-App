@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.29';
+const APP_VERSION = '3.30';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -3790,8 +3790,8 @@ dom.saveNotificationsBtn.addEventListener('click', async () => {
   renderNotificationDirty();
 });
 
-// On or off in one row: the text first, the switch on the right, the whole row reacts
-function switchRow(text, checked) {
+// On or off in one row: the text first, below it a grey line if there is one, the switch on the right. The whole row reacts
+function switchRow(text, checked, note) {
   const row = document.createElement('label');
   row.className = 'switch-row';
   const input = document.createElement('input');
@@ -3801,7 +3801,8 @@ function switchRow(text, checked) {
   input.checked = checked;
   const label = document.createElement('span');
   label.className = 'switch-text';
-  label.textContent = text;
+  if (note) label.innerHTML = `<strong>${esc(text)}</strong><small>${esc(note)}</small>`;
+  else label.textContent = text;
   const track = document.createElement('span');
   track.className = 'switch-track';
   track.setAttribute('aria-hidden', 'true');
@@ -3996,49 +3997,15 @@ function renderPlayerRankSummary(standings, currentYear) {
   const myId = state.currentUser ? state.currentUser.playerId : null;
   const myEntry = standings.find(s => s.playerId === myId);
 
-  let icon = ico('trophy');
-  let placeText = 'Noch keine Wertung';
-  let pointsText = '0 Teilnahmen';
-
-  if (myEntry) {
-    if (myEntry.rank === 1) icon = '🥇';
-    else if (myEntry.rank === 2) icon = '🥈';
-    else if (myEntry.rank === 3) icon = '🥉';
-    else icon = ico('award');
-
-    placeText = `Platz <strong>#${myEntry.rank}</strong>`;
-    pointsText = `<strong>${myEntry.points}</strong> ${myEntry.points === 1 ? 'Teilnahme' : 'Teilnahmen'}`;
-  }
+  const medal = myEntry ? medalFor(myEntry.rank) : '';
+  const icon = medal ? `<span class="orga-icon" aria-hidden="true">${medal}</span>` : ico(myEntry ? 'award' : 'trophy', 'orga-icon');
+  const visits = `${myEntry ? myEntry.points : 0} ${myEntry?.points === 1 ? 'Teilnahme' : 'Teilnahmen'}`;
 
   dom.playerRankSummary.innerHTML = `
-    <div class="player-rank-card" id="openLeaderboardCard" role="button" tabindex="0" aria-label="Rangliste öffnen. Deine Platzierung: ${myEntry ? 'Platz ' + myEntry.rank + ' mit ' + myEntry.points + ' Teilnahmen' : 'Noch keine Wertung'}">
-      <div class="player-rank-left">
-        <div class="player-rank-icon">${icon}</div>
-        <div class="player-rank-text">
-          <div class="player-rank-title">Deine Trainingswertung ${currentYear}</div>
-          <div class="player-rank-stats">
-            <span class="player-rank-place">${placeText}</span>
-            <span class="player-rank-dot">&bull;</span>
-            <span class="player-rank-points">${pointsText}</span>
-          </div>
-        </div>
-      </div>
-      <div class="player-rank-cta">
-        Rangliste ${ico('arrow')}
-      </div>
-    </div>
+    <div class="orga-rows"><button id="openLeaderboardCard" class="orga-menu-item" type="button" aria-label="Rangliste öffnen. Deine Platzierung: ${myEntry ? `Platz ${esc(myEntry.rank)} mit ${esc(visits)}` : 'Noch keine Wertung'}">
+      ${icon} Deine Trainingswertung ${currentYear}<span>${myEntry ? `Platz ${esc(myEntry.rank)}` : 'Noch keine Wertung'} · ${esc(visits)}</span></button></div>
   `;
-
-  const cardBtn = dom.playerRankSummary.querySelector('#openLeaderboardCard');
-  if (cardBtn) {
-    cardBtn.addEventListener('click', openLeaderboard);
-    cardBtn.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openLeaderboard();
-      }
-    });
-  }
+  dom.playerRankSummary.querySelector('#openLeaderboardCard').addEventListener('click', openLeaderboard);
 }
 
 function formatDate(isoDate) {
@@ -4484,24 +4451,12 @@ function renderPreferences(templates, prefs) {
   templates
     .sort((a, b) => a.weekdayIso - b.weekdayIso || a.startLocal.localeCompare(b.startLocal))
     .forEach(t => {
-      // The whole row is the switch, not only the small slider (outside review, M4)
-      const item = document.createElement('label');
-      item.className = 'pref-item';
-      item.innerHTML = `
-        <div>
-          <div class="pref-label">${esc(WEEKDAYS[t.weekdayIso])} (${esc(t.venue)})${t.audience === 'YOUTH' ? ', Jugend' : ''}${groupLabel(t) ? `, ${groupLabel(t)}` : ''}</div>
-          <div class="pref-sub">${esc(t.startLocal)} – ${esc(t.endLocal)} Uhr</div>
-        </div>
-        <span class="switch">
-          <input type="checkbox" aria-label="${esc(WEEKDAYS[t.weekdayIso])} ${esc(t.startLocal)} automatisch vormerken">
-          <span class="slider"></span>
-        </span>
-      `;
-      const input = item.querySelector('input');
+      const name = `${WEEKDAYS[t.weekdayIso]} (${t.venue})${t.audience === 'YOUTH' ? ', Jugend' : ''}${t.groupName ? `, ${t.groupName}` : ''}`;
+      const { row, input } = switchRow(name, prefs[t.templateId] === true, `${t.startLocal} – ${t.endLocal} Uhr`);
+      input.setAttribute('aria-label', `${WEEKDAYS[t.weekdayIso]} ${t.startLocal} automatisch vormerken`);
       input.dataset.templateId = t.templateId;
-      input.checked = prefs[t.templateId] === true;
       input.addEventListener('change', renderPrefDirty);
-      dom.prefList.append(item);
+      dom.prefList.append(row);
     });
   renderPrefDirty();
 }
@@ -4588,15 +4543,20 @@ async function loadLeaderboard() {
       dom.rankingMe.textContent = '';
       syncRankingGroupTabs(false);
     }
-    dom.leaderboardBody.innerHTML = `<tr><td colspan="3" style="color: var(--danger);">Fehler: ${esc(err.message)}</td></tr>`;
+    leaderboardNote(`Fehler: ${err.message}`, true);
   }
+}
+
+// One sentence in place of the rows: it loads, there is nothing, something went wrong
+function leaderboardNote(text, failed = false) {
+  dom.leaderboardBody.innerHTML = `<tr><td colspan="3"${failed ? ' role="alert"' : ''}>${esc(text)}</td></tr>`;
 }
 
 function renderLeaderboard(standings, field = 'points') {
   globalThis.appPerf?.frame('leaderboard');
   dom.leaderboardBody.replaceChildren();
   if (standings.length === 0) {
-    dom.leaderboardBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--gray-600);">Noch keine Einträge.</td></tr>';
+    leaderboardNote('Noch keine Einträge.');
     return;
   }
 
@@ -4607,17 +4567,16 @@ function renderLeaderboard(standings, field = 'points') {
 
     // Medals need real points, a shared place shows the same medal
     const rewarded = item.medal === undefined ? item.rank <= 3 : item.medal > 0;
-    const rankDisplay = (rewarded && medalFor(item.rank)) || item.rank;
-    const rankClass = rewarded && item.rank <= 3 ? `rank-${item.rank}` : '';
+    const medal = rewarded ? medalFor(item.rank) : '';
 
-    // A name opens the page of the person, where the server allows it (markOpenablePages_)
-    const name = `${esc(item.firstName)} ${esc(item.lastName)} ${isMe ? '<strong>(Du)</strong>' : ''}`;
+    // A name opens the page of the person, where the server allows it (markOpenablePages_). The last name, "(Du)" and
+    // the arrow move to the next line together
+    const opens = item.canOpen && featureOn('erfolge');
+    const name = `${esc(item.firstName)} <span class="ranking-last">${esc(item.lastName)}${isMe ? ' (Du)' : ''}${opens ? ico('chev') : ''}</span>`;
     tr.innerHTML = `
-      <td><span class="rank-badge ${rankClass}">${rankDisplay}</span></td>
-      <td>${item.canOpen && featureOn('erfolge')
-        ? `<button class="ranking-name" type="button" data-open-player="${esc(item.playerId)}">${name}${ico('chev')}</button>`
-        : name}</td>
-      <td style="text-align: right; font-weight: 700;">${esc(item[field])}</td>
+      <td><span class="rank-badge${medal ? ' is-medal' : ''}">${medal || esc(item.rank)}</span></td>
+      <td>${opens ? `<button class="ranking-name" type="button" data-open-player="${esc(item.playerId)}">${name}</button>` : name}</td>
+      <td>${esc(item[field])}</td>
     `;
     dom.leaderboardBody.append(tr);
   });
@@ -5003,11 +4962,11 @@ function levelBarHtml(level) {
     ? 'Höchstes Level erreicht'
     : `Noch ${esc(level.pointsToNext)} Punkte bis ${esc(level.nextName)}`;
   return `
-    <div class="level-line"><strong>Level ${esc(level.level)}: ${esc(level.name)}</strong></div>
+    <strong>Level ${esc(level.level)}: ${esc(level.name)}</strong>
     <div class="level-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="Fortschritt zum nächsten Level">
       <span style="width: ${percent}%"></span>
     </div>
-    <div class="level-next">${next}</div>
+    <p class="detail-note">${next}</p>
   `;
 }
 
@@ -5046,7 +5005,7 @@ function recordsHtml(progress) {
   }
   lines.push(`Längste Serie: ${esc(r.longestStreakWeeks)} ${r.longestStreakWeeks === 1 ? 'Woche' : 'Wochen'}`);
   lines.push(`Meiste Wochen mit zwei Trainings: ${esc(r.mostDoubleWeeks)}`);
-  return lines.map(line => `<p>${line}</p>`).join('');
+  return lines.map(line => `<p class="detail-note">${line}</p>`).join('');
 }
 
 // Earned badges first. The open ones are folded away, so they do not push the records down.
@@ -5054,22 +5013,20 @@ function badgeSectionsHtml(badges) {
   const earned = badges.filter(b => b.earned);
   const open = badges.filter(b => !b.earned);
   return `
-    ${earned.length ? `<div class="badge-list">${badgesHtml(earned)}</div>` : '<p class="profile-note">Noch kein Abzeichen in dieser Saison.</p>'}
-    ${open.length ? `<details class="badge-open-box"><summary>Noch offen (${open.length})</summary><div class="badge-list">${badgesHtml(open)}</div></details>` : ''}
+    ${earned.length ? badgesHtml(earned) : '<p class="detail-note">Noch kein Abzeichen in dieser Saison.</p>'}
+    ${open.length ? `<details class="fold"><summary>Noch offen (${open.length})</summary>${badgesHtml(open)}</details>` : ''}
   `;
 }
 
 function badgesHtml(badges) {
-  return badges.map(badge => `
-    <div class="badge-item ${badge.earned ? 'badge-earned' : 'badge-open'}">
-      <span class="badge-icon" aria-hidden="true">${ico(badge.earned ? 'award' : 'circle')}</span>
-      <div>
-        <strong>${esc(badge.title)}</strong>
+  return `<ul class="person-list">${badges.map(badge => `
+    <li class="person-row">
+      <span aria-hidden="true">${ico(badge.earned ? 'award' : 'circle', 'orga-icon')}</span>
+      <span class="person-name"><strong>${esc(badge.title)}</strong>
         <small>${esc(badge.description)}</small>
-        <small>${badge.earned ? `Erreicht am ${esc(formatDate(badge.earnedOn))}` : 'Noch offen'}</small>
-      </div>
-    </div>
-  `).join('');
+        <small>${badge.earned ? `Erreicht am ${esc(formatDate(badge.earnedOn))}` : 'Noch offen'}</small></span>
+    </li>
+  `).join('')}</ul>`;
 }
 
 async function loadProfile(seasonYear) {
@@ -5088,16 +5045,16 @@ function renderProfile(progress) {
   else dom.playerRankSummary.innerHTML = '';
   if (!progress.active) {
     dom.profileBody.innerHTML = `
-      <div class="pref-card">
+      <div class="detail-card erf-hero">
         <p>Die neue Wertung mit Level, Abzeichen und Monatszielen startet am <strong>${esc(formatDate(progress.startsOn))}</strong>.</p>
-        <p class="profile-note">Bis dahin läuft die bisherige Teilnahmewertung unverändert weiter.</p>
+        <p class="detail-note">Bis dahin läuft die bisherige Teilnahmewertung unverändert weiter.</p>
       </div>
     `;
     return;
   }
   const thisYear = String(new Date().getFullYear());
   const isCurrent = progress.seasonYear === thisYear;
-  const season = `<label class="profile-season">${isCurrent ? 'Frühere Saison ansehen' : 'Saison'}: <select id="profileSeason"></select></label>`;
+  const season = `<label class="field-label">${isCurrent ? 'Frühere Saison ansehen' : 'Saison'}: <select id="profileSeason" class="field"></select></label>`;
   // One page for the own achievements (Design-Review 3.12, decision 21.12.2026): first what one can be
   // proud of, then what comes next, then the comparison with others
   dom.profileBody.innerHTML = isCurrent ? `
@@ -5105,21 +5062,23 @@ function renderProfile(progress) {
     <div id="erfHero">${typeof erfHeroHtml === 'function' ? erfHeroHtml(progress, null) : levelBarHtml(progress.level)}</div>
     ${typeof erfWeekHtml === 'function' ? erfWeekHtml(progress.week) : ''}
     <div id="erfStreak"></div>
-    ${typeof erfGoalHtml === 'function' ? erfGoalHtml(progress.goal, progress.yearMonth) : `<div class="pref-card profile-card">${goalHtml(progress.goal)}</div>`}
+    ${typeof erfGoalHtml === 'function' ? erfGoalHtml(progress.goal, progress.yearMonth) : `<div class="detail-card erf-hero">${goalHtml(progress.goal)}</div>`}
     <div id="erfClaimForm" class="achv-form-box"></div>
     <div id="erfStars"></div>
     ${typeof erfPlacesHtml === 'function' ? erfPlacesHtml(progress) : ''}
     <div id="erfClaims"></div>
-    <details class="pref-card profile-card erf-more"><summary>Bestwerte und Abzeichen</summary>
-      <h3>Bestwerte</h3>${recordsHtml(progress)}
-      <h3>Abzeichen</h3>${badgeSectionsHtml(progress.badges)}
-    </details>
+    <div class="orga-rows"><details class="fold"><summary>Bestwerte und Abzeichen</summary>
+      <h3 class="detail-label">Bestwerte</h3>${recordsHtml(progress)}
+      <h3 class="detail-label">Abzeichen</h3>${badgeSectionsHtml(progress.badges)}
+    </details></div>
     ${season}
   ` : `
     ${season}
-    <div class="pref-card profile-card">${levelBarHtml(progress.level)}<p class="profile-note">${esc(progress.annual.points)} Punkte in ${esc(progress.seasonYear)}, Level gelten pro Saison.</p></div>
-    <div class="pref-card profile-card"><h3>Abzeichen</h3>${badgeSectionsHtml(progress.badges)}</div>
-    <div class="pref-card profile-card"><h3>Bestwerte</h3>${recordsHtml(progress)}</div>
+    <div class="detail-card erf-hero">${levelBarHtml(progress.level)}<p class="detail-note">${esc(progress.annual.points)} Punkte in ${esc(progress.seasonYear)}, Level gelten pro Saison.</p></div>
+    <h3 class="orga-group-title">Abzeichen</h3>
+    <div class="orga-rows"><div class="orga-entry">${badgeSectionsHtml(progress.badges)}</div></div>
+    <h3 class="orga-group-title">Bestwerte</h3>
+    <div class="orga-rows"><div class="orga-entry">${recordsHtml(progress)}</div></div>
   `;
   if (isCurrent && typeof bindErfolgeLinks === 'function') {
     bindErfolgeLinks(dom.profileBody);
@@ -5136,6 +5095,11 @@ const BOARD_LABELS = { ANNUAL: 'Punkte', CONSISTENCY: 'Aktive Wochen', MONTHLY: 
 
 function medalFor(rank) {
   return { 1: '🥇', 2: '🥈', 3: '🥉' }[rank] || '';
+}
+
+// The heading may break inside its long word: with large text the names need the room more than "Teilnahmen"
+function setValueHead(text) {
+  dom.leaderboardValueHead.textContent = text.replace('nahmen', '\u00adnahmen');
 }
 
 function setBoard(board) {
@@ -5176,7 +5140,7 @@ function renderBoard() {
   const r = state.rankings;
   dom.rankingMonthWrap.hidden = board !== 'MONTHLY';
   dom.rankingSeasonWrap.hidden = board !== 'ARCHIVE';
-  dom.leaderboardValueHead.textContent = BOARD_LABELS[board];
+  setValueHead(BOARD_LABELS[board]);
   dom.rankingHint.textContent = '';
   setInfoText(dom.rankingInfo, '');
   dom.rankingMe.textContent = '';
@@ -5221,7 +5185,7 @@ function renderStandings(rows, field, myId) {
 
 async function loadArchive(seasonYear) {
   const isLatest = appPerf.guard('loadArchive');
-  dom.leaderboardBody.innerHTML = '<tr><td colspan="3" style="text-align: center; color: var(--gray-600);">Lade …</td></tr>';
+  leaderboardNote('Lade …');
   try {
     const request = seasonYear ? { seasonYear } : {};
     if (state.rankingGroup) request.rankingGroup = state.rankingGroup;
@@ -5235,7 +5199,7 @@ async function loadArchive(seasonYear) {
     if (state.rankingBoard === 'ARCHIVE') renderArchive();
   } catch (err) {
     if (!isLatest()) return;
-    dom.leaderboardBody.innerHTML = `<tr><td colspan="3" style="color: var(--danger);">Fehler: ${esc(err.message)}</td></tr>`;
+    leaderboardNote(`Fehler: ${err.message}`, true);
   }
 }
 
@@ -5254,7 +5218,7 @@ function renderArchive() {
   dom.rankingSeason.value = selected.seasonYear;
   // The seasons of the old rules have one list for everybody
   syncRankingGroupTabs(!selected.oldRules && Boolean(archive.canViewAllLists));
-  dom.leaderboardValueHead.textContent = selected.oldRules ? 'Teilnahmen' : 'Punkte';
+  setValueHead(selected.oldRules ? 'Teilnahmen' : 'Punkte');
   dom.rankingHint.textContent = selected.oldRules
     ? `Historische Wertung ${selected.seasonYear}, alte Regeln: nur Gesamtsummen, keine einzelnen Trainingstage. Stand ${formatDate(selected.sourceDate)}.`
     : `Abgeschlossene Saison ${selected.seasonYear}, Stand ${formatDate(selected.sourceDate)}.`;

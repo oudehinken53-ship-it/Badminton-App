@@ -59,7 +59,7 @@ function newsCard(post) {
     const text = newsElement('p', 'news-text', post.text);
     body.append(text);
     if (post.text.length > NEWS_SHORT) {
-      const more = newsElement('button', 'news-more');
+      const more = newsElement('button', 'team-link news-more');
       more.type = 'button';
       const show = open => {
         text.classList.toggle('is-short', !open);
@@ -79,7 +79,7 @@ function newsCard(post) {
     }
   }
   if (NEWS_LINK.test(post.url || '')) {
-    const link = newsElement('a', 'news-link', 'Zur Vereinsseite ');
+    const link = newsElement('a', 'team-link news-link', 'Zur Vereinsseite ');
     link.href = post.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -94,12 +94,14 @@ function newsCard(post) {
 }
 
 function newsMoreLink(url) {
-  const link = newsElement('a', 'link-card news-all');
+  const link = newsElement('a', 'orga-menu-item news-all');
   link.href = NEWS_LINK.test(url || '') ? url : NEWS_PAGE;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.innerHTML = `${ico('news', 'link-card-icon')}<span class="link-card-text"><strong>Alle Beiträge</strong><span>Auf der Vereinsseite, auch ältere</span></span>${ico('ext', 'link-card-chev')}`;
-  return link;
+  link.innerHTML = `${ico('news', 'orga-icon')} Alle Beiträge<span>Auf der Vereinsseite, auch ältere</span>`;
+  const rows = newsElement('div', 'orga-rows');
+  rows.append(link);
+  return rows;
 }
 
 function renderNews(answer) {

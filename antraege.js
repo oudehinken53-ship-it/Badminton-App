@@ -183,15 +183,15 @@ function achvActionsHtml(page) {
 // fresh: ids of decisions the member sees for the first time, marked as new
 function achvClaimsHtml(page, fresh = new Set()) {
   if (!Array.isArray(page.claims)) return '';
-  const items = page.claims.map(c => `<li class="achv-claim${fresh.has(c.claimId) ? ' is-new' : ''}">
+  const items = page.claims.map(c => `<li class="orga-entry">
         <strong>${esc(c.title)}${fresh.has(c.claimId) ? ' <span class="achv-new">Neu</span>' : ''}</strong>
-        <span>${esc(ACHV_KIND_LABELS[c.kind] || c.kind)}${c.forSelf ? '' : ` für ${esc(c.playerName)}`} · ${esc(formatDate(c.dateLocal))}${c.place ? ` · ${esc(c.place)}` : ''}</span>
-        <span class="achv-status achv-status-${esc(c.status)}">${ico(ACHV_STATUS_ICONS[c.status] || 'circle')}${esc(ACHV_STATUS_LABELS[c.status] || c.status)}${c.status === 'REJECTED' && c.reason ? `: ${esc(c.reason)}` : ''}</span>
+        <small>${esc(ACHV_KIND_LABELS[c.kind] || c.kind)}${c.forSelf ? '' : ` für ${esc(c.playerName)}`} · ${esc(formatDate(c.dateLocal))}${c.place ? ` · ${esc(c.place)}` : ''}</small>
+        <p class="achv-status-${esc(c.status)}">${ico(ACHV_STATUS_ICONS[c.status] || 'circle')} ${esc(ACHV_STATUS_LABELS[c.status] || c.status)}${c.status === 'REJECTED' && c.reason ? `: ${esc(c.reason)}` : ''}</p>
         ${c.status === 'SUBMITTED' ? '<small>Nach der Freigabe zählt der Eintrag für deinen Stern.</small>' : ''}
       </li>`).join('');
-  return `<div class="pref-card player-card" id="erfClaimsCard">
-      <h3 class="player-card-title">Meine Einträge</h3>
-      ${items ? `<ul class="achv-claims">${items}</ul>` : '<p class="profile-note">Noch keine Turniere oder Einsätze eingetragen. Das geht bei den Sternen Turnier und Ehrenstern.</p>'}
+  return `<div id="erfClaimsCard">
+      <h3 class="orga-group-title">Meine Einträge</h3>
+      ${items ? `<ul class="orga-rows">${items}</ul>` : '<p class="detail-note">Noch keine Turniere oder Einsätze eingetragen. Das geht bei den Sternen Turnier und Ehrenstern.</p>'}
     </div>`;
 }
 

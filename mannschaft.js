@@ -108,13 +108,13 @@ async function loadPartnerPanel(requested) {
     if (!current()) return;
     if (!data.isMember) { body.textContent = 'Kein aktiver Kaderplatz.'; return; }
     const labels = ['Nicht bewertet','1 · Andere Paarung bevorzugt','2 · Eher schwierig','3 · Neutral','4 · Gerne','5 · Sehr gerne'];
-    body.innerHTML = `<label class="team-field">Mannschaft<select id="partnerTeam">${list.map(t=>
+    body.innerHTML = `<label class="field-label">Mannschaft<select id="partnerTeam" class="field">${list.map(t=>
       `<option value="${esc(t.teamId)}" ${t===selected?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
       <p>Mit wem spielst du gerne Doppel oder Mixed? Die Angabe ist freiwillig. Jede Auswahl wird direkt gespeichert. „Nicht bewertet“ entfernt sie.</p>
       <p class="settings-note">Nur du siehst deine Einzelangaben in der App. Wenn beide antworten, sehen unbeteiligte Planer eine gemeinsame Tendenz. Die Angaben verändern weder Spielstärke noch Aufstellung.</p>
       ${data.members.filter(m=>m.playerId!==me).map(m=>{
         const old=data.myPartners?.find(p=>p.partnerId===m.playerId);
-        return `<label class="team-field">${esc(m.name)}<select data-preference-id="${esc(m.playerId)}" data-version="${old?.version || 0}">
+        return `<label class="field-label">${esc(m.name)}<select class="field" data-preference-id="${esc(m.playerId)}" data-version="${old?.version || 0}">
           ${labels.map((s,i)=>`<option value="${i}" ${old?.level===i?'selected':''}>${s}</option>`).join('')}</select></label>`;
       }).join('')}<p id="partnerFeedback" role="status"></p>`;
     body.querySelector('#partnerTeam').onchange = e=>loadPartnerPanel(e.target.value);

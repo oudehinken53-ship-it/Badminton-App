@@ -315,18 +315,11 @@
       <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
       <h2 class="section-title">Automatische Zusagen <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoPreferences" aria-label="Erklärung: Automatische Zusagen"><span aria-hidden="true">i</span></button></h2>
       <p id="infoPreferences" class="info-text" hidden>An deinen festen Tagen (auch Stammtage genannt) wirst du automatisch zugesagt. Eine Zusage zählt nach dem Training als Teilnahme. Absagen geht jederzeit beim Termin, das bleibt dann so. Änderungen hier gelten erst nach „Speichern“.</p>
-      <div class="pref-card">
-
-        <p id="prefSheetHint" class="probe-hint" hidden>Bis zum 29.12. gelten deine festen Tage aus dem Sheet (Tab „Einstellungen“). Was du hier einstellst, zählt ab Januar.</p>
-        <div id="prefList" aria-live="polite">
-          <!-- Rendered by app.js from the standard sessions -->
-        </div>
-
-        <p id="prefDirty" class="pref-dirty" role="status" hidden>Noch nicht gespeichert.</p>
-        <button id="savePreferencesBtn" class="btn btn-primary" style="width: 100%; margin-top: 20px;">
-          <svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Automatische Zusagen speichern
-        </button>
-      </div>
+      <p id="prefSheetHint" class="probe-hint" hidden>Bis zum 29.12. gelten deine festen Tage aus dem Sheet (Tab „Einstellungen“). Was du hier einstellst, zählt ab Januar.</p>
+      <!-- One row per standard session, rendered by app.js -->
+      <div id="prefList" class="orga-rows" aria-live="polite"></div>
+      <p id="prefDirty" class="pref-dirty" role="status" hidden>Noch nicht gespeichert.</p>
+      <button id="savePreferencesBtn" class="btn btn-primary btn-wide"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Automatische Zusagen speichern</button>
     </section>
 
     <!-- Tab 3: Leaderboard (Jahreswertung) -->
@@ -341,7 +334,7 @@
       </div>
       <p id="rankingInfo" class="info-text" hidden></p>
       <p id="probeHintRankings" class="probe-hint" hidden>Probelauf bis 31.12.: So sieht die Wertung ab Januar aus. Zählt nicht für die Wertung 2026.</p>
-      <p id="rankingMe" class="ranking-me" role="status"></p>
+      <p id="rankingMe" class="detail-card ranking-me" role="status"></p>
       <div id="rankingGroupTabs" class="segmented" role="group" aria-label="Altersgruppe" hidden>
         <button type="button" data-group="ADULT">Erwachsene</button>
         <button type="button" data-group="YOUTH">Jugend</button>
@@ -352,16 +345,16 @@
         <button type="button" data-board="CONSISTENCY">Dauerbrenner-Cup</button>
         <button type="button" data-board="ANNUAL">Jahrescup</button>
       </div>
-      <label id="rankingMonthWrap" class="ranking-select" hidden>Monat: <select id="rankingMonth"></select></label>
-      <label id="rankingSeasonWrap" class="ranking-select" hidden>Saison: <select id="rankingSeason"></select></label>
-      <p id="rankingHint" class="ranking-hint"></p>
+      <label id="rankingMonthWrap" class="field-label" hidden>Monat: <select id="rankingMonth" class="field"></select></label>
+      <label id="rankingSeasonWrap" class="field-label" hidden>Saison: <select id="rankingSeason" class="field"></select></label>
+      <p id="rankingHint" class="detail-note"></p>
       <button type="button" class="ranking-archive-link" data-board="ARCHIVE">Historische Ranglisten <svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>
       <table class="leaderboard-table" aria-label="Rangliste">
         <thead>
           <tr>
-            <th style="width: 50px;">Rang</th>
+            <th>Rang</th>
             <th>Spieler</th>
-            <th id="leaderboardValueHead" style="text-align: right;">Teilnahmen</th>
+            <th id="leaderboardValueHead">Teil&shy;nahmen</th>
           </tr>
         </thead>
         <tbody id="leaderboardBody">
@@ -388,7 +381,7 @@
       </div>
       <p id="settingsRankingNote" class="settings-note" hidden></p>
       <!-- Points, cups and level of the current year, moved here from the start page -->
-      <div id="playerRankSummary" class="player-rank-summary" aria-live="polite"></div>
+      <div id="playerRankSummary" aria-live="polite"></div>
       <div id="profileBody" aria-live="polite"></div>
     </section>
 
@@ -397,7 +390,7 @@
       <button class="orga-back" type="button"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg> Zurück</button>
       <!-- Outside the page: a fresh answer draws the page again, a half filled form stays (web/antraege.js) -->
       <div id="playerClaimForm" class="achv-form-box"></div>
-      <div id="playerPage" class="player-page" aria-live="polite"></div>
+      <div id="playerPage" aria-live="polite"></div>
     </section>
 
     <!-- Mannschaft: Spieltage, Vorabfrage, Aufstellung (web/mannschaft.js), nur mit dem Schalter "mannschaft" -->
@@ -418,15 +411,15 @@
     <section id="tab-settings" class="tab-content settings-page" aria-labelledby="settingsTitle">
       <div id="meMain">
       <h2 id="settingsTitle" class="section-title">Ich</h2>
-      <!-- One section per area, each opens and closes (docs/AI-HANDOVER.md, 05.12.2026) -->
-      <details id="profileBox" class="settings-section me-card" hidden>
-        <summary><span id="meAvatar" class="me-card-avatar" aria-hidden="true"></span><span class="me-card-text"><strong id="meName"></strong><span id="meCardHint">Bild und Profildaten</span></span></summary>
-        <div class="settings-section-body">
-        <div id="photoBox" class="profile-photo-block" hidden>
-          <p class="settings-label">Profilbild <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoPhoto" aria-label="Erklärung: Profilbild"><span aria-hidden="true">i</span></button></p>
+      <!-- White lists like in Orga: a row opens in place or leads to its own page (Umsetzungsplan 2027, Runde F) -->
+      <div class="orga-rows">
+      <details id="profileBox" class="fold" hidden>
+        <summary><span class="person-row"><span id="meAvatar" aria-hidden="true"></span><span class="person-name"><strong id="meName"></strong><small id="meCardHint">Bild und Profildaten</small></span></span></summary>
+        <div id="photoBox" hidden>
+          <p class="detail-label">Profilbild <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoPhoto" aria-label="Erklärung: Profilbild"><span aria-hidden="true">i</span></button></p>
           <p id="infoPhoto" class="info-text" hidden>Rund in der Kopfzeile und bei deinen Zusagen. Nur Vereinsmitglieder sehen es.</p>
           <div class="profile-photo">
-          <span id="profilePhotoPreview" class="profile-photo-preview"></span>
+          <span id="profilePhotoPreview"></span>
           <div class="profile-photo-actions">
             <button id="profilePhotoBtn" class="btn btn-secondary" type="button">Bild wählen</button>
             <button id="profilePhotoRemoveBtn" class="btn btn-decline" type="button" hidden>Bild entfernen</button>
@@ -437,7 +430,7 @@
         <div id="avatarBox" class="profile-avatar" hidden>
           <!-- Stays below the header while the choices scroll, so that every tap can be seen (Runde E) -->
           <div class="profile-avatar-head">
-            <span id="avatarPreview" class="profile-avatar-preview"></span>
+            <span id="avatarPreview"></span>
             <div>
               <p id="avatarTitle" class="profile-avatar-title">Dein Maskottchen</p>
               <p id="avatarDirty" class="detail-note" role="status" hidden>Noch nicht gespeichert.</p>
@@ -459,96 +452,86 @@
             <button id="avatarRemoveBtn" class="btn btn-decline" type="button" hidden>Maskottchen entfernen</button>
           </div>
         </div>
-        <p class="settings-label">Name und Kontakt <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoProfile" aria-label="Erklärung: Meine Daten"><span aria-hidden="true">i</span></button></p>
+        <p class="detail-label">Name und Kontakt <button class="info-btn" type="button" aria-expanded="false" aria-controls="infoProfile" aria-label="Erklärung: Meine Daten"><span aria-hidden="true">i</span></button></p>
         <p id="infoProfile" class="info-text" hidden>Eine Änderung an Name oder Geburtsdatum gilt erst, wenn ein Admin sie freigegeben hat. Die E-Mail-Adresse gilt sofort. Nur du und die Admins sehen sie. Das Geburtsdatum sehen nur du, die Trainer und die Admins.</p>
-        <div class="profile-field"><label for="profileFirstName">Vorname</label><input id="profileFirstName" type="text" maxlength="50" autocomplete="given-name"></div>
-        <div class="profile-field"><label for="profileLastName">Nachname</label><input id="profileLastName" type="text" maxlength="50" autocomplete="family-name"></div>
-        <div class="profile-field"><label for="profileBirthDate">Geburtsdatum</label><input id="profileBirthDate" type="date" min="1900-01-01"></div>
-        <div id="emailBox" class="profile-field" hidden><label for="profileEmail">E-Mail-Adresse</label><input id="profileEmail" type="email" maxlength="100" autocomplete="email" inputmode="email" spellcheck="false"></div>
+        <label for="profileFirstName" class="field-label">Vorname</label>
+        <input id="profileFirstName" class="field" type="text" maxlength="50" autocomplete="given-name">
+        <label for="profileLastName" class="field-label">Nachname</label>
+        <input id="profileLastName" class="field" type="text" maxlength="50" autocomplete="family-name">
+        <label for="profileBirthDate" class="field-label">Geburtsdatum</label>
+        <input id="profileBirthDate" class="field" type="date" min="1900-01-01">
+        <div id="emailBox" hidden><label for="profileEmail" class="field-label">E-Mail-Adresse</label><input id="profileEmail" class="field" type="email" maxlength="100" autocomplete="email" inputmode="email" spellcheck="false"></div>
         <p id="profileStatus" class="settings-note" role="status"></p>
-        <button id="profileSaveBtn" class="btn btn-primary" type="button">Speichern</button>
-        <button id="profileWithdrawBtn" class="btn btn-decline" type="button" hidden>Anfrage zurückziehen</button>
+        <button id="profileSaveBtn" class="btn btn-primary btn-wide" type="button">Speichern</button>
+        <button id="profileWithdrawBtn" class="btn btn-decline btn-wide" type="button" hidden>Anfrage zurückziehen</button>
         <p class="settings-note">Neue Adresse, Bankverbindung oder ein anderer Beitrag? Das ändert nicht die App, sondern die Geschäftsstelle des Vereins. Die Formulare stehen im <a href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener noreferrer">Download-Center</a>, mehr unter „Verein“.</p>
-        </div>
       </details>
+      </div>
       <!-- Groups by how often members need them. A group without a visible row hides itself (styles.css). -->
-      <section class="me-group" aria-labelledby="meGroupTraining">
-      <h3 id="meGroupTraining" class="me-group-title">Training</h3>
-      <div class="me-group-list">
-      <button class="link-card" type="button" data-open-tab="preferences">
-        <svg class="i link-card-icon" aria-hidden="true"><use href="#i-calcheck"/></svg>
-        <span class="me-row"><span>Automatische Zusagen</span><span id="mePrefValue" class="settings-section-value"></span></span>
-        <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-      </button>
-      <details id="notificationBox" class="settings-section" hidden>
-        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="me-row"><span>Benachrichtigungen</span><span id="notificationValue" class="settings-section-value"></span></span></summary>
-        <div class="settings-section-body">
+      <section class="orga-group" aria-labelledby="meGroupTraining">
+      <h3 id="meGroupTraining" class="orga-group-title">Training</h3>
+      <div class="orga-rows">
+      <button class="orga-menu-item" type="button" data-open-tab="preferences"><svg class="i orga-icon" aria-hidden="true"><use href="#i-calcheck"/></svg><span class="fold-text"><span>Automatische Zusagen</span><span id="mePrefValue" class="fold-value"></span></span></button>
+      <details id="notificationBox" class="fold" hidden>
+        <summary><svg class="i orga-icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="fold-text"><span>Benachrichtigungen</span><span id="notificationValue" class="fold-value"></span></span></summary>
         <p id="notificationStatus" class="settings-note" role="status"></p>
         <button id="notificationToggleBtn" class="switch-row" type="button" role="switch" aria-checked="false" hidden><span class="switch-text">Auf diesem Gerät</span><span class="switch-track" aria-hidden="true"></span></button>
         <div id="notificationCategories" class="switch-list"></div>
         <p id="notificationDirty" class="pref-dirty" role="status" hidden>Noch nicht gespeichert.</p>
-        <button id="saveNotificationsBtn" class="btn btn-primary" type="button" style="width: 100%; margin-top: 12px;" hidden disabled><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Benachrichtigungen speichern</button>
-        </div>
+        <button id="saveNotificationsBtn" class="btn btn-primary btn-wide" type="button" hidden disabled><svg class="i" aria-hidden="true"><use href="#i-check"/></svg> Benachrichtigungen speichern</button>
       </details>
       </div>
       </section>
-      <section class="me-group" aria-labelledby="meGroupTrainer">
-      <h3 id="meGroupTrainer" class="me-group-title">Als Trainer</h3>
-      <div class="me-group-list">
-      <button id="meClaimsCard" class="link-card" type="button" data-orga-view="claims" hidden>
-        <svg class="i link-card-icon" aria-hidden="true"><use href="#i-euro"/></svg>
-        <span class="link-card-text"><strong>Meine Abrechnung</strong><span>Stunden prüfen, Beleg unterschreiben</span></span>
-        <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-      </button>
+      <section class="orga-group" aria-labelledby="meGroupTrainer">
+      <h3 id="meGroupTrainer" class="orga-group-title">Als Trainer</h3>
+      <div class="orga-rows">
+      <button id="meClaimsCard" class="orga-menu-item" type="button" data-orga-view="claims" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-euro"/></svg> Meine Abrechnung<span>Stunden prüfen, Beleg unterschreiben</span></button>
       </div>
       </section>
-      <section class="me-group" aria-labelledby="meGroupPlay">
-      <h3 id="meGroupPlay" class="me-group-title">Spielen und Erfolge</h3>
-      <div class="me-group-list">
-      <details id="partnerBox" class="settings-section" hidden>
-        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg></span><span class="me-row"><span>Doppelpartner</span></span></summary>
-        <div id="partnerBody" class="settings-section-body" aria-live="polite"></div>
+      <section class="orga-group" aria-labelledby="meGroupPlay">
+      <h3 id="meGroupPlay" class="orga-group-title">Spielen und Erfolge</h3>
+      <div class="orga-rows">
+      <details id="partnerBox" class="fold" hidden>
+        <summary><svg class="i orga-icon" aria-hidden="true"><use href="#i-users"/></svg><span class="fold-text"><span>Doppelpartner</span></span></summary>
+        <div id="partnerBody" aria-live="polite"></div>
       </details>
-      <details id="achvBox" class="settings-section" hidden>
-        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-award"/></svg></span><span class="me-row"><span>Meine Erfolge zeigen</span><span id="achvValue" class="settings-section-value"></span></span></summary>
-        <div class="settings-section-body">
+      <details id="achvBox" class="fold" hidden>
+        <summary><svg class="i orga-icon" aria-hidden="true"><use href="#i-award"/></svg><span class="fold-text"><span>Meine Erfolge zeigen</span><span id="achvValue" class="fold-value"></span></span></summary>
         <label class="switch-row"><span class="switch-text">Meinen Ring und meine Erfolgsseite zeigen</span><input id="achvShowInput" class="switch-input" type="checkbox" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
         <p class="settings-note">An: Wer in deiner Rangliste ist, sieht deinen Ring mit Level, Cups, Sternen und Serie und kann deine Erfolgsseite öffnen, Trainer und Admins auch. Aus: Die anderen sehen nur dein Bild. Du selbst siehst immer alles.</p>
         <p class="settings-note">Der Schalter gilt nicht für die Ranglisten: Dein Platz und deine Punkte stehen dort weiter. Admins sehen auch die Turniere und Einsätze, die zur Freigabe eingereicht werden.</p>
-        </div>
       </details>
-      <details id="certBox" class="settings-section" hidden>
-        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-trophy"/></svg></span><span class="me-row"><span>Meine Urkunden</span><span id="certValue" class="settings-section-value"></span></span></summary>
-        <div id="certBody" class="settings-section-body" aria-live="polite"></div>
+      <details id="certBox" class="fold" hidden>
+        <summary><svg class="i orga-icon" aria-hidden="true"><use href="#i-trophy"/></svg><span class="fold-text"><span>Meine Urkunden</span><span id="certValue" class="fold-value"></span></span></summary>
+        <div id="certBody" aria-live="polite"></div>
       </details>
       </div>
       </section>
-      <section class="me-group" aria-labelledby="meGroupClub">
-      <h3 id="meGroupClub" class="me-group-title">Verein und Hilfe</h3>
-      <div class="me-group-list">
+      <section class="orga-group" aria-labelledby="meGroupClub">
+      <h3 id="meGroupClub" class="orga-group-title">Verein und Hilfe</h3>
+      <div class="orga-rows">
       <!-- Verein: only links to the club's own pages, no names or phone numbers (they change and web/ is public) -->
-      <details id="clubSection" class="settings-section">
-        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-pin"/></svg></span><span class="me-row"><span>Verein</span></span></summary>
-        <div class="settings-section-body">
-        <p class="settings-label">Geschäftsstelle</p>
+      <details id="clubSection" class="fold">
+        <summary><svg class="i orga-icon" aria-hidden="true"><use href="#i-pin"/></svg><span class="fold-text"><span>Verein</span></span></summary>
+        <p class="detail-label">Geschäftsstelle</p>
         <p class="settings-note">Jahnstraße 2, Wietmarschen-Lohne. Dienstags 17:30–19:00 Uhr, in den Sommerferien geschlossen. Hier geht es um An- und Abmeldung, neue Adresse, Bankverbindung, Beitrag und den Stempel für die Krankenkasse.</p>
         <ul class="club-links">
-          <li><a href="mailto:geschaeftsstelle@union-lohne.de">geschaeftsstelle@union-lohne.de<span>Formulare und Mitgliedsdaten</span></a></li>
-          <li><a href="mailto:info@union-lohne.de">info@union-lohne.de<span>Allgemeine Fragen an den Verein</span></a></li>
+          <li><a href="mailto:geschaeftsstelle@union-lohne.de">geschaeftsstelle@<wbr>union-lohne.de<span>Formulare und Mitgliedsdaten</span></a></li>
+          <li><a href="mailto:info@union-lohne.de">info@<wbr>union-lohne.de<span>Allgemeine Fragen an den Verein</span></a></li>
           <li><a href="https://www.union-lohne.de/de/kontakt/" target="_blank" rel="noopener noreferrer">Kontakt und Öffnungszeiten<span>Seite des Vereins</span></a></li>
         </ul>
-        <p class="settings-label">Wir sind für dich da</p>
+        <p class="detail-label">Wir sind für dich da</p>
         <p class="settings-note">Ist dir etwas passiert, das sich nicht gut anfühlt, oder macht dir jemand Angst? Die Vertrauenspersonen des Vereins hören dir zu. Ohne deine Zustimmung erzählen sie niemandem davon, und es kostet nichts.</p>
         <ul class="club-links">
           <li><a href="https://www.union-lohne.de/de/vertrauenspersonen-/" target="_blank" rel="noopener noreferrer">Vertrauenspersonen<span>Gemeinsam gegen (sexualisierte) Gewalt, so erreichst du sie</span></a></li>
         </ul>
-        <p class="settings-label">Mitgliedschaft</p>
+        <p class="detail-label">Mitgliedschaft</p>
         <ul class="club-links">
           <li><a href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener noreferrer">Formulare<span>Beitritt, Änderung von Mitglieds- oder Bankdaten</span></a></li>
           <li><a href="https://www.union-lohne.de/de/verein/beitraege/" target="_blank" rel="noopener noreferrer">Mitgliedsbeiträge</a></li>
           <li><a href="https://www.union-lohne.de/de/verein/satzung/" target="_blank" rel="noopener noreferrer">Satzung</a></li>
         </ul>
-        <p class="settings-label">Badminton im Verein</p>
+        <p class="detail-label">Badminton im Verein</p>
         <ul class="club-links">
           <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/" target="_blank" rel="noopener noreferrer">Badmintonabteilung<span>Trainingszeiten und Ansprechpersonen</span></a></li>
           <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/jugend/" target="_blank" rel="noopener noreferrer">Kinder und Jugend</a></li>
@@ -556,37 +539,28 @@
           <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/hobbys/" target="_blank" rel="noopener noreferrer">Hobbys</a></li>
           <li><a href="https://www.union-lohne.de/de/sportangebote/badminton/sportabzeichen/" target="_blank" rel="noopener noreferrer">Sportabzeichen<span>Bronze, Silber, Gold</span></a></li>
         </ul>
-        <p class="settings-label">Unterwegs und Vereinskleidung</p>
+        <p class="detail-label">Unterwegs und Vereinskleidung</p>
         <ul class="club-links">
           <li><a href="https://www.union-lohne.de/de/verein/vereinsbulli/" target="_blank" rel="noopener noreferrer">Vereinsbulli<span>Wer ihn nutzen darf und was zu beachten ist</span></a></li>
           <li><a href="https://union-lohne.ebusy.de/" target="_blank" rel="noopener noreferrer">Bulli, Clubraum oder Spiegelsaal buchen<span>Über eBusy, mit eigenem Konto</span></a></li>
           <li><a href="https://www.jako.de/de/team/sv_union_lohne/" target="_blank" rel="noopener noreferrer">Fanshop<span>Vereinskleidung bei JAKO</span></a></li>
         </ul>
-        <p class="settings-label">Folgen</p>
+        <p class="detail-label">Folgen</p>
         <ul class="club-links">
           <li><a href="https://www.instagram.com/svunionlohne/" target="_blank" rel="noopener noreferrer">Instagram</a></li>
           <li><a href="https://www.facebook.com/svunionlohne/" target="_blank" rel="noopener noreferrer">Facebook</a></li>
         </ul>
-        </div>
       </details>
-      <details id="helpSection" class="settings-section">
-        <summary><span class="settings-section-icon" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg></span><span class="me-row"><span id="helpTitle">Hilfe</span></span></summary>
-        <div class="settings-section-body">
-        <p class="settings-note"><a href="hilfe.html">Häufige Fragen, App installieren, Benachrichtigungen</a></p>
-        <p class="settings-note"><a href="datenschutz.html">Datenschutz</a></p>
-        <button id="feedbackCard" class="link-card" type="button" data-orga-view="feedback" hidden>
-          <svg class="i link-card-icon" aria-hidden="true"><use href="#i-mega"/></svg>
-          <span class="link-card-text"><strong>Problem melden</strong><span>Fehler, Frage oder Idee, als Text oder Sprachnachricht</span></span>
-          <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-        </button>
+      <details id="helpSection" class="fold">
+        <summary><svg class="i orga-icon" aria-hidden="true"><use href="#i-help"/></svg><span class="fold-text"><span id="helpTitle">Hilfe</span></span></summary>
+        <ul class="club-links">
+          <li><a href="hilfe.html">Häufige Fragen, App installieren, Benachrichtigungen</a></li>
+          <li><a href="datenschutz.html">Datenschutz</a></li>
+        </ul>
+        <button id="feedbackCard" class="orga-menu-item" type="button" data-orga-view="feedback" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-mega"/></svg> Problem melden<span>Fehler, Frage oder Idee, als Text oder Sprachnachricht</span></button>
         <p id="appVersionNote" class="settings-note"></p>
-        </div>
       </details>
-      <button id="installGearBtn" class="link-card" type="button" hidden>
-        <svg class="i link-card-icon" aria-hidden="true"><use href="#i-plus"/></svg>
-        <span class="me-row"><span>App installieren</span></span>
-        <svg class="i link-card-chev" aria-hidden="true"><use href="#i-chev"/></svg>
-      </button>
+      <button id="installGearBtn" class="orga-menu-item" type="button" hidden><svg class="i orga-icon" aria-hidden="true"><use href="#i-plus"/></svg> App installieren</button>
       </div>
       </section>
       </div>

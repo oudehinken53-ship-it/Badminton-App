@@ -12,7 +12,7 @@ async function loadPlayerPage() {
   const playerId = state.playerPageId || (state.currentUser && state.currentUser.playerId);
   // Opened anew: a form left open on the page before is gone
   if (typeof closeAchvForm === 'function') closeAchvForm();
-  box.innerHTML = '<p class="player-loading">Lade …</p>';
+  box.innerHTML = '<p class="detail-note">Lade …</p>';
   const mine = () => (state.playerPageId || (state.currentUser && state.currentUser.playerId)) === playerId;
   // Another person's page only after the server has checked again that it may be seen (Pruefbericht 3.12, P0.2)
   const foreign = playerId !== (state.currentUser && state.currentUser.playerId);
@@ -30,10 +30,10 @@ async function loadPlayerPage() {
     if (!mine()) return;
     // Hidden on purpose is no fault: an explanation, no retry button
     if (err.code === 'ACHIEVEMENTS_HIDDEN') {
-      box.innerHTML = `<p class="player-error">${esc(err.message)}</p>`;
+      box.innerHTML = `<p class="detail-note">${esc(err.message)}</p>`;
       return;
     }
-    box.innerHTML = `<p class="player-error">${esc(err.message)}</p>
+    box.innerHTML = `<p class="detail-note" role="alert">${esc(err.message)}</p>
       <div class="player-actions"><button class="btn btn-secondary" type="button" data-player-retry>Erneut laden</button></div>`;
     box.querySelector('[data-player-retry]').addEventListener('click', loadPlayerPage);
   }
@@ -48,12 +48,17 @@ function honourStarsHtml(page) {
   const stars = new Map((page.stars || []).map(s => [s.star, s]));
   const earned = order.filter(code => stars.get(code)?.tier);
   const open = order.filter(code => !stars.get(code)?.tier);
-  const tiles = earned.map(code => {
+  const rows = earned.map(code => {
     const star = stars.get(code);
-    return `<li class="honour-star">${R.starIcon(star.tier, 40)}<span><strong>${esc(R.STAR_NAMES[code])}</strong><small>${esc(R.TIER_NAMES[star.tier] || '')}</small></span></li>`;
+    return erfLine(R.starIcon(star.tier, 40), esc(R.STAR_NAMES[code]), [esc(R.TIER_NAMES[star.tier] || '')], 'li');
   }).join('');
-  return `${tiles ? `<ul class="honour-stars">${tiles}</ul>` : '<p class="profile-note">Noch kein Stern in dieser Saison.</p>'}
-    ${earned.length && open.length ? `<p class="profile-note">Noch offen: ${open.map(code => esc(R.STAR_NAMES[code])).join(', ')}</p>` : ''}`;
+  return `${rows ? `<ul class="orga-rows">${rows}</ul>` : '<p class="detail-note">Noch kein Stern in dieser Saison.</p>'}
+    ${earned.length && open.length ? `<p class="detail-note">Noch offen: ${open.map(code => esc(R.STAR_NAMES[code])).join(', ')}</p>` : ''}`;
+}
+
+// A row like that of a person: on the left a star or the flame instead of the picture, below the name grey lines
+function erfLine(picture, name, lines, tag = 'div') {
+  return `<${tag} class="person-row erf-line">${picture ? `<span aria-hidden="true">${picture}</span>` : ''}<span class="person-name"><strong>${name}</strong>${lines.filter(Boolean).map(line => `<small>${line}</small>`).join('')}</span></${tag}>`;
 }
 
 function renderPlayerPage(box, page) {
@@ -62,27 +67,21 @@ function renderPlayerPage(box, page) {
   const person = { playerId: page.playerId, name: `${page.firstName} ${page.lastName}`, initials: page.initials };
   const streak = page.streak || {};
   const flame = streak.current > 0 && page.achv.flameStep >= 0 ? R.flameIcon(streak.current, page.achv.flameStep, false, 34) : '';
-  const cups = (page.cups || []).map(c => `<li>${esc(PLAYER_CUP_TEXT[c] || c)}</li>`).join('');
+  const cups = (page.cups || []).map(c => `<li class="orga-entry"><strong>${esc(PLAYER_CUP_TEXT[c] || c)}</strong></li>`).join('');
   const weeks = n => `${esc(n)} ${n === 1 ? 'Woche' : 'Wochen'}`;
   box.innerHTML = `
     <div class="player-head">
       <div class="player-ring">${R.html(page.achv, avatarHtml(person, 'avatar-in-ring'), 150)}</div>
-      <h2 class="player-name">${esc(page.firstName)} ${esc(page.lastName)}</h2>
-      <p class="player-level">Level ${esc(page.level.level)} · ${esc(page.level.name)}</p>
-      <p class="player-points">${esc(page.points)} Punkte in ${esc(page.seasonYear)}</p>
-      ${page.probe ? '<p class="profile-note">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
+      <h2 class="wk-title">${esc(page.firstName)} ${esc(page.lastName)}</h2>
+      <p>Level ${esc(page.level.level)} · ${esc(page.level.name)}</p>
+      <p class="detail-note">${esc(page.points)} Punkte in ${esc(page.seasonYear)}</p>
+      ${page.probe ? '<p class="detail-note">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
     </div>
-    ${cups ? `<div class="pref-card player-card"><h3 class="player-card-title">Cups</h3><ul class="player-cups">${cups}</ul></div>` : ''}
-    <div class="pref-card player-card">
-      <h3 class="player-card-title">Sterne</h3>
-      ${honourStarsHtml(page)}
-    </div>
-    <div class="pref-card player-card">
-      <h3 class="player-card-title">Serie</h3>
-      <div class="player-streak">${flame}<div>
-        <strong>${streak.current > 0 ? `${weeks(streak.current)} in Serie` : 'Gerade keine Serie'}</strong>
-        <span>Längste Serie: ${weeks(streak.longest || 0)}</span></div></div>
-    </div>
+    ${cups ? `<h3 class="orga-group-title">Cups</h3><ul class="orga-rows">${cups}</ul>` : ''}
+    <h3 class="orga-group-title">Sterne</h3>
+    ${honourStarsHtml(page)}
+    <h3 class="orga-group-title">Serie</h3>
+    <div class="orga-rows">${erfLine(flame, streak.current > 0 ? `${weeks(streak.current)} in Serie` : 'Gerade keine Serie', [`Längste Serie: ${weeks(streak.longest || 0)}`])}</div>
     ${typeof achvActionsHtml === 'function' ? achvActionsHtml(page) : ''}
   `;
   if (typeof bindAchvActions === 'function') bindAchvActions(box, page, document.getElementById('playerClaimForm'), loadPlayerPage);
@@ -103,42 +102,39 @@ const ERF_STAR_ACTIONS = {
 function erfWeekHtml(week) {
   const first = week.points >= 10;
   const second = week.points >= 15;
-  const step = (done, title, todo, reached) => `<li class="${done ? 'is-done' : ''}">${ico(done ? 'check' : 'circle')}<span><strong>${title}</strong><small>${done ? reached : todo}</small></span></li>`;
-  return `<div class="pref-card erf-card">
-      <h3 class="player-card-title">Diese Woche</h3>
-      <p class="${first ? 'erf-done' : 'erf-lead'}">${first ? 'Wochenziel erreicht' : 'Ein Training reicht fürs Wochenziel.'}</p>
-      <ul class="erf-steps">
-        ${step(first, 'Erstes Training', '+10 Punkte', '+10 Punkte erreicht')}
-        ${step(second, 'Zweites Training', '+5 Punkte, freiwillig', '+5 Bonuspunkte erreicht')}
-      </ul>
-    </div>`;
+  const step = (done, title, todo, reached) => `<li${done ? ' class="is-ok"' : ''}>${ico(done ? 'check' : 'circle')}<span>${title}<small>${done ? reached : todo}</small></span></li>`;
+  return `<h3 class="orga-group-title">Diese Woche</h3>
+    <ul class="orga-rows health-rows">
+      <li class="${first ? 'erf-done' : 'erf-lead'}">${first ? 'Wochenziel erreicht' : 'Ein Training reicht fürs Wochenziel.'}</li>
+      ${step(first, 'Erstes Training', '+10 Punkte', '+10 Punkte erreicht')}
+      ${step(second, 'Zweites Training', '+5 Punkte, freiwillig', '+5 Bonuspunkte erreicht')}
+    </ul>`;
 }
 
 function erfGoalHtml(goal, yearMonth) {
   const month = formatMonth(yearMonth).split(' ')[0];
-  if (goal.target === 0) return `<div class="pref-card erf-card"><h3 class="player-card-title">Dein ${esc(month)}</h3><p class="profile-note">In diesem Monat ist kein Ziel offen.</p></div>`;
+  const title = `<h3 class="orga-group-title">Dein ${esc(month)}</h3>`;
+  if (goal.target === 0) return `${title}<p class="detail-note">In diesem Monat ist kein Ziel offen.</p>`;
   const boxes = Array.from({ length: goal.target }, (_, i) => `<span class="erf-box${i < goal.progress ? ' is-done' : ''}">${i < goal.progress ? ico('check') : ''}</span>`).join('');
   const left = Math.max(0, goal.target - goal.progress);
-  return `<div class="pref-card erf-card">
-      <h3 class="player-card-title">Dein ${esc(month)}</h3>
-      <p class="erf-count"><strong>${esc(Math.min(goal.progress, goal.target))} von ${esc(goal.target)}</strong> Trainingswochen</p>
+  return `${title}
+    <div class="orga-rows"><div class="orga-entry">
+      <strong>${esc(Math.min(goal.progress, goal.target))} von ${esc(goal.target)} Trainingswochen</strong>
       <div class="erf-boxes" aria-hidden="true">${boxes}</div>
-      <p class="${goal.achieved ? 'erf-done' : 'erf-lead'}">${goal.achieved ? 'Monatsziel geschafft!' : `Noch ${left} ${left === 1 ? 'Trainingswoche' : 'Trainingswochen'} bis zu deinem Monatsziel.`}</p>
-      <p class="profile-note">${goal.bonusAchieved ? 'Auch den freiwilligen Bonus hast du: eine Woche mit zwei Trainings.' : 'Freiwilliger Bonus: einmal im Monat eine Woche mit zwei Trainings.'}</p>
-    </div>`;
+      <div class="${goal.achieved ? 'erf-done' : 'erf-lead'}">${goal.achieved ? 'Monatsziel geschafft!' : `Noch ${left} ${left === 1 ? 'Trainingswoche' : 'Trainingswochen'} bis zu deinem Monatsziel.`}</div>
+      <p>${goal.bonusAchieved ? 'Auch den freiwilligen Bonus hast du: eine Woche mit zwei Trainings.' : 'Freiwilliger Bonus: einmal im Monat eine Woche mit zwei Trainings.'}</p>
+    </div></div>`;
 }
 
 function erfPlacesHtml(progress) {
-  const tile = (board, title, rank, value) => `<button class="erf-place" type="button" data-erf-board="${board}">
-      <span>${title}</span><strong>${rankText(rank)}</strong><small>${value}</small></button>`;
+  const row = (board, title, rank, value) => `<button class="orga-menu-item" type="button" data-erf-board="${board}">
+      <span class="fold-text"><span>${title}</span><span class="fold-value">${rank ? `${rankText(rank)} · ` : ''}${value}</span></span></button>`;
   const weeks = progress.consistency.activeWeeks;
-  return `<div class="pref-card erf-card">
-      <h3 class="player-card-title">Meine Platzierungen</h3>
-      <div class="erf-places">
-        ${tile('MONTHLY', 'Monatscup', progress.monthly.rank, `${esc(progress.monthly.points)} Punkte`)}
-        ${tile('CONSISTENCY', 'Dauerbrenner', progress.consistency.rank, `${esc(weeks)} ${weeks === 1 ? 'Woche' : 'Wochen'}`)}
-        ${tile('ANNUAL', 'Jahrescup', progress.annual.rank, `${esc(progress.annual.points)} Punkte`)}
-      </div>
+  return `<h3 class="orga-group-title">Meine Platzierungen</h3>
+    <div class="orga-rows">
+      ${row('MONTHLY', 'Monatscup', progress.monthly.rank, `${esc(progress.monthly.points)} Punkte`)}
+      ${row('CONSISTENCY', 'Dauerbrenner', progress.consistency.rank, `${esc(weeks)} ${weeks === 1 ? 'Woche' : 'Wochen'}`)}
+      ${row('ANNUAL', 'Jahrescup', progress.annual.rank, `${esc(progress.annual.points)} Punkte`)}
     </div>`;
 }
 
@@ -148,13 +144,13 @@ function erfHeroHtml(progress, page) {
   const person = { playerId: me.playerId, name: `${me.firstName || ''} ${me.lastName || ''}`.trim(), initials: `${(me.firstName || '?').charAt(0)}${(me.lastName || '').charAt(0)}`.toUpperCase() };
   const picture = page && R ? R.html(page.achv, avatarHtml(person, 'avatar-in-ring'), 120) : `<span class="erf-plain">${avatarHtml(person)}</span>`;
   const seen = page && typeof page.showAchievements === 'boolean'
-    ? `<button class="erf-visibility" type="button" data-erf-visibility>${ico(page.showAchievements ? 'users' : 'lock')}<span>${page.showAchievements ? 'Sichtbar für deine Rangliste, Trainer und Admins' : 'Dein Ring ist nur für dich sichtbar'}</span><u>Ändern</u></button>`
+    ? `<button class="erf-visibility" type="button" data-erf-visibility>${ico(page.showAchievements ? 'users' : 'lock', 'orga-icon')}<span>${page.showAchievements ? 'Sichtbar für deine Rangliste, Trainer und Admins' : 'Dein Ring ist nur für dich sichtbar'}</span><u>Ändern</u></button>`
     : '';
-  return `<div class="erf-hero">
+  return `<div class="detail-card erf-hero">
       <div class="erf-hero-top">
         <div class="erf-ring">${picture}</div>
         <div class="erf-hero-text">
-          <strong class="erf-name">${esc(person.name)}</strong>
+          <strong>${esc(person.name)}</strong>
           <span>Level ${esc(progress.level.level)} · ${esc(progress.level.name)}</span>
           <span class="erf-points"><strong>${esc(progress.annual.points)}</strong> Punkte in ${esc(progress.seasonYear)}</span>
         </div>
@@ -169,7 +165,7 @@ function erfHeroHtml(progress, page) {
 function erfLevelLine(level) {
   const percent = Math.round(level.fraction * 100);
   return `<div class="level-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="Fortschritt zum nächsten Level"><span style="width: ${percent}%"></span></div>
-    <div class="level-next">${level.nextMinPoints === null ? 'Höchstes Level erreicht' : `Noch ${esc(level.pointsToNext)} Punkte bis ${esc(level.nextName)}`}</div>`;
+    <p class="detail-note">${level.nextMinPoints === null ? 'Höchstes Level erreicht' : `Noch ${esc(level.pointsToNext)} Punkte bis ${esc(level.nextName)}`}</p>`;
 }
 
 function erfLegendHtml() {
@@ -182,8 +178,8 @@ function erfLegendHtml() {
     ['Sterne', 'Bronze, Silber oder Gold, ein heller Stern ist noch offen'],
     ['Flamme unten', 'deine Serie in Wochen, blass nach einem Joker']
   ];
-  return `<details class="erf-legend"><summary>${ico('help')} Was bedeutet mein Ring?</summary>
-      <dl>${rows.map(([what, means]) => `<dt>${esc(what)}</dt><dd>${esc(means)}</dd>`).join('')}</dl>
+  return `<details class="fold erf-legend"><summary>${ico('help', 'orga-icon')}<span class="fold-text">Was bedeutet mein Ring?</span></summary>
+      <dl>${rows.map(([what, means]) => `<div><dt>${esc(what)}</dt><dd>${esc(means)}</dd></div>`).join('')}</dl>
     </details>`;
 }
 
@@ -195,16 +191,16 @@ function erfStreakHtml(page) {
   const next = steps.find(step => step > current);
   const flame = current > 0 && page.achv.flameStep >= 0 ? R.flameIcon(current, page.achv.flameStep, streak.jokerJustUsed === true, 40) : '';
   const jokers = Array.from({ length: streak.jokers || 0 }, (_, i) => `<span class="erf-joker${i < streak.jokersLeft ? '' : ' is-used'}" title="${i < streak.jokersLeft ? 'Joker übrig' : 'Joker eingesetzt'}"></span>`).join('');
-  return `<div class="pref-card erf-card">
-      <h3 class="player-card-title">Meine Serie</h3>
-      <div class="player-streak">${flame}<div>
-        <strong>${current > 0 ? `${esc(current)} aktive ${current === 1 ? 'Woche' : 'Wochen'} in Serie` : 'Gerade keine Serie'}</strong>
-        ${streak.jokerJustUsed ? '<span>Letzte Woche hat ein Joker deine Serie geschützt.</span>' : ''}
-        <span>Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}</span>
-        ${next ? `<span>Nächste Flammenstufe in ${esc(next - current)} aktiven ${next - current === 1 ? 'Woche' : 'Wochen'}</span>` : ''}
-      </div></div>
-      ${jokers ? `<div class="erf-jokers"><span>Joker: ${esc(streak.jokersLeft)} von ${esc(streak.jokers)} übrig</span><span class="erf-joker-row" aria-hidden="true">${jokers}</span></div>` : ''}
-      <p class="profile-note">Wochen ohne Training, etwa in den Ferien, unterbrechen die Serie nicht. Eine verpasste Woche fängt ein Joker auf.</p>
+  return `<h3 class="orga-group-title">Meine Serie</h3>
+    <div class="orga-rows">
+      ${erfLine(flame, current > 0 ? `${esc(current)} aktive ${current === 1 ? 'Woche' : 'Wochen'} in Serie` : 'Gerade keine Serie', [
+        streak.jokerJustUsed ? 'Letzte Woche hat ein Joker deine Serie geschützt.' : '',
+        `Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}`,
+        next ? `Nächste Flammenstufe in ${esc(next - current)} aktiven ${next - current === 1 ? 'Woche' : 'Wochen'}` : ''])}
+      <div class="orga-entry">
+        ${jokers ? `<div class="fold-text"><span>Joker: ${esc(streak.jokersLeft)} von ${esc(streak.jokers)} übrig</span><span class="erf-jokers" aria-hidden="true">${jokers}</span></div>` : ''}
+        <p>Wochen ohne Training, etwa in den Ferien, unterbrechen die Serie nicht. Eine verpasste Woche fängt ein Joker auf.</p>
+      </div>
     </div>`;
 }
 
@@ -213,25 +209,21 @@ function erfStarCardHtml(code, star, limits, isAdmin) {
   const name = R.STAR_NAMES[code];
   const action = ERF_STAR_ACTIONS[code];
   const label = code === 'HONOR' && isAdmin ? 'Einsatz eintragen' : action.label;
-  const button = action.kind
-    ? `<button class="btn btn-secondary erf-star-action" type="button" data-achv-kind="${action.kind}">${label}</button>`
-    : `<button class="btn btn-secondary erf-star-action" type="button" data-erf-tab="${action.tab}">${label}</button>`;
-  if (!star) {
-    return `<li class="erf-star">${R.starIcon(null, 40)}<strong>${esc(name)}</strong><small>${esc(PLAYER_STAR_SOON[code] || '')}</small></li>`;
-  }
+  const button = `<button class="team-link" type="button" ${action.kind ? `data-achv-kind="${action.kind}"` : `data-erf-tab="${action.tab}"`}>${label}</button>`;
+  if (!star) return erfLine(R.starIcon(null, 40), esc(name), [esc(PLAYER_STAR_SOON[code] || '')], 'li');
   const steps = Array.isArray(limits) ? limits : [];
   const gold = star.tier === 'GOLD';
   const goal = star.next || steps[steps.length - 1] || 1;
   const percent = Math.max(0, Math.min(100, Math.round((star.count / goal) * 100)));
   const tiers = ['BRONZE', 'SILVER', 'GOLD'].map((tier, i) => steps[i] === undefined ? '' :
-    `<span class="${star.count >= steps[i] ? 'is-done' : ''}">${esc(R.TIER_NAMES[tier])} ${esc(steps[i])}</span>`).join('');
-  return `<li class="erf-star${gold ? ' is-gold' : ''}">
-      ${R.starIcon(star.tier, 40)}
-      <strong>${esc(name)}</strong>
-      ${gold ? '<span class="erf-gold">Gold erreicht</span>' : `<span class="player-goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="${esc(name)}"><span style="width:${percent}%"></span></span>`}
+    `<span${star.count >= steps[i] ? ' class="is-done"' : ''}>${esc(R.TIER_NAMES[tier])} ${esc(steps[i])}</span>`).filter(Boolean).join(' · ');
+  return `<li class="person-row erf-line erf-star">
+      <span aria-hidden="true">${R.starIcon(star.tier, 40)}</span>
+      <span class="person-name"><strong>${esc(name)}</strong>
+      ${gold ? '<span class="erf-gold">Gold erreicht</span>' : `<span class="level-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="${esc(name)}"><span style="width:${percent}%"></span></span>`}
       <small>${esc(String(star.description || '').split(' · ')[0])}</small>
-      <span class="erf-tiers" aria-label="Stufen: ${esc(['BRONZE', 'SILVER', 'GOLD'].filter((t, i) => steps[i] !== undefined).map((t, i) => `${R.TIER_NAMES[t]} ab ${steps[i]}`).join(', '))}">${tiers}</span>
-      ${button}
+      <small class="erf-tiers" aria-label="Stufen: ${esc(['BRONZE', 'SILVER', 'GOLD'].filter((t, i) => steps[i] !== undefined).map((t, i) => `${R.TIER_NAMES[t]} ab ${steps[i]}`).join(', '))}">${tiers}</small>
+      ${button}</span>
     </li>`;
 }
 
@@ -240,12 +232,10 @@ function erfStarsHtml(page) {
   const stars = new Map((page.stars || []).map(s => [s.star, s]));
   const isAdmin = state.currentUser?.role === 'ADMIN';
   const canClaim = Array.isArray(page.claims);
-  return `<div class="pref-card erf-card">
-      <h3 class="player-card-title">Meine Sterne</h3>
-      <ul class="erf-stars">${(page.starOrder || R.STAR_ORDER).map(code => erfStarCardHtml(code, stars.get(code), (page.starLimits || {})[code], isAdmin)).join('')}</ul>
-      ${page.firstTraining ? `<p class="profile-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
-      ${canClaim ? '' : '<p class="profile-note">Turniere und Einsätze kannst du bald eintragen.</p>'}
-    </div>`;
+  return `<h3 class="orga-group-title">Meine Sterne</h3>
+      <ul class="orga-rows">${(page.starOrder || R.STAR_ORDER).map(code => erfStarCardHtml(code, stars.get(code), (page.starLimits || {})[code], isAdmin)).join('')}</ul>
+      ${page.firstTraining ? `<p class="detail-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
+      ${canClaim ? '' : '<p class="detail-note">Turniere und Einsätze kannst du bald eintragen.</p>'}`;
 }
 
 function erfSeenDecisions() {
@@ -285,7 +275,7 @@ function renderMyAchievements(progress, page) {
   document.getElementById('erfClaims').innerHTML = typeof achvClaimsHtml === 'function' ? achvClaimsHtml(page, new Set(fresh.map(c => c.claimId))) : '';
   const news = document.getElementById('erfNews');
   news.innerHTML = fresh.length
-    ? `<button class="erf-news" type="button" data-erf-news>${ico('bell')}<span>${fresh.length === 1 ? 'Neue Entscheidung zu einem Eintrag' : `${fresh.length} neue Entscheidungen zu deinen Einträgen`}</span>${ico('chev')}</button>`
+    ? `<div class="orga-rows"><button class="orga-menu-item" type="button" data-erf-news>${ico('bell', 'orga-icon')} ${fresh.length === 1 ? 'Neue Entscheidung zu einem Eintrag' : `${fresh.length} neue Entscheidungen zu deinen Einträgen`}</button></div>`
     : '';
   news.querySelector('[data-erf-news]')?.addEventListener('click', () => document.getElementById('erfClaims').scrollIntoView({ block: 'start', behavior: 'smooth' }));
   erfMarkDecisionsSeen(page.claims);
