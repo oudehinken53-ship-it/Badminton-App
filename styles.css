@@ -788,6 +788,8 @@ span.orga-icon { width: 24px; text-align: center; }
   pointer-events: none;
 }
 .loading-indicator[hidden] { display: none; }
+/* A message from the save before stays readable above the shuttle */
+.loading-indicator:not([hidden]) ~ .toast { margin-bottom: 68px; }
 .loading-rally { position: relative; display: block; width: 84px; height: 40px; flex: none; border-bottom: 2px solid var(--gray-300); }
 .loading-net { position: absolute; left: 41px; bottom: 0; width: 2px; height: 16px; background: var(--union-red); }
 .loading-shuttle { position: absolute; left: 0; top: 0; width: 15px; height: 20px; animation: shuttle-rally 1.3s linear infinite; }
