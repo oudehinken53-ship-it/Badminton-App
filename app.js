@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.31';
+const APP_VERSION = '3.32';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -879,7 +879,7 @@ async function cachedRead(action, data, apply, options = {}) {
   const tell = options.freshness || (() => {});
   if (state.persona !== 'live') {
     const answer = await callApi(action, data);
-    await apply(answer, false);
+    await apply(answer, false, true);
     tell({ at: Date.now(), stale: false });
     return answer;
   }
@@ -1233,6 +1233,32 @@ function demoPhotos() {
     mockDb.photos[playerId] = canvas.toDataURL('image/jpeg', 0.8);
   });
   return mockDb.photos;
+}
+
+// One session of the week, the same after a sign-up as in the list (like savedSessionCard_ of the server)
+function demoWeekSession(s, user) {
+  const myReg = s.registrations[user.playerId] || 'UNDECIDED';
+  return {
+    sessionId: s.sessionId,
+    templateId: s.templateId,
+    dateLocal: s.dateLocal,
+    venue: s.venue,
+    startLocal: s.startLocal,
+    endLocal: s.endLocal,
+    status: s.status,
+    confirmedCount: s.confirmedCount,
+    signups: demoSignups(s),
+    ...demoTrainers(s, user),
+    guestCount: (s.guests || []).length,
+    keyCovered: demoKeyCovered(s),
+    audience: s.audience || 'ADULT',
+    trainerName: s.trainerName || '',
+    groupName: s.groupName || '',
+    myRegistration: myReg,
+    myRegistrationVersion: s.regVersions?.[user.playerId] || (myReg === 'UNDECIDED' ? 0 : 1),
+    attendance: demoAttendanceInfo(s, user.playerId),
+    signupUntil: demoSignupUntil(s)
+  };
 }
 
 function demoSignups(session) {
@@ -1743,30 +1769,7 @@ async function runMockApi(action, data) {
       const visible = mockDb.sessions
         .filter(s => s.dateLocal >= today || s.status === 'OPEN' || demoWindow(s).state === 'OPEN')
         .filter(s => matchesSessionView(s.audience, view) || s.registrations[user.playerId] === 'CONFIRMED' || s.attendance[user.playerId] === 'PRESENT');
-      return visible.map(s => {
-        const myReg = s.registrations[user.playerId] || 'UNDECIDED';
-        return {
-          sessionId: s.sessionId,
-          templateId: s.templateId,
-          dateLocal: s.dateLocal,
-          venue: s.venue,
-          startLocal: s.startLocal,
-          endLocal: s.endLocal,
-          status: s.status,
-          confirmedCount: s.confirmedCount,
-          signups: demoSignups(s),
-          ...demoTrainers(s, user),
-          guestCount: (s.guests || []).length,
-          keyCovered: demoKeyCovered(s),
-          audience: s.audience || 'ADULT',
-          trainerName: s.trainerName || '',
-          groupName: s.groupName || '',
-          myRegistration: myReg,
-          myRegistrationVersion: s.regVersions?.[user.playerId] || (myReg === 'UNDECIDED' ? 0 : 1),
-          attendance: demoAttendanceInfo(s, user.playerId),
-          signupUntil: demoSignupUntil(s)
-        };
-      });
+      return visible.map(s => demoWeekSession(s, user));
     }
 
     case 'setRegistration': {
@@ -1790,7 +1793,7 @@ async function runMockApi(action, data) {
       session.registrations[user.playerId] = newState;
       // A new sign-up comes last, so it shows furthest left
       session.signupOrder = (session.signupOrder || []).filter(id => id !== user.playerId).concat(newState === 'CONFIRMED' ? [user.playerId] : []);
-      return { sessionId: session.sessionId, playerId: user.playerId, state: newState, version: session.regVersions?.[user.playerId] || 1 };
+      return { sessionId: session.sessionId, playerId: user.playerId, state: newState, version: session.regVersions?.[user.playerId] || 1, session: demoWeekSession(session, user) };
     }
 
     case 'getPreferences': {
@@ -2312,6 +2315,70 @@ function openSession(sessionId) {
   });
 }
 
+// --- From a message to its place (Umsetzungsplan 6.1) ---
+// A message names one of these places and never an address. Whoever may not go there, or a name nobody knows, gets the
+// start page. The server checks every action itself anyway.
+const isAdminHere = () => state.currentUser?.role === 'ADMIN';
+const MESSAGE_ORGA = { achvClaims: () => isAdminHere() && featureOn('erfolge'), feedbackInbox: isAdminHere, health: isAdminHere, profiles: isAdminHere };
+const MESSAGE_PAGES = {
+  leaderboard: { may: () => true, open: () => switchTab('leaderboard') },
+  profile: { may: () => true, open: () => switchTab('profile') },
+  claims: { may: () => canManageSessions() && featureOn('trainerAbrechnung'), open: () => switchTab('settings'), then: '#meClaimsCard' }
+};
+
+function messagePlace(text) {
+  const [, kind, id, extra] = /^([a-z]+):([A-Za-z0-9_-]{1,80})(?::([A-Za-z0-9_-]{1,80}))?$/.exec(String(text)) || [];
+  const own = (list, name) => (Object.hasOwn(list, name) ? list[name] : null);
+  if (kind === 'matchday') return { may: () => featureOn('mannschaft') && state.currentUser?.inTeam !== false && typeof showMatchdayOf === 'function', open: () => showMatchdayOf(id, extra) };
+  if (extra) return null;
+  if (kind === 'session') return { open: () => { if (state.activeTab !== 'sessions') switchTab('sessions'); showSessionPage(id); }, may: () => true };
+  if (kind === 'orga' && own(MESSAGE_ORGA, id)) return { may: MESSAGE_ORGA[id], open: () => switchTab('admin'), then: `#orga-menu [data-orga-view="${id}"]` };
+  return kind === 'page' ? own(MESSAGE_PAGES, id) : null;
+}
+
+async function openFromMessage(text) {
+  // Not signed in yet, or the files after this one have not run: initUser and DOMContentLoaded come back for it
+  if (!state.currentUser || document.readyState === 'loading') {
+    state.messageTarget = text;
+    return;
+  }
+  state.messageTarget = null;
+  const place = messagePlace(text);
+  if (place && text === `session:${state.detailSessionId}` && state.activeTab === 'sessions') return loadSessionPage(state.detailSessionId);
+  // An open question comes first, its page stays
+  if (document.querySelector('dialog[open]') || !(await mayLeaveSettings())) return;
+  const allowed = place && place.may();
+  if (!allowed && state.activeTab === 'sessions' && !state.detailSessionId) return;
+  navigate(() => {
+    showOrgaView('menu');
+    showSessionPage(null);
+    if (typeof team !== 'undefined') { team.page = null; team.draft = null; }
+    if (allowed) place.open();
+    else switchTab('sessions');
+  });
+  if (allowed && place.then) document.querySelector(place.then)?.click();
+}
+
+function openWaitingMessage() {
+  if (state.messageTarget) openFromMessage(state.messageTarget);
+}
+document.addEventListener('DOMContentLoaded', openWaitingMessage);
+
+// The app was closed: sw.js opens it with #open=…. Taken out of the address at once, a reload stays where it is.
+function takeMessageFromAddress() {
+  const found = /^#open=(.+)$/.exec(location.hash);
+  if (!found) return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  openFromMessage(found[1]);
+}
+window.addEventListener('hashchange', takeMessageFromAddress);
+// The app was open: sw.js brings it to the front and names the place
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener?.('message', event => {
+    if (event.data?.type === 'bms-open') openFromMessage(event.data.open);
+  });
+}
+
 function showSessionPage(sessionId) {
   if (state.activeTab === 'sessions' && (sessionId || state.detailSessionId)) {
     globalThis.appPerf?.begin(sessionId ? 'detail' : 'sessions');
@@ -2522,6 +2589,28 @@ function drawMyRegistration(session, myRegistration, version) {
     dom.detailRegBtn.setAttribute('aria-busy', 'true');
     dom.detailRegBtn.textContent = 'Speichert …';
   }
+}
+
+// After a sign-up the page takes the card from the answer and saves the second request. Guests and the row about the
+// attendance stay as loaded. Not for trainers and admins, their roster has versions, and not while members enter who was
+// there themselves (mode SHARED). false: load the page.
+function showSavedOnPage(session) {
+  const detail = state.detailPage;
+  const data = state.attendance;
+  if (!session || !Array.isArray(session.signups) || !detail || detail.session.sessionId !== session.sessionId || detail.guests === null || canManageSessions()) return false;
+  if (session.attendance && !(data && data.sessionId === session.sessionId && data.mode === 'SIGNUP' && session.status === 'OPEN')) return false;
+  if (data) {
+    const known = new Map([...data.entries, ...data.others].map(p => [p.playerId, p]));
+    const here = new Set(session.signups.map(p => p.playerId));
+    const left = data.entries.filter(e => !here.has(e.playerId));
+    state.attendance = { ...data,
+      entries: session.signups.map(p => ({ attendanceState: 'UNKNOWN', version: 0, ...(known.get(p.playerId) || { playerId: p.playerId, firstName: p.name, lastName: '' }), registrationState: 'CONFIRMED' }))
+        .concat(left.filter(e => e.version > 0).map(e => ({ ...e, registrationState: 'DECLINED' }))),
+      others: data.others.filter(p => !here.has(p.playerId)).concat(left.filter(e => !(e.version > 0)).map(({ playerId, firstName, lastName }) => ({ playerId, firstName, lastName }))) };
+  }
+  drawSessionPage({ ...detail, session, myRegistration: session.myRegistration, myRegistrationVersion: session.myRegistrationVersion,
+    participants: session.signups.map(p => p.name).filter(Boolean).sort((a, b) => a.localeCompare(b)) });
+  return true;
 }
 
 // Trainer duty for the youth is a separate thing and does not count as taking part (behind the info symbol)
@@ -2810,8 +2899,8 @@ dom.detailRegBtn.addEventListener('click', async () => {
     const res = await queueRegistration(sessionId, button.dataset.target, seen ? Number(seen) : undefined);
     // The server confirmed it: show that at once, the reload of the list comes after
     if (stillHere() && state.detailSession && state.detailSession.sessionId === sessionId) drawMyRegistration(state.detailSession, res.state, res.version);
-    // The week reloads itself once the queue is empty; the page is reloaded for its list of names
-    if (stillHere()) await loadSessionPage(sessionId);
+    // The answer also names who comes. Without it, and for trainers with their roster, the page is loaded again.
+    if (stillHere() && !showSavedOnPage(res.session)) await loadSessionPage(sessionId);
   } catch (err) {
     // The queue has already shown the message
     button.disabled = false;
@@ -3015,6 +3104,8 @@ function showSignedOut(message) {
   resetPrivateViews();
   resetTeamView();
   markWritten();
+  // The next person who signs in here is not sent to the message of this one
+  state.messageTarget = null;
   // Nothing stays of the week of the person before, neither on the page nor as the one on screen
   state.sessions = [];
   state.sessionsInfo = null;
@@ -3125,6 +3216,7 @@ async function initUser() {
         renderSessionViewHint();
         renderSessions(state.sessions);
       }
+      if (state.messageTarget) openFromMessage(state.messageTarget);
     }, { verified:()=>{ confirmed=state.currentUser; } });
     if (confirmed && typeof prepareTeamStart==='function') {
       week.then(()=>prepareTeamStart(confirmed));
@@ -4298,6 +4390,7 @@ function pastRow(session) {
 // The card opens the session page, only the button saves. Never both on one tap.
 function wireWeekCard(card, session) {
   card.dataset.clickable = 'true';
+  card.dataset.weekSession = session.sessionId;
   card.tabIndex = 0;
   card.setAttribute('aria-label', `Details zu ${formatDate(session.dateLocal)}, ${session.startLocal} Uhr`);
   card.addEventListener('click', event => {
@@ -4316,8 +4409,8 @@ function wireWeekCard(card, session) {
 // Sign-ups one after the other without waiting (AT-001, a member ticks three trainings in a row). Each click goes into
 // a queue and is sent in turn: the server writes under its lock anyway, and one at a time no request waits there
 // for long. Only the tapped button waits and says "Speichert …", the others stay free. The card only
-// shows the sign-up once the server has confirmed it (AGENTS.md, rule 10). One reload of the week when the queue
-// is empty, not one per click.
+// shows the sign-up once the server has confirmed it (AGENTS.md, rule 10). The answer replaces the card. Where it cannot,
+// the week is loaded once when the queue is empty, not once per click.
 async function saveRegistration(button, session) {
   if (button.disabled || state.regPending.has(session.sessionId)) return;
   try {
@@ -4339,11 +4432,14 @@ function queueRegistration(sessionId, target, expectedVersion) {
   return run.then(res => {
     state.regPending.delete(sessionId);
     showToast(res.state === 'CONFIRMED' ? 'Zugesagt ✓' : 'Abgesagt');
-    // The server confirmed it: the card shows it at once, the counts come with the reload at the end
-    if (Array.isArray(state.sessions)) {
-      state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state, myRegistrationVersion: res.version } : s));
+    if (!swapSession(res.session)) {
+      // An older script, or a week from before another save: the card shows it at once, the counts come with the reload
+      state.regReload = true;
+      if (Array.isArray(state.sessions)) {
+        state.sessions = state.sessions.map(s => (s.sessionId === sessionId ? { ...s, myRegistration: res.state, myRegistrationVersion: res.version } : s));
+      }
+      paintRegistration(sessionId);
     }
-    paintRegistration(sessionId);
     afterRegistrations();
     return res;
   }, err => {
@@ -4354,6 +4450,7 @@ function queueRegistration(sessionId, target, expectedVersion) {
     // Only this session goes back to what the server last said, the other clicks stay in the queue
     showToast(err.code === 'SESSION_NOT_OPEN' ? 'Dieser Termin ist nicht mehr offen.' : conflict ? err.message : `Fehler: ${err.message}`, err.unclear || conflict ? 8000 : 3000);
     paintRegistration(sessionId);
+    state.regReload = true;
     afterRegistrations();
     throw err;
   });
@@ -4382,8 +4479,38 @@ function paintRegistration(sessionId) {
   });
 }
 
+// The answer to a sign-up brings its session along: only this card changes, the week is not loaded again
+// (Umsetzungsplan 5.1). Only into a week that was up to date right before this save. false: load it as before.
+function swapSession(session) {
+  if (!session || !Array.isArray(state.sessions) || state.sessionsInfo?.stale || !(state.sessionsGeneration >= writeGeneration - 1)) return false;
+  if (!state.sessions.some(s => s.sessionId === session.sessionId)) return false;
+  state.sessions = state.sessions.map(s => (s.sessionId === session.sessionId ? session : s));
+  state.sessionsGeneration = writeGeneration;
+  if (state.persona === 'live' && state.sessionsInfo) {
+    // The save has thrown the stored week away. It keeps its age, the other cards are as old as before.
+    readCache.set('listSessions{}', { data: state.sessions, at: state.sessionsInfo.at, stored: true });
+    storeReads();
+  }
+  drawWeekCard(session);
+  return true;
+}
+
+// The others stay as they are, so no button is replaced that somebody is about to tap
+function drawWeekCard(session) {
+  const old = [...document.querySelectorAll('[data-week-session]')].find(el => el.dataset.weekSession === session.sessionId);
+  if (!old) return;
+  const hadFocus = old.contains(document.activeElement);
+  const size = old.classList.contains('wk-big') ? 'big' : 'compact';
+  const card = old.classList.contains('wk-past') ? pastRow(session) : weekCard(session, size, old.querySelector('.wk-tag')?.textContent || '');
+  old.replaceWith(card);
+  if (hadFocus) (card.querySelector('[data-reg-session]') || card).focus({ preventScroll: true });
+}
+
 function afterRegistrations() {
-  if (state.regPending.size === 0) loadSessions();
+  if (state.regPending.size === 0 && state.regReload) {
+    state.regReload = false;
+    loadSessions();
+  }
 }
 
 // Leaving the app while a sign-up is still on its way: the browser asks first, where it can
@@ -7439,6 +7566,7 @@ function startApp() {
   keepAboveKeyboard();
   dom.currentYear.textContent = String(new Date().getFullYear());
   showAppVersion();
+  takeMessageFromAddress();
 
   if (demoMode) {
     mockDb.sessions = buildDemoSessions();

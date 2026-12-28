@@ -1,7 +1,7 @@
 // Service Worker for Badminton Management System 2.0
 // Caches ONLY static assets. Never caches API responses, private user data or tokens.
 
-const CACHE_NAME = 'bms-static-v3.31';
+const CACHE_NAME = 'bms-static-v3.32';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -87,6 +87,9 @@ self.addEventListener('fetch', event => {
 });
 
 // Notifications. The text comes encrypted from the backend, a link can only point into this app.
+// "open" names a place such as session:<id>. Here only its form is checked, no address has it. Which places there
+// are and who may go there decides openFromMessage in app.js.
+const TARGET = /^[a-z]+(:[A-Za-z0-9_-]{1,80}){1,2}$/;
 self.addEventListener('push', event => {
   let data = {};
   try {
@@ -101,14 +104,21 @@ self.addEventListener('push', event => {
     body: data.body || '',
     icon: './icon-192.png',
     badge: './icon-192.png',
-    data: { url: './index.html' }
+    data: { url: './index.html', open: TARGET.test(String(data.open || '')) ? String(data.open) : '' }
   }));
 });
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
+  // Messages shown by an older version have no target
+  const target = (event.notification.data && event.notification.data.open) || '';
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windows => {
-    const open = windows.find(w => 'focus' in w);
-    return open ? open.focus() : self.clients.openWindow('./index.html');
+    const usable = windows.filter(w => 'focus' in w);
+    if (!target) return usable.length ? usable[0].focus() : self.clients.openWindow('./index.html');
+    // Not the help page, it cannot open anything
+    const app = usable.find(w => /\/(index\.html)?$/.test(new URL(w.url).pathname));
+    if (!app) return self.clients.openWindow('./index.html#open=' + target);
+    // A phone may refuse the focus, the page still gets its target
+    return Promise.resolve(app.focus()).catch(() => null).then(() => app.postMessage({ type: 'bms-open', open: target }));
   }));
 });

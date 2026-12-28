@@ -551,15 +551,30 @@ async function openTeamPage(page, panel = 'info') {
   });
 }
 
+// From a tap on a message, called inside navigate(). The team comes along: somebody may see several.
+function showMatchdayOf(matchdayId, teamId) {
+  if (teamId && teamId !== (team.teamId || storedTeamId())) {
+    forgetTeam();
+    team.teamId = teamId;
+    storeTeamId(teamId);
+  }
+  Object.assign(team, { section: 'days', page: 'md:' + matchdayId, panel: 'info', fixtureIdx: 0, draft: null, answerDraft: null });
+  switchTab('team');
+}
+
+// Nothing of the team shown so far stays
+function forgetTeam() {
+  Object.assign(team, { scope: {}, candidates: null, importNames: {}, importPreview: null, importTab: '2026/2027', ratingsOpen: false, editOpen: null, answering: false });
+  clearTeamPreview();
+  Object.assign(team, { answerNotice: null, data: null });
+}
+
 async function chooseTeam(teamId) {
   if (team.answerDraft && !(await mayLeaveSettings())) return;
   if (team.draft && team.draft.dirty && !(await askInPage('Die Aufstellung ist nicht gespeichert. Trotzdem wechseln?', 'Wechseln'))) return;
-  Object.assign(team, { scope: {}, candidates: null, importNames: {}, importPreview: null, importTab: '2026/2027', ratingsOpen: false, editOpen: null, answering: false });
-  clearTeamPreview();
+  forgetTeam();
   team.teamId = teamId;
   team.section = 'days';
-  team.answerNotice=null;
-  team.data = null;
   team.page = null;
   team.draft = null;
   storeTeamId(teamId);
