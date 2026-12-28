@@ -843,6 +843,9 @@ function teamDaysHtml() {
   if (!d.isMember && !d.canPlan) parts.push('<p class="settings-note">Du stehst nicht im Kader. Du siehst den Spielplan.</p>');
   // Der gespielte Tag liegt schon im zugeklappten Archiv, die Frage nach seinem Ergebnis steht deshalb oben
   parts.push(...archive.filter(m => m !== next).map(resultProposalsHtml));
+  // Der Ergebnisbeitrag nur in den ersten Tagen oben, danach noch auf der Seite des Spieltags
+  parts.push(...archive.filter(m => m !== next && m.date >= addDays(berlinToday(), -3) && postLinkHtml(m)).map(m =>
+    `<div class="team-post-top"><strong>Spieltag vom ${dateHtml(m.date, true)}</strong>${postLinkHtml(m)}</div>`));
   parts.push(next ? matchdayCardHtml(next, true) : '<p class="settings-note">Kein Spieltag geplant.</p>');
   if (rest.length) {
     parts.push(`<h3 class="team-group">Weitere Spieltage</h3><ul class="team-list">${rest.map(matchdayRowHtml).join('')}</ul>`);
@@ -1045,6 +1048,7 @@ function matchdayCardHtml(md, withOpen) {
       </ul>
       ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${dateHtml(md.replayFrom, true)} · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
       ${resultProposalsHtml(md)}
+      ${postLinkHtml(md)}
       ${requestHtml(md)}
       ${action}
       ${published ? lineupReadHtml(md) : ''}
@@ -1061,6 +1065,28 @@ function resultProposalsHtml(md) {
         ${/^https:\/\/[a-z0-9.-]+\.liga\.nu\//i.test(f.candidate.url) ? `<a class="team-link" href="${esc(f.candidate.url)}" target="_blank" rel="noopener noreferrer">Spielbericht ansehen</a>` : 'Kein Bericht verlinkt.'}
         <button class="team-link" data-result="${esc(f.fixtureId)}" data-md="${esc(md.matchdayId)}">Ergebnis übernehmen</button>
         <button class="team-link" data-later>Offen lassen</button></div>`).join('');
+}
+
+// Welcher Beitrag zu diesem Spieltag jetzt ansteht: eine Woche vorher die Ankündigung, danach das Ergebnis, sobald alle
+// Begegnungen eines haben. ShuttleFeed kennt nur die erste Mannschaft (sfTermine_ in shuttlefeed/Code.js). Länger als zwei Wochen zurück kennt ShuttleFeed einen Spieltag nur noch als Archiv.
+function postKind(md) {
+  const today = berlinToday();
+  if (!team.data.canPlan || team.data.team.name !== 'SV Union Lohne 1' || md.status !== 'PLANNED' || !md.fixtures.length) return '';
+  if (md.date <= today && md.fixtures.every(f => f.result)) return md.date >= addDays(today, -14) ? 'Ergebnis' : '';
+  return md.date >= today && md.date <= addDays(today, 7) ? 'Ankündigung' : '';
+}
+
+// Öffnet in ShuttleFeed das Formular „Neuer Post“ mit Spieltag und Art. Gespeichert wird erst dort.
+function postLinkHtml(md) {
+  const kind = postKind(md);
+  if (!kind) return '';
+  const [year, month, day] = md.date.split('-');
+  const defaults = { Kategorie: 'Spieltag', Spieltag_Datum: `${month}/${day}/${year}`, Spieltag_Art: kind };
+  // Die Adresse steht nur einmal, am Eintrag im Orga-Menü
+  const url = document.getElementById('orgaMenuShuttle').href.split('#')[0] +
+    '#control=Aktuell_Form&defaults=' + encodeURIComponent(JSON.stringify(defaults));
+  return `<div class="team-post"><a class="btn btn-secondary btn-wide" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${kind === 'Ergebnis' ? 'Ergebnisbeitrag' : 'Ankündigung'} erstellen</a>
+        <p class="team-note">Öffnet ShuttleFeed.${kind === 'Ergebnis' ? ' Ein neues Ergebnis ist dort nach etwa 10 Minuten da.' : ''}</p></div>`;
 }
 
 function answerButtonsHtml(md) {
