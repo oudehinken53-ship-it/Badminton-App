@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.30';
+const APP_VERSION = '3.31';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -1502,6 +1502,8 @@ const demoPersonOf = playerId => Object.keys(mockDb.users).find(key => mockDb.us
 
 async function runMockApi(action, data) {
   await new Promise(r => setTimeout(r, 120)); // slight realistic network latency
+  // The start asks before the files after this one have run. Without them the answer would miss the team.
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
   const user = mockDb.users[state.persona] || mockDb.users.anna;
   // Mannschaft (web/mannschaft.js) hat ihre eigenen Demo-Daten
   if (typeof TEAM_ACTIONS !== 'undefined' && TEAM_ACTIONS.has(action)) {
@@ -2153,6 +2155,7 @@ function switchTab(tabName) {
     // Opening the page starts with the Monatscup, unless a place asked for its own list
     state.rankingBoard = state.nextRankingBoard || 'MONTHLY';
     state.nextRankingBoard = null;
+    showKnownRankings();
     loadLeaderboard();
   }
   if (tabName === 'profile') loadProfile();
@@ -4490,6 +4493,24 @@ dom.savePreferencesBtn.addEventListener('click', async () => {
 });
 
 // Leaderboard Tab
+
+// Right after opening: the list known already stands at once. On the first visit everything that is certain stands, and
+// what is still missing has its place, so nothing moves when the answer comes.
+function showKnownRankings() {
+  // Somebody else on this phone: nothing of the person before
+  if (state.rankings?.active && state.rankings.myPlayerId !== state.currentUser.playerId) state.rankings = null;
+  if (state.rankings) {
+    // Before the new rating has started there is only the running season
+    if (!state.rankings.active) state.rankingBoard = 'LEGACY';
+  } else {
+    const month = state.rankingMonth || berlinToday().substring(0, 7);
+    fillSelect(dom.rankingMonth, [[month, formatMonth(month)]]);
+    dom.rankingMe.textContent = 'Lade …';
+    leaderboardNote('Lade …');
+  }
+  setBoard(state.rankingBoard);
+}
+
 async function loadLeaderboard() {
   try {
     const seasonYear = String(new Date().getFullYear());
@@ -4540,9 +4561,9 @@ async function loadLeaderboard() {
     if (['FEATURE_OFF','FORBIDDEN'].includes(err.code)) {
       state.rankings = null;
       state.leaderboard = [];
-      dom.rankingMe.textContent = '';
       syncRankingGroupTabs(false);
     }
+    if (!state.rankings?.active) dom.rankingMe.textContent = '';
     leaderboardNote(`Fehler: ${err.message}`, true);
   }
 }
@@ -5124,8 +5145,10 @@ dom.rankingGroupTabs.querySelectorAll('button').forEach(btn => {
 });
 
 function syncRankingGroupTabs(visible) {
+  // Before the first answer the own list is the one that will come
+  const group = state.rankingGroup || state.currentUser?.rankingGroup;
   dom.rankingGroupTabs.hidden = !visible;
-  dom.rankingGroupTabs.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.group === state.rankingGroup)));
+  dom.rankingGroupTabs.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.group === group)));
 }
 
 dom.rankingMonth.addEventListener('change', () => {
@@ -5143,8 +5166,10 @@ function renderBoard() {
   setValueHead(BOARD_LABELS[board]);
   dom.rankingHint.textContent = '';
   setInfoText(dom.rankingInfo, '');
-  dom.rankingMe.textContent = '';
-  syncRankingGroupTabs(board !== 'LEGACY' && board !== 'ARCHIVE' && Boolean(r && r.active && r.canViewAllLists));
+  // Without an answer the place keeps what stands there, "Lade …" or nothing after an error
+  if (r || board === 'ARCHIVE') dom.rankingMe.textContent = '';
+  // Trainers and admins see both lists, the server decides the same
+  syncRankingGroupTabs(board !== 'LEGACY' && board !== 'ARCHIVE' && (r ? Boolean(r.active && r.canViewAllLists) : state.currentUser?.role !== 'PLAYER'));
 
   if (board === 'ARCHIVE') {
     renderArchive();
@@ -5157,8 +5182,6 @@ function renderBoard() {
     renderStandings(state.leaderboard, 'points', '');
     return;
   }
-  if (!r || !r.active) return;
-
   // Visible right away, not behind the i (Design-Review 3.12, 10)
   const hints = {
     ANNUAL: 'Alle Wochenpunkte der Saison: 10 für das erste, 5 für das zweite Training einer Woche.',
@@ -5166,6 +5189,7 @@ function renderBoard() {
     MONTHLY: 'Nur die Punkte dieses Monats. Jeden Monat beginnt der Cup neu.'
   };
   dom.rankingHint.textContent = hints[board];
+  if (!r || !r.active) return;
   const rows = { ANNUAL: r.annual, CONSISTENCY: r.consistency, MONTHLY: r.monthly }[board];
   const field = board === 'CONSISTENCY' ? 'activeWeeks' : 'points';
   renderStandings(rows, field, r.myPlayerId);

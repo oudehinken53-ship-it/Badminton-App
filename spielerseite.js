@@ -89,7 +89,8 @@ function renderPlayerPage(box, page) {
 
 // --- Erfolge → Mein Fortschritt: one page with the own ring on top (Design-Review 3.12, decision 21.12.2026) ---
 // getProgress draws the page at once, the own achievements (ring, streak, stars, entries) follow with
-// getPlayerAchievements. Without them (switch off, season not started) the page stays as it is.
+// getPlayerAchievements. Until then they keep their place (erfExpected). Without them (switch off, season not started)
+// the page stands without ring and stars.
 
 const ERF_SEEN_KEY = 'bms_seen_claim_decisions';
 const ERF_STAR_ACTIONS = {
@@ -144,11 +145,11 @@ function erfHeroHtml(progress, page) {
   const person = { playerId: me.playerId, name: `${me.firstName || ''} ${me.lastName || ''}`.trim(), initials: `${(me.firstName || '?').charAt(0)}${(me.lastName || '').charAt(0)}`.toUpperCase() };
   const picture = page && R ? R.html(page.achv, avatarHtml(person, 'avatar-in-ring'), 120) : `<span class="erf-plain">${avatarHtml(person)}</span>`;
   const seen = page && typeof page.showAchievements === 'boolean'
-    ? `<button class="erf-visibility" type="button" data-erf-visibility>${ico(page.showAchievements ? 'users' : 'lock', 'orga-icon')}<span>${page.showAchievements ? 'Sichtbar für deine Rangliste, Trainer und Admins' : 'Dein Ring ist nur für dich sichtbar'}</span><u>Ändern</u></button>`
+    ? `<button class="erf-visibility" type="button"${page.wait ? '' : ` data-erf-visibility="${page.showAchievements}"`}>${ico(page.showAchievements ? 'users' : 'lock', 'orga-icon')}<span>${page.showAchievements ? 'Sichtbar für deine Rangliste, Trainer und Admins' : 'Dein Ring ist nur für dich sichtbar'}</span><u>Ändern</u></button>`
     : '';
   return `<div class="detail-card erf-hero">
       <div class="erf-hero-top">
-        <div class="erf-ring">${picture}</div>
+        <div class="erf-ring${page?.wait ? ' is-waiting' : ''}">${picture}</div>
         <div class="erf-hero-text">
           <strong>${esc(person.name)}</strong>
           <span>Level ${esc(progress.level.level)} · ${esc(progress.level.name)}</span>
@@ -157,7 +158,7 @@ function erfHeroHtml(progress, page) {
       </div>
       ${erfLevelLine(progress.level)}
       ${progress.probe ? '<p class="probe-hint">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
-      ${seen}
+      ${page?.wait || ''}${seen}
       ${page ? erfLegendHtml() : ''}
     </div>`;
 }
@@ -192,7 +193,7 @@ function erfStreakHtml(page) {
   const flame = current > 0 && page.achv.flameStep >= 0 ? R.flameIcon(current, page.achv.flameStep, streak.jokerJustUsed === true, 40) : '';
   const jokers = Array.from({ length: streak.jokers || 0 }, (_, i) => `<span class="erf-joker${i < streak.jokersLeft ? '' : ' is-used'}" title="${i < streak.jokersLeft ? 'Joker übrig' : 'Joker eingesetzt'}"></span>`).join('');
   return `<h3 class="orga-group-title">Meine Serie</h3>
-    <div class="orga-rows">
+    ${page.wait || ''}<div class="orga-rows">
       ${erfLine(flame, current > 0 ? `${esc(current)} aktive ${current === 1 ? 'Woche' : 'Wochen'} in Serie` : 'Gerade keine Serie', [
         streak.jokerJustUsed ? 'Letzte Woche hat ein Joker deine Serie geschützt.' : '',
         `Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}`,
@@ -233,7 +234,7 @@ function erfStarsHtml(page) {
   const isAdmin = state.currentUser?.role === 'ADMIN';
   const canClaim = Array.isArray(page.claims);
   return `<h3 class="orga-group-title">Meine Sterne</h3>
-      <ul class="orga-rows">${(page.starOrder || R.STAR_ORDER).map(code => erfStarCardHtml(code, stars.get(code), (page.starLimits || {})[code], isAdmin)).join('')}</ul>
+      ${page.wait || ''}<ul class="orga-rows">${(page.starOrder || R.STAR_ORDER).map(code => erfStarCardHtml(code, stars.get(code), (page.starLimits || {})[code], isAdmin)).join('')}</ul>
       ${page.firstTraining ? `<p class="detail-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
       ${canClaim ? '' : '<p class="detail-note">Turniere und Einsätze kannst du bald eintragen.</p>'}`;
 }
@@ -253,26 +254,55 @@ function erfMarkDecisionsSeen(claims) {
   try { localStorage.setItem(ERF_SEEN_KEY, JSON.stringify(keys)); } catch {}
 }
 
+// The page as it will most likely be, from what getProgress knows already. The same forms with it keep the place, so
+// nothing moves when the answer comes. Of all that comes after wait nothing is seen or read out (.erf-wait in styles.css).
+function erfExpected(progress) {
+  const rules = BMS_SCORING_DEFAULT_RULES.badges;
+  const streak = progress.records.streak || {};
+  const badge = (key, value) => progress.badges.find(b => b[key] === value);
+  return {
+    wait: '<p class="detail-note erf-wait">Lade …</p>',
+    achv: streak,
+    showAchievements: !isYouthMember(),
+    streak,
+    flameSteps: rules.flameSteps,
+    stars: window.BmsRing.STAR_ORDER.map(star => badge('star', star) || { star, count: 0, description: '0' }),
+    starLimits: rules.stars,
+    firstTraining: badge('code', 'FIRST_TRAINING')?.earnedOn,
+    claims: []
+  };
+}
+
 async function loadMyAchievements(progress) {
   const me = state.currentUser && state.currentUser.playerId;
   const hero = document.getElementById('erfHero');
   if (!me || !hero || !featureOn('erfolge')) return;
+  let drawn = false;
+  drawMyAchievements(progress, erfExpected(progress));
   try {
     await cachedRead('getPlayerAchievements', { playerId: me }, page => {
       if (!document.getElementById('erfHero') || state.currentUser?.playerId !== me) return;
+      drawn = true;
       renderMyAchievements(progress, page);
     }, { scoped: true, slot: 'myAchievements' });
   } catch {
-    // Switch off or the season has not started: the page stays without ring and stars
+    // Switch off or the season has not started: the page stands without ring and stars
   }
+  // Only the page this call belongs to, a newer one has its own answer on the way
+  if (!drawn && document.getElementById('erfHero') === hero) drawMyAchievements(progress, null);
+}
+
+// page: the achievements, what is expected of them, or null for the page without ring and stars
+function drawMyAchievements(progress, page, fresh) {
+  document.getElementById('erfHero').innerHTML = erfHeroHtml(progress, page);
+  document.getElementById('erfStreak').innerHTML = page ? erfStreakHtml(page) : '';
+  document.getElementById('erfStars').innerHTML = page ? erfStarsHtml(page) : '';
+  document.getElementById('erfClaims').innerHTML = page && typeof achvClaimsHtml === 'function' ? achvClaimsHtml(page, fresh) : '';
 }
 
 function renderMyAchievements(progress, page) {
   const fresh = erfNewDecisions(page.claims);
-  document.getElementById('erfHero').innerHTML = erfHeroHtml(progress, page);
-  document.getElementById('erfStreak').innerHTML = erfStreakHtml(page);
-  document.getElementById('erfStars').innerHTML = erfStarsHtml(page);
-  document.getElementById('erfClaims').innerHTML = typeof achvClaimsHtml === 'function' ? achvClaimsHtml(page, new Set(fresh.map(c => c.claimId))) : '';
+  drawMyAchievements(progress, page, new Set(fresh.map(c => c.claimId)));
   const news = document.getElementById('erfNews');
   news.innerHTML = fresh.length
     ? `<div class="orga-rows"><button class="orga-menu-item" type="button" data-erf-news>${ico('bell', 'orga-icon')} ${fresh.length === 1 ? 'Neue Entscheidung zu einem Eintrag' : `${fresh.length} neue Entscheidungen zu deinen Einträgen`}</button></div>`
@@ -287,11 +317,23 @@ function renderMyAchievements(progress, page) {
 function bindErfolgeLinks(root) {
   root.querySelectorAll('[data-erf-board]').forEach(btn => btn.onclick = () => openLeaderboard(btn.dataset.erfBoard));
   root.querySelectorAll('[data-erf-tab]').forEach(btn => btn.onclick = () => navigate(() => switchTab(btn.dataset.erfTab)));
-  root.querySelectorAll('[data-erf-visibility]').forEach(btn => btn.onclick = () => navigate(() => {
-    switchTab('settings');
-    const box = document.getElementById('achvBox');
-    if (box) { box.open = true; box.scrollIntoView({ block: 'start' }); }
-  }));
+  root.querySelectorAll('[data-erf-visibility]').forEach(btn => btn.onclick = () => openAchvSwitch(btn.dataset.erfVisibility === 'true'));
+}
+
+// "Ändern" next to the ring leads straight to the switch under Ich. On the first visit its row comes with the answer of
+// the server. What it says is known here already, so the row stands at once, to be changed as soon as the server has
+// confirmed it (renderAchvSwitch).
+function openAchvSwitch(shown) {
+  navigate(() => switchTab('settings'));
+  const box = document.getElementById('achvBox');
+  if (!box) return;
+  if (box.hidden) {
+    renderAchvSwitch({ showAchievements: shown });
+    document.getElementById('achvShowInput').disabled = true;
+  }
+  box.open = true;
+  // Only now: a change of page ends at its top
+  box.scrollIntoView({ block: 'start' });
 }
 
 // --- Ich: "Meine Erfolge anderen zeigen" ---

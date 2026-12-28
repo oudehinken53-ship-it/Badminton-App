@@ -191,7 +191,7 @@ function achvClaimsHtml(page, fresh = new Set()) {
       </li>`).join('');
   return `<div id="erfClaimsCard">
       <h3 class="orga-group-title">Meine Einträge</h3>
-      ${items ? `<ul class="orga-rows">${items}</ul>` : '<p class="detail-note">Noch keine Turniere oder Einsätze eingetragen. Das geht bei den Sternen Turnier und Ehrenstern.</p>'}
+      ${page.wait || ''}${items ? `<ul class="orga-rows">${items}</ul>` : '<p class="detail-note">Noch keine Turniere oder Einsätze eingetragen. Das geht bei den Sternen Turnier und Ehrenstern.</p>'}
     </div>`;
 }
 
