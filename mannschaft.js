@@ -173,9 +173,6 @@ function clearTeamPreview() {
   if (card) { card.hidden=true; card.innerHTML=''; }
 }
 
-// A cached whoami may run in app.js before this script has loaded.
-if (state.currentUser && state.persona==='live') showTeamPreview();
-
 function storeTeamPreview(data) {
   if (state.persona!=='live' || !data || !featureOn('mannschaft')) return;
   const days=data.matchdays.filter(m=>m.status==='PLANNED' && m.date>=berlinToday()).slice(0,3)
