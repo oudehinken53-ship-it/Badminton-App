@@ -636,7 +636,6 @@ h2.section-title {
 .data-state:empty { display: none; }
 /* Notes of the trial in November and December 2026 */
 .probe-hint { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--info-blue-light); color: #075985; font-size: var(--text-sm); }
-.wk-wait { font-size: var(--text-sm); color: var(--gray-600); }
 .data-state.data-stale { padding: 8px 10px; border-radius: 8px; background: #fff4e5; color: #7a4100; font-weight: 600; }
 
 /* Rankings: rank, name, value. The own row is grey, never red. */

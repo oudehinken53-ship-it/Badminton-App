@@ -449,7 +449,6 @@ const ERROR_MESSAGES = {
   INVALID_GUEST_DATA: 'Bitte gib einen gültigen Namen für den Gast an.',
   GUEST_ALREADY_ADDED: 'Dieser Gast ist für den Termin schon angemeldet.',
   GUEST_NOT_FOUND: 'Dieser Gast wurde nicht gefunden.',
-  INVALID_CORRECTION_DATA: 'Bitte wähle einen Spieler und gib ganze Punkte ungleich 0 sowie eine Begründung an.',
   INVALID_CANCEL_DATA: 'Bitte gib einen Grund für die Absage an.',
   INVALID_INVITE_DATA: 'Bitte prüfe Spieler und Rolle.',
   IDENTITY_NOT_LINKED: 'Dieser Spieler hat keinen aktiven Zugang.',
@@ -478,7 +477,6 @@ const ERROR_MESSAGES = {
   CORRECTION_REASON_REQUIRED: 'Bitte gib eine Begründung für die Korrektur an.',
   CLIENT_UPDATE_REQUIRED: 'Deine App ist nicht aktuell. Bitte lade die Seite neu. Nichts wurde gespeichert.',
   FEATURE_DISABLED: 'Die Anwesenheit ist gerade abgeschaltet. Nichts wurde gespeichert.',
-  POINTS_ARE_DERIVED: 'Punkte dieser Saison ergeben sich aus der Anwesenheit. Bitte die Anwesenheit des Termins korrigieren.',
   SEASON_FINALIZED: 'Diese Saison ist archiviert und kann nicht mehr geändert werden.',
   SEASON_NOT_OVER: 'Diese Saison läuft noch oder ihre Korrekturfrist ist nicht vorbei.',
   OPEN_SESSIONS: 'In dieser Saison sind noch Termine offen.',
@@ -499,10 +497,6 @@ const ERROR_MESSAGES = {
   READ_TIMEOUT: 'Die Abfrage dauert zu lange. Bitte öffne die Seite erneut.',
   NETWORK: 'Keine Verbindung zum Server.',
   FEATURE_OFF: 'Diese Funktion ist für dich noch nicht freigegeben.',
-  NOT_IN_SHEET: 'Dieser Termin steht noch nicht in der Teilnehmerliste. Zusagen geht, sobald die neue Woche angelegt ist.',
-  NOT_IN_SHEET_LIST: 'Du stehst nicht in der Teilnehmerliste im Sheet. Bitte beim Organisationsteam melden.',
-  SHEET_WRITE_FAILED: 'Die Teilnehmerliste im Sheet hat sich gerade geändert. Nichts wurde gespeichert, bitte noch einmal tippen.',
-  NO_GUEST_SLOT: 'In der Teilnehmerliste ist Platz für zwei Gäste, beide sind schon vergeben.',
   INVALID_FEATURE: 'Diesen Schalter gibt es nicht. Bitte die App neu laden.'
 };
 
@@ -1585,9 +1579,6 @@ async function runMockApi(action, data) {
       return data;
     }
 
-    case 'syncTeilnehmerliste':
-      return { status: 'OFF' };
-
     case 'listRankingMembers': {
       if (user.role === 'PLAYER') throw apiError('FORBIDDEN');
       const seasonYear = berlinToday().substring(0, 4);
@@ -2554,8 +2545,7 @@ function ownStateText(session, myRegistration) {
   if (session.status === 'CANCELED') return { ...mine, note: 'Der Termin fällt aus und zählt nicht für die Wertung.' };
   if (session.status !== 'OPEN') return mine;
   if (leadsYouth(session)) mine.text = myRegistration === 'CONFIRMED' ? '✓ Du spielst mit' : 'Du spielst nicht mit';
-  if (session.signupWaits === 'NOT_IN_SHEET') mine.note = 'Zusagen geht, sobald der Termin in der Teilnehmerliste im Sheet steht.';
-  else if (!canChangeRegistration_(session, berlinToday())) mine.note = 'Der Termin ist vorbei.';
+  if (!canChangeRegistration_(session, berlinToday())) mine.note = 'Der Termin ist vorbei.';
   return mine;
 }
 
@@ -2573,8 +2563,7 @@ function drawMyRegistration(session, myRegistration, version) {
   const title = document.getElementById('detailMineTitle');
   title.textContent = lead ? 'Meine Teilnahme' : 'Meine Zusage';
   title.classList.toggle('sr-only', !lead);
-  const waits = session.signupWaits === 'NOT_IN_SHEET';
-  dom.detailRegBtn.hidden = waits || !canChangeRegistration_(session, berlinToday());
+  dom.detailRegBtn.hidden = !canChangeRegistration_(session, berlinToday());
   dom.detailRegBtn.disabled = false;
   dom.detailRegBtn.dataset.version = version ?? '';
   dom.detailRegBtn.dataset.saved = myRegistration || '';
@@ -4325,8 +4314,6 @@ function sessionStateText(session, long) {
 // One button. It sends the target state, so an old picture from the cache cannot send the opposite.
 function registrationButtonHtml(session) {
   if (!canChangeRegistration_(session, berlinToday())) return '';
-  // Until 29.12. the Teilnehmerliste in the sheet decides, a session without its column waits for it
-  if (session.signupWaits === 'NOT_IN_SHEET') return '<span class="wk-wait">Zusage ab Wochenbeginn</span>';
   // While a sign-up is on its way the button already offers the way back, also after a reload of the list
   const target = registrationTarget_(wishedRegistration(session.sessionId, session.myRegistration));
   return `<button class="btn wk-btn ${target === 'CONFIRMED' ? 'wk-join' : 'wk-leave'}" type="button" data-target="${target}" data-reg-session="${esc(session.sessionId)}">${registrationLabel(target)}</button>`;
@@ -4587,13 +4574,11 @@ function renderSessions(allSessions) {
   dom.laterList.replaceChildren(...plan.later.map(session => weekCard(session, 'compact')));
 }
 
-dom.refreshSessionsBtn.addEventListener('click', async () => {
+dom.refreshSessionsBtn.addEventListener('click', () => {
   if (reconnecting.waiting) {
     reconnect();
     return;
   }
-  // While the sheet decides, the button takes its ticks over first. A failure only means the 5-minute run does it.
-  if (featureOn('teilnehmerlisteAbgleich')) await callApi('syncTeilnehmerliste', {}, { quiet: true }).catch(() => null);
   loadSessions();
 });
 
@@ -4623,7 +4608,6 @@ async function loadPreferences() {
 
 function renderPreferences(templates, prefs) {
   globalThis.appPerf?.frame('preferences');
-  document.getElementById('prefSheetHint').hidden = !featureOn('teilnehmerlisteAbgleich');
   dom.prefList.replaceChildren();
   templates
     .sort((a, b) => a.weekdayIso - b.weekdayIso || a.startLocal.localeCompare(b.startLocal))
