@@ -6,7 +6,7 @@
 // Service Worker Registration for PWA
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(err => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(watchVersions).catch(err => {
       console.warn('SW registration failed:', err);
     });
   });
@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.34';
+const APP_VERSION = '3.35';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -422,7 +422,8 @@ const ERROR_MESSAGES = {
   ATTENDANCE_WINDOW_CLOSED: 'Die Frist für diesen Termin ist vorbei. Korrekturen macht ein Admin.',
   CORRECTION_REASON_REQUIRED: 'Bitte gib eine Begründung für die Korrektur an.',
   PART_MISSING: 'Dieser Teil der App ließ sich nicht laden. Bitte prüfe deine Verbindung.',
-  CLIENT_UPDATE_REQUIRED: 'Deine App ist nicht aktuell. Bitte lade die Seite neu. Nichts wurde gespeichert.',
+  APP_OUTDATED: 'Es gibt eine neue Version der App. Bitte tippe ganz oben auf „Aktualisieren“.',
+  CLIENT_UPDATE_REQUIRED: 'Deine App ist nicht aktuell. Nichts wurde gespeichert. Bitte schließe die App ganz und öffne sie neu.',
   FEATURE_DISABLED: 'Die Anwesenheit ist gerade abgeschaltet. Nichts wurde gespeichert.',
   SEASON_FINALIZED: 'Diese Saison ist archiviert und kann nicht mehr geändert werden.',
   SEASON_NOT_OVER: 'Diese Saison läuft noch oder ihre Korrekturfrist ist nicht vorbei.',
@@ -599,7 +600,7 @@ async function sendApiOnce(action, data) {
     response = await fetch(cfg.gatewayUrl.replace(/\/$/, '') + '/api', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, data, deviceToken: state.deviceToken, own: writing ? undefined : ownWritesToSend() }),
+      body: JSON.stringify({ action, data, app: APP_VERSION, deviceToken: state.deviceToken, own: writing ? undefined : ownWritesToSend() }),
       ...(controller ? { signal: controller.signal } : {}),
       cache: 'no-store'
     });
@@ -645,6 +646,7 @@ async function sendApiOnce(action, data) {
       saveDeviceToken(null);
       showSignedOut(ERROR_MESSAGES[result.code]);
     }
+    if (result.code === 'CLIENT_UPDATE_REQUIRED') requireUpdate();
     throw unclear(result.code || 'BACKEND_ERROR');
   }
   if (result.data && typeof result.data === 'object') {
@@ -905,6 +907,72 @@ function berlinToday() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' });
 }
 
+// --- A new version (Umsetzungsplan 5.3) ---
+// The app runs from the store of sw.js. A new version waits there completely, the page only changes when the member
+// says so, or when the server demands it (CLIENT_UPDATE_REQUIRED) and nothing is open.
+const UPDATE_CHECK_MS = 30 * 60 * 1000;
+const appUpdate = { registration: null, worker: null, version: '', active: false, wanted: false, required: false, checkedAt: Date.now() };
+
+function watchVersions(registration) {
+  appUpdate.registration = registration;
+  const ask = worker => {
+    if (!worker) return;
+    appUpdate.worker = worker;
+    worker.postMessage({ type: 'bms-version' });
+  };
+  const follow = worker => worker?.addEventListener('statechange', () => { if (worker.state === 'installed') ask(worker); });
+  registration.addEventListener('updatefound', () => follow(registration.installing));
+  follow(registration.installing);
+  ask(registration.waiting);
+}
+
+function newVersionWaits(version) {
+  // The files of this page came from the network, only the store was older: nothing changes for the member
+  if (version === APP_VERSION) return appUpdate.worker?.postMessage({ type: 'bms-switch' });
+  offerVersion(version);
+}
+
+// Another window switched, or this one did
+function newVersionActive(version) {
+  if (version === APP_VERSION) return;
+  appUpdate.active = true;
+  if (appUpdate.wanted) location.reload();
+  else offerVersion(version);
+}
+
+const saveRunning = () => state.regPending.size > 0 || teamIsSaving() || [...waiting].some(entry => entry.saving);
+
+function offerVersion(version) {
+  appUpdate.version = version;
+  document.getElementById('updateBar').hidden = false;
+  if (appUpdate.required && !saveRunning() && !unsavedWork()) switchVersion();
+}
+
+function switchVersion() {
+  appUpdate.wanted = true;
+  if (appUpdate.active || !appUpdate.registration?.waiting) return location.reload();
+  appUpdate.registration.waiting.postMessage({ type: 'bms-switch' });
+}
+
+function requireUpdate() {
+  appUpdate.required = true;
+  if (appUpdate.version) offerVersion(appUpdate.version);
+  else checkForUpdate(0);
+}
+
+function checkForUpdate(pause = UPDATE_CHECK_MS) {
+  if (!appUpdate.registration || Date.now() - appUpdate.checkedAt < pause) return;
+  appUpdate.checkedAt = Date.now();
+  appUpdate.registration.update().catch(() => {});
+}
+
+document.getElementById('updateBtn').addEventListener('click', async () => {
+  if (saveRunning()) return showToast('Speichern läuft noch.');
+  if (await mayLeaveSettings()) switchVersion();
+});
+// An installed app often stays open for days
+window.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+
 // --- Parts of the app that only some people need (Umsetzungsplan 5.2 d) ---
 // They are files of their own and only run once somebody opens their page. The phone has them stored with the rest (sw.js).
 const PARTS = { demo: ['demo.js'], team: ['mannschaft.js'], claims: ['trainerabrechnung.js', 'abrechnung.js'], certs: ['urkunden.js'] };
@@ -915,13 +983,13 @@ function loadPartFile(file) {
   if (!partFiles.has(file)) {
     partFiles.set(file, new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = file;
+      script.src = `${file}?v=${APP_VERSION}`;
       script.onload = resolve;
       script.onerror = () => {
         // The next try asks again. A file that has run is never loaded twice.
         partFiles.delete(file);
         script.remove();
-        reject(apiError('PART_MISSING'));
+        reject(apiError(appUpdate.version ? 'APP_OUTDATED' : 'PART_MISSING'));
       };
       document.head.append(script);
     }));
@@ -1213,6 +1281,8 @@ window.addEventListener('hashchange', takeMessageFromAddress);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener?.('message', event => {
     if (event.data?.type === 'bms-open') openFromMessage(event.data.open);
+    if (event.data?.type === 'bms-waiting') newVersionWaits(event.data.version);
+    if (event.data?.type === 'bms-active') newVersionActive(event.data.version);
   });
 }
 
@@ -6403,7 +6473,7 @@ dom.loginBox.addEventListener('submit', async event => {
 
 function showAppVersion() {
   const server = state.serverVersion ? ` · Server ${state.serverVersion}` : '';
-  document.getElementById('appVersionNote').textContent = `App-Version ${APP_VERSION}${server}. Nenn ${server ? 'beides' : 'sie'} bitte mit, wenn du einen Fehler meldest. Ist die App-Version älter als erwartet: App ganz schließen und neu öffnen.`;
+  document.getElementById('appVersionNote').textContent = `App-Version ${APP_VERSION}${server}. Nenn ${server ? 'beides' : 'sie'} bitte mit, wenn du einen Fehler meldest. Steht ganz oben „Neue Version verfügbar“, tippe dort auf „Aktualisieren“.`;
 }
 
 // Start Application

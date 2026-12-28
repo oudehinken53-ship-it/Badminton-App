@@ -123,6 +123,11 @@
 
   <!-- Main Container -->
   <main class="container">
+    <!-- app.js, offerVersion: a new version waits in the store -->
+    <div id="updateBar" class="update-bar" role="status" hidden>
+      <span>Neue Version verfügbar</span>
+      <button id="updateBtn" class="btn btn-secondary" type="button">Aktualisieren</button>
+    </div>
 
     <!-- Tab 1: Sessions (Trainings) -->
     <section id="tab-sessions" class="tab-content active">

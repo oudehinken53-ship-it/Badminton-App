@@ -634,6 +634,9 @@ h2.section-title {
 /* How current the shown data is (outside review, M1) */
 .data-state { margin: -4px 0 10px; font-size: var(--text-sm); color: var(--gray-600); }
 .data-state:empty { display: none; }
+.update-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--gray-200); border-radius: var(--radius-md); background: var(--union-white); font-size: var(--text-md); font-weight: 600; }
+.update-bar[hidden] { display: none; }
+.update-bar .btn { min-height: 44px; }
 /* Notes of the trial in November and December 2026 */
 .probe-hint { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--info-blue-light); color: #075985; font-size: var(--text-sm); }
 .data-state.data-stale { padding: 8px 10px; border-radius: 8px; background: #fff4e5; color: #7a4100; font-weight: 600; }
