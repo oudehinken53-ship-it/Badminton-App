@@ -841,6 +841,8 @@ function teamDaysHtml() {
   const rest = d.matchdays.filter(m => m !== next && !archive.includes(m));
   const parts = [];
   if (!d.isMember && !d.canPlan) parts.push('<p class="settings-note">Du stehst nicht im Kader. Du siehst den Spielplan.</p>');
+  // Der gespielte Tag liegt schon im zugeklappten Archiv, die Frage nach seinem Ergebnis steht deshalb oben
+  parts.push(...archive.filter(m => m !== next).map(resultProposalsHtml));
   parts.push(next ? matchdayCardHtml(next, true) : '<p class="settings-note">Kein Spieltag geplant.</p>');
   if (rest.length) {
     parts.push(`<h3 class="team-group">Weitere Spieltage</h3><ul class="team-list">${rest.map(matchdayRowHtml).join('')}</ul>`);
@@ -1042,17 +1044,23 @@ function matchdayCardHtml(md, withOpen) {
         <li><span>${esc(f.start || '')}</span><span>${f.home ? 'gegen' : 'bei'} ${esc(f.opponent)}</span>${f.result ? `<strong>${esc(f.result)}</strong>` : ''}</li>`).join('')}
       </ul>
       ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${dateHtml(md.replayFrom, true)} · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
-      ${team.data.canPlan ? md.fixtures.filter(f=>f.candidate).map(f=>`<div class="team-msg">
-        <b>nuLiga-Vorschlag · ${esc(f.opponent)} · ${esc(f.candidate.score)}</b>
-        <p>Berichtsdatum ${dateHtml(f.candidate.date,true)}. Prüfe Mannschaft, Ergebnis und Bericht.</p>
-        ${/^https:\/\/[a-z0-9.-]+\.liga\.nu\//i.test(f.candidate.url) ? `<a class="team-link" href="${esc(f.candidate.url)}" target="_blank" rel="noopener noreferrer">Spielbericht ansehen</a>` : 'Kein Bericht verlinkt.'}
-        <button class="team-link" data-result="${esc(f.fixtureId)}" data-md="${esc(md.matchdayId)}">Ergebnis übernehmen</button>
-        <button class="team-link" data-later>Offen lassen</button></div>`).join('') : ''}
+      ${resultProposalsHtml(md)}
       ${requestHtml(md)}
       ${action}
       ${published ? lineupReadHtml(md) : ''}
       ${withOpen && (team.data.canPlan || team.data.isMember || md.availability) ? `<button class="team-more" data-team-open="${esc(md.matchdayId)}">${team.data.canPlan ? 'Planen' : 'Wer hätte Zeit'}</button>` : ''}
     </article>`;
+}
+
+// Ergebnis aus nuLiga, das ein Planer noch bestätigen muss
+function resultProposalsHtml(md) {
+  if (!team.data.canPlan) return '';
+  return md.fixtures.filter(f=>f.candidate).map(f=>`<div class="team-msg">
+        <b>Ergebnis ${esc(f.candidate.score)} gegen ${esc(f.opponent)} übernehmen?</b>
+        <p>Laut nuLiga vom ${dateHtml(f.candidate.date,true)}. Prüfe Mannschaft, Ergebnis und Bericht.</p>
+        ${/^https:\/\/[a-z0-9.-]+\.liga\.nu\//i.test(f.candidate.url) ? `<a class="team-link" href="${esc(f.candidate.url)}" target="_blank" rel="noopener noreferrer">Spielbericht ansehen</a>` : 'Kein Bericht verlinkt.'}
+        <button class="team-link" data-result="${esc(f.fixtureId)}" data-md="${esc(md.matchdayId)}">Ergebnis übernehmen</button>
+        <button class="team-link" data-later>Offen lassen</button></div>`).join('');
 }
 
 function answerButtonsHtml(md) {
