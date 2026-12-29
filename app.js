@@ -1934,7 +1934,7 @@ function resetTeamView() {
   }
   clearTeamPreview();
   Object.assign(team, { teams: null, teamId: null, data: null, page: null, section: 'days',
-    fixtureIdx: 0, draft: null, answerDraft:null, answerNotice:null, candidates: null, scope: {}, saving: false, answering: false, editOpen: null, pairOpen: null, importTab: '2026/2027', importPreview: null, importNames: {}, canCreate: false });
+    fixtureIdx: 0, draft: null, answerDraft:null, answerNotice:null, candidates: null, scope: {}, saving: false, answering: false, editOpen: null, pairOpen: null, memberOpen: null, importTab: '2026/2027', importPreview: null, importNames: {}, canCreate: false });
   document.getElementById('teamBody').replaceChildren();
   resetPartnerPanel();
   if (state.activeTab === 'team') switchTab('sessions');

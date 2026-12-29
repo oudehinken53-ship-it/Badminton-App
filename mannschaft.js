@@ -79,7 +79,7 @@ const TEAM_STATE_TEXT = {
   CONFIRMED: 'Gespielt'
 };
 
-// page: null Übersicht, 'md:<id>' Spieltag, 'person:<id>' eine Person, 'pairs' Doppel und Mixed, 'wishes' eigene Partnerwünsche, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
+// page: null Übersicht, 'md:<id>' Spieltag, 'person:<id>' eine Person, 'pairs' Doppel und Mixed, 'wishes' eigene Partnerwünsche, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'import' Übernahme aus der Spieltagsplanung, 'new' neue Mannschaft
 const team = { scope: {}, teams: null, canCreate: false, teamId: null, data: null, page: null, section: 'days', candidates: null, fixtureIdx: 0, draft: null,
   importPreview: null, importNames: {}, importTab: '2026/2027' };
 
@@ -352,7 +352,7 @@ function scheduleTeamRead() {
 
 function teamView() {
   if (team.page?.startsWith('md:')) return {view:'plan',matchdayId:team.page.slice(3)};
-  if (team.page==='settings' || team.page==='squad') return {view:'manage'};
+  if (['settings','squad','import'].includes(team.page)) return {view:'manage'};
   // Einsätze und Spielstärke bekommen nur Planer. Vor dem ersten Laden ist die Rolle offen, dann reicht der Spielplan.
   const planner = !team.data || team.data.canPlan;
   const planPage = team.page==='pairs' || team.page?.startsWith('person:');
@@ -464,7 +464,7 @@ async function loadTeam(force=true) {
         team.importPreview=null;
         team.importNames={};
         team.panel='info';
-        if (['settings','squad'].includes(team.page)) team.page=null;
+        if (['settings','squad','import'].includes(team.page)) team.page=null;
       }
       if (!data.canPlan || !team.draft?.dirty) team.draft=null;
       team.data=data;
@@ -620,8 +620,9 @@ function renderTeam() {
   } else if (team.page?.startsWith('person:') && team.data.canPlan && team.data.members.some(m => m.playerId === team.page.substring(7))) {
     body.innerHTML = personPageHtml(team.page.substring(7));
     needPairs();
-  } else if (team.page === 'squad' && team.data.canPlan) body.innerHTML = switcher + squadPageHtml();
-  else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = switcher + `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>${teamFormHtml(team.data)}${team.data.isAdmin ? importHtml() : ''}`;
+  } else if (team.page === 'squad' && team.data.canPlan) body.innerHTML = squadPageHtml();
+  else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = adminBackHtml() + teamFormHtml(team.data);
+  else if (team.page === 'import' && team.data.isAdmin) body.innerHTML = adminBackHtml() + importHtml();
   else body.innerHTML = switcher + overviewHtml();
 }
 
@@ -1273,61 +1274,91 @@ function lineupReadHtml(md) {
   }).join('');
 }
 
+const adminBackHtml = () => `<button class="orga-back" data-team-back>${ico('back')} ${team.section === 'team' ? 'Team' : 'Verwaltung'}</button>`;
+
+// Jede Zeile sagt, was sie tut und wie frisch der Stand ist
 function plannerToolsHtml() {
-  return `<section class="team-tools">
-      <h3 class="team-sub">Verwaltung ${teamInfo('Import','Spielplan aus nuLiga','nuLiga holt neue und geänderte Termine. Antworten und Aufstellungen bleiben erhalten.')}</h3>
-      <div class="team-tool-buttons">
-        <button class="btn btn-secondary" data-team-page="settings">Mannschaft bearbeiten</button>
-        <button class="btn btn-secondary" id="teamImportBtn">Spielplan aus nuLiga holen</button>
-        ${team.canCreate ? '<button class="btn btn-secondary" data-team-page="new">Neue Mannschaft anlegen</button>' : ''}
-      </div>
-    </section>${strengthToolsHtml()}`;
+  const d = team.data;
+  const row = (attrs, title, note) => `<button type="button" class="team-pick-row" ${attrs}><span class="person-name">${title}${note ? `<small>${note}</small>` : ''}</span>${ico('chev')}</button>`;
+  const block = (title, rows) => rows ? `<section class="team-block"><h3 class="team-sub">${title}</h3><div class="orga-rows">${rows}</div></section>` : '';
+  const members = d.members || [];
+  const when = d.modelIncomplete ? 'Unterbrochen. Bitte neu berechnen' : d.strengthComputedAt
+    ? `Zuletzt am ${new Date(d.strengthComputedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' })} um ${new Date(d.strengthComputedAt).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' })}`
+    : 'Noch nicht berechnet';
+  return block('Mannschaft',
+    row('data-team-page="squad"', 'Kader bearbeiten', howMany(members.length, 'Person', 'Personen')) +
+    row('data-team-page="settings"', 'Mannschaft bearbeiten', 'Name, Liga, WhatsApp, Mindestzahl, nuLiga')) +
+  block('Aus nuLiga',
+    row('id="teamImportBtn"', 'Spielplan holen', 'Neue und geänderte Termine. Antworten und Aufstellungen bleiben.') +
+    (members.length ? row('id="teamStrengthBtn"', 'Spielstärke berechnen', when) : '') + aliasHtml()) +
+  (members.length ? '<p class="team-note">Die Berechnung schätzt Stufen von 1 bis 5 und wertet die Paare aus. Deine eigenen Stufen bleiben. Beides steht unter „Team“. <a href="spielstaerke.html" target="_blank" rel="noopener">So wird gerechnet</a></p>' : '') +
+  block('Nur Admins',
+    (team.canCreate ? row('data-team-page="new"', 'Neue Mannschaft anlegen', '') : '') +
+    (d.isAdmin ? row('data-team-page="import"', 'Aus der Spieltagsplanung übernehmen', 'Einmalig, mit Vorschau') : ''));
+}
+
+// Namen aus nuLiga, die nicht genau zum Kader passen. Die nächste Berechnung speichert die Auswahl.
+function aliasHtml() {
+  const list = team.data.aliases || [];
+  if (!list.length) return '';
+  const open = list.filter(a => !a.playerId).length;
+  return `<details class="fold" open><summary><span class="fold-text">${open ? howMany(open, 'Name ist unklar', 'Namen sind unklar') : 'Abweichende Namen prüfen'}</span></summary>
+      ${list.map(a => `<label class="team-field">${esc(a.label)}
+        <select data-alias="${esc(a.key)}"><option value="">Nicht werten</option>
+          ${team.data.members.map(m => `<option value="${esc(m.playerId)}" ${m.playerId === a.playerId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`).join('')}
+      <button type="button" class="btn btn-secondary btn-wide" data-strength>Zuordnen und neu berechnen</button></details>`;
 }
 
 // --- Kader ---
 
+const memberRole = (m, role = m.role) => ({ PLAYER: m.category === 'W' ? 'Spielerin' : 'Spieler', RESERVE: 'Ersatz', CAPTAIN: m.category === 'W' ? 'Mannschaftsführerin' : 'Mannschaftsführer' })[role];
+
+// Eine Person antippen, dann erscheinen ihre Einstellungen
+function memberEditHtml(m) {
+  const d = team.data;
+  const id = esc(m.playerId);
+  const choice = (label, field, value, options) => `<p class="team-group">${label}</p><div class="segmented" role="group" aria-label="${label}: ${esc(m.name)}">${options.map(([v, text]) =>
+    `<button type="button" data-member="${id}" data-field="${field}" data-value="${v}" aria-pressed="${value === v}">${text}</button>`).join('')}</div>`;
+  // Den Mannschaftsführer ernennt und ändert nur ein Admin
+  const locked = m.role === 'CAPTAIN' && !d.isAdmin;
+  return `<details class="fold" data-member-row="${id}"${team.memberOpen === m.playerId ? ' open' : ''}><summary><span class="person-row">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}<small>${memberRole(m)}${m.rank ? ' · Rangliste ' + m.rank : ''}</small></span></span></summary>
+      ${choice('Spielt als', 'category', m.category, [['M', 'Herr'], ['W', 'Dame']])}
+      ${locked ? '' : choice('Rolle', 'role', m.role, ['PLAYER', 'RESERVE', ...(d.isAdmin ? ['CAPTAIN'] : [])].map(r => [r, memberRole(m, r)]))}
+      ${m.category === 'M' ? `<label class="team-rank"><span>Platz in der Rangliste</span><input type="number" inputmode="numeric" min="1" max="200" step="1" data-team-rank="${id}" value="${m.rank || ''}" aria-label="Ranglistenplatz von ${esc(m.name)}"></label>` : ''}
+      ${d.isAdmin ? '' : '<p class="team-note">Die Mannschaftsführung ernennt ein Admin.</p>'}
+      ${locked ? '' : `<button type="button" class="team-link team-danger" data-team-remove="${id}">Aus dem Kader nehmen</button>`}</details>`;
+}
+
 function squadPageHtml() {
   const d = team.data;
-  const members = d.members || [];
-  const roleText = { PLAYER: 'Spieler', RESERVE: 'Ersatz', CAPTAIN: 'Mannschaftsführer' };
-  const row = m => {
-    // Den Mannschaftsführer ernennt und ändert nur ein Admin
-    const role = d.isAdmin
-      ? `<select data-team-role="${esc(m.playerId)}" aria-label="Rolle von ${esc(m.name)}">${['PLAYER', 'RESERVE', 'CAPTAIN'].map(r =>
-          `<option value="${r}"${m.role === r ? ' selected' : ''}>${roleText[r]}</option>`).join('')}</select>`
-      : m.role === 'CAPTAIN'
-        ? '<span class="team-tag">Mannschaftsführer</span>'
-        : `<select data-team-role="${esc(m.playerId)}" aria-label="Rolle von ${esc(m.name)}">${['PLAYER', 'RESERVE'].map(r =>
-            `<option value="${r}"${m.role === r ? ' selected' : ''}>${roleText[r]}</option>`).join('')}</select>`;
-    const remove = m.role === 'CAPTAIN' && !d.isAdmin ? '' : `<button class="team-link" data-team-remove="${esc(m.playerId)}">Aus dem Kader nehmen</button>`;
-    return `<li class="team-squad-row">
-      <span class="team-squad-name">${esc(m.name)}</span>
-      <select data-team-cat="${esc(m.playerId)}" aria-label="Herr oder Dame: ${esc(m.name)}">
-        <option value="M"${m.category === 'M' ? ' selected' : ''}>Herr</option><option value="W"${m.category === 'W' ? ' selected' : ''}>Dame</option></select>
-      ${role}
-      ${m.category === 'M' ? `<label class="team-rank">Rangliste <input type="number" inputmode="numeric" min="1" max="200" step="1" data-team-rank="${esc(m.playerId)}" value="${m.rank || ''}" aria-label="Ranglistenplatz von ${esc(m.name)}"></label>` : ''}${remove}
-    </li>`;
-  };
+  const members = (d.members || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const candidates = team.candidates;
   const addForm = candidates === null
     ? '<p class="settings-note">Mitglieder werden geladen …</p>'
     : candidates.length
-      ? `<div class="team-add">
-          <select id="teamAddPlayer" aria-label="Mitglied"><option value="">Mitglied wählen</option>${candidates.map(p => `<option value="${esc(p.playerId)}">${esc(p.name)}</option>`).join('')}</select>
-          <select id="teamAddCat" aria-label="Herr oder Dame"><option value="">Herr/Dame</option><option value="M">Herr</option><option value="W">Dame</option></select>
-          <button class="btn btn-primary" id="teamAddBtn">Aufnehmen</button>
-        </div>`
+      ? `<label class="team-field"><span>Mitglied</span><select id="teamAddPlayer"><option value="">Mitglied wählen</option>${candidates.map(p => `<option value="${esc(p.playerId)}">${esc(p.name)}</option>`).join('')}</select></label>
+          <label class="team-field"><span>Spielt als</span><select id="teamAddCat"><option value="">Bitte wählen</option><option value="M">Herr</option><option value="W">Dame</option></select></label>
+          <button class="btn btn-primary btn-wide" id="teamAddBtn">Aufnehmen</button>`
       : '<p class="settings-note">Alle aktiven Mitglieder sind schon im Kader.</p>';
   const former = d.formerMembers || [];
-  return `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>
-    <h3 class="team-sub">Kader ${esc(d.team.name)}</h3>
-    <p class="settings-note">Herr oder Dame zählt nur für die Plätze in der Aufstellung. Wer den Kader verlässt, bleibt mit seinen Spielen in der Statistik.</p>
-    <ul class="team-squad">${members.map(row).join('') || '<li class="settings-note">Noch niemand im Kader.</li>'}</ul>
-    <h3 class="team-sub">Mitglied aufnehmen</h3>
-    ${addForm}
-    ${former.length ? `<h3 class="team-sub">Früher im Kader</h3><ul class="team-squad">${former.map(m => `<li class="team-squad-row">
-        <span class="team-squad-name">${esc(m.name)}</span>
-        <button class="team-link" data-team-readd="${esc(m.playerId)}" data-cat="${esc(m.category)}">Wieder aufnehmen</button></li>`).join('')}</ul>` : ''}`;
+  const men = members.filter(m => m.category === 'M');
+  const ranked = men.filter(m => m.rank).length;
+  const group = (title, list, note = '') => list.length ? `<section class="team-block"><h3 class="team-sub">${title}</h3>${note}<div class="orga-rows">${list.map(memberEditHtml).join('')}</div></section>` : '';
+  return `${adminBackHtml()}
+    <h3 class="team-title">Kader ${esc(d.team.name)}</h3>
+    <div class="orga-rows team-more-rows"><details class="fold" id="teamAddBox"${members.length ? '' : ' open'}><summary><span class="fold-text">Mitglied aufnehmen</span></summary><div class="team-form">${addForm}</div></details></div>
+    ${group('Herren', men, `<p class="team-note">${ranked === men.length ? 'Alle haben einen Platz in der Rangliste.' : `Rangliste: ${ranked} von ${men.length} eingetragen. Die Plätze stehen in der gemeldeten Spielliste.`}</p>`)}
+    ${group('Damen', members.filter(m => m.category === 'W'))}
+    ${former.length ? `<section class="team-block"><h3 class="team-sub">Früher im Kader</h3><p class="team-note">Ihre Spiele bleiben erhalten.</p><div class="orga-rows">${former.map(m => `<div class="person-row team-former">${teamFaceOf(m)}<span class="person-name">${esc(m.name)}</span>
+        <button class="btn btn-secondary" data-team-readd="${esc(m.playerId)}" data-cat="${esc(m.category)}" aria-label="${esc(m.name)} wieder aufnehmen">Wieder aufnehmen</button></div>`).join('')}</div></section>` : ''}`;
+}
+
+async function saveMember(t) {
+  if (t.getAttribute('aria-pressed') === 'true') return;
+  const { member: playerId, field, value } = t.dataset;
+  t.closest('details').querySelectorAll('button').forEach(b => { b.disabled = true; });
+  await teamSave('saveTeamMember', { teamId: team.teamId, playerId, [field]: value }, field === 'role' ? 'Rolle gespeichert.' : 'Gespeichert.');
+  if (team.page === 'squad') [...document.querySelectorAll('#teamBody [data-member]')].find(b => b.dataset.member === playerId && b.dataset.field === field && b.dataset.value === value)?.focus({ preventScroll: true });
 }
 
 // --- Mannschaft anlegen oder bearbeiten ---
@@ -1338,26 +1369,34 @@ function teamFormHtml(d) {
   const t = d ? d.team : {};
   const canRename = isNew || d.isAdmin;
   const field = (id, label, value, attrs = '') => `<label class="team-field"><span>${label}</span><input id="${id}" value="${esc(value || '')}" ${attrs}></label>`;
-  return `<section class="team-form">
-      <h3 class="team-sub">${isNew ? 'Neue Mannschaft' : 'Mannschaft bearbeiten'}</h3>
+  const history = s.nuligaHistoryUrls || [];
+  return `<h3 class="team-title">${isNew ? 'Neue Mannschaft' : esc(t.name)}</h3>
+    <section class="team-form team-block">
+      ${isNew ? '' : '<h3 class="team-sub">Allgemein</h3>'}
       ${field('teamFormName', 'Name', t.name, `maxlength="60" ${canRename ? '' : 'disabled'} placeholder="SV Union Lohne 2"`)}
       ${canRename ? '' : '<p class="settings-note">Den Namen ändert ein Admin.</p>'}
-      ${field('teamFormLeague', 'Liga', t.league, 'maxlength="60" placeholder="Bezirksliga"')}
-      ${isNew ? '' : `
-      ${field('teamFormSeason', 'Saison', s.leagueSeasonId, 'maxlength="7" placeholder="2026-27"')}
-      ${field('teamFormNuliga', 'nuLiga-Link der Staffel', s.nuligaUrl, 'type="url" placeholder="https://…liga.nu/…groupPage?…"')}
-      ${field('teamFormNuligaName', 'Name in nuLiga', s.nuligaTeamName, 'maxlength="60" placeholder="SV Union Lohne 1"')}
-      <label class="team-field"><span>nuLiga-Links früherer Saisons (für die Spielstärke, einer pro Zeile)</span>
-        <textarea id="teamFormHistory" rows="3" placeholder="https://…liga.nu/…groupPage?…">${esc((s.nuligaHistoryUrls || []).join('\n'))}</textarea></label>
-      ${field('teamFormWhatsapp', 'WhatsApp-Gruppe (Einladungslink)', d.whatsappGroupUrl, 'type="url" placeholder="https://chat.whatsapp.com/…"')}
-      <p class="settings-note">Den WhatsApp-Link sieht nur der Kader.</p>
+      ${isNew ? field('teamFormLeague', 'Liga', t.league, 'maxlength="60" placeholder="Bezirksliga"') : `
+      <div class="team-form-row">
+        ${field('teamFormLeague', 'Liga', t.league, 'maxlength="60" placeholder="Bezirksliga"')}
+        ${field('teamFormSeason', 'Saison', s.leagueSeasonId, 'maxlength="7" placeholder="2026-27"')}
+      </div>
       <div class="team-form-row">
         ${field('teamFormMinMen', 'Mindestens Herren', t.minMen, 'type="number" min="0" max="8" inputmode="numeric"')}
         ${field('teamFormMinWomen', 'Mindestens Damen', t.minWomen, 'type="number" min="0" max="8" inputmode="numeric"')}
-      </div>`}
-      <div class="action-buttons"><button class="btn btn-primary" id="${isNew ? 'teamCreateBtn' : 'teamSettingsSaveBtn'}">${isNew ? 'Anlegen' : 'Speichern'}</button></div>
-      ${!isNew && d.isAdmin ? '<button class="team-link team-danger" id="teamRetireBtn">Mannschaft stilllegen</button><p class="settings-note">Stilllegen löscht nichts. Spieltage, Aufstellungen und Spielpraxis bleiben erhalten.</p>' : ''}
-    </section>`;
+      </div>
+      ${field('teamFormWhatsapp', 'WhatsApp-Gruppe', d.whatsappGroupUrl, 'type="url" placeholder="https://chat.whatsapp.com/…"')}
+      <p class="settings-note">Den Link sieht nur der Kader.</p>
+    </section>
+    <section class="team-form team-block">
+      <h3 class="team-sub">nuLiga</h3>
+      ${field('teamFormNuliga', 'Link der Staffel', s.nuligaUrl, 'type="url" placeholder="https://…liga.nu/…groupPage?…"')}
+      ${field('teamFormNuligaName', 'Name in nuLiga', s.nuligaTeamName, 'maxlength="60" placeholder="SV Union Lohne 1"')}
+      <label class="team-field"><span>Links früherer Saisons, einer pro Zeile</span>
+        <textarea id="teamFormHistory" rows="${Math.max(2, history.length + 1)}" placeholder="https://…liga.nu/…groupPage?…">${esc(history.join('\n'))}</textarea></label>
+      <p class="settings-note">Frühere Saisons helfen bei der Spielstärke.</p>`}
+      <button class="btn btn-primary btn-wide" id="${isNew ? 'teamCreateBtn' : 'teamSettingsSaveBtn'}">${isNew ? 'Anlegen' : 'Speichern'}</button>
+    </section>
+    ${!isNew && d.isAdmin ? '<div class="team-block"><button class="team-link team-danger" id="teamRetireBtn">Mannschaft stilllegen</button><p class="team-note">Nur Admins. Gelöscht wird nichts.</p></div>' : ''}`;
 }
 
 // --- Übernahme aus der Google-Tabelle „Spieltagsplanung“ (nur Admins, einmalig) ---
@@ -1420,23 +1459,6 @@ async function runImport(dryRun) {
 function formValue(id) {
   const el = document.getElementById(id);
   return el ? el.value.trim() : undefined;
-}
-
-function strengthToolsHtml() {
-  const d = team.data;
-  if (!(d.members || []).length) return '';
-  const when = d.strengthComputedAt
-    ? `Zuletzt berechnet am ${new Date(d.strengthComputedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr.`
-    : 'Noch nicht berechnet.';
-  return `<section class="team-block"><h3 class="team-sub">Spielstärke aus nuLiga ${teamInfo('Strength','Spielstärke berechnen','Schätzt Stufen von 1 bis 5 und wertet die Paarungen aus. Deine eigenen Stufen bleiben erhalten. Du findest beides unter „Team“. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</h3>
-      ${d.modelIncomplete ? '<p role="alert">Berechnung unterbrochen. Bitte neu berechnen.</p>' : ''}
-      <p class="team-note">${esc(when)}</p>
-      ${(d.aliases || []).map(a => `<label class="team-field">${esc(a.label)}
-        <select data-alias="${esc(a.key)}"><option value="">Nicht werten</option>
-          ${d.members.map(m=>`<option value="${esc(m.playerId)}" ${m.playerId===a.playerId?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`).join('')}
-      ${d.aliases?.length ? '<p>Abweichende Namen prüfen. Die nächste Berechnung speichert deine Auswahl.</p>' : ''}
-      <button class="btn btn-secondary btn-wide" id="teamStrengthBtn">Aus nuLiga berechnen</button>
-    </section>`;
 }
 
 // --- Spieltag (Detail) ---
@@ -1759,7 +1781,8 @@ const timesText = n => ({ 2: 'zweimal', 3: 'dreimal' })[n] || n + '-mal';
 const answerOf = (md, id) => (md.availability || []).find(a => a.playerId === id)?.answer || '';
 const waitingText = id => `zuletzt ${timesText(practiceOf(id).waiting)} zugesagt, nicht gespielt`;
 const isWaiting = id => (practiceOf(id).waiting || 0) >= WATCH_FROM;
-const teamFace = id => `<span aria-hidden="true">${avatarHtml({ playerId: id, name: memberName(id), initials: nameInitials(memberName(id)) })}</span>`;
+const teamFaceOf = m => `<span aria-hidden="true">${avatarHtml({ playerId: m.playerId, name: m.name, initials: nameInitials(m.name) })}</span>`;
+const teamFace = id => teamFaceOf({ playerId: id, name: memberName(id) });
 
 // Zugesagt, aber am ganzen Spieltag noch ohne Spiel. Wer zuletzt gewartet hat, steht vorn.
 function benchOf(md) {
@@ -2415,6 +2438,7 @@ document.addEventListener('click', async event => {
   }
   if (t.dataset.teamOpen) return openTeamPage('md:' + t.dataset.teamOpen, team.data.canPlan && t.classList.contains('team-more') ? 'edit' : 'info');
   if (t.dataset.teamLevel) return saveLevel(t);
+  if (t.dataset.member) return saveMember(t);
   if (t.dataset.teamPage) {
     if (t.dataset.teamPage === 'pairs') team.pairOpen = t.dataset.pair || null;
     return openTeamPage(t.dataset.teamPage);
@@ -2438,6 +2462,7 @@ document.addEventListener('click', async event => {
   if (t.dataset.teamRemove) {
     if (!(await askInPage(`${memberName(t.dataset.teamRemove)} aus dem Kader nehmen? Die Spiele bleiben in der Statistik.`, 'Aus dem Kader nehmen'))) return;
     await teamSave('saveTeamMember', { teamId: team.teamId, playerId: t.dataset.teamRemove, active: false }, 'Aus dem Kader genommen.');
+    team.memberOpen = null;
     return;
   }
   if (t.dataset.teamReadd) {
@@ -2482,10 +2507,11 @@ document.addEventListener('click', async event => {
     team.editOpen = md.matchdayId;
     return teamSave('updateMatchday', { matchdayId: md.matchdayId, version: md.version, canceled: cancel }, cancel ? 'Abgesagt.' : 'Wieder geplant.');
   }
-  if (t.id === 'teamStrengthBtn') {
-    const title = t.textContent;
+  if (t.id === 'teamStrengthBtn' || t.hasAttribute('data-strength')) {
+    const label = t.querySelector('small') || t;
+    const title = label.textContent;
     t.disabled = true;
-    t.textContent = 'Berechne …';
+    label.textContent = 'Berechne …';
     const aliases = Object.fromEntries([...root.querySelectorAll('[data-alias]')].map(el=>[el.dataset.alias,el.value]));
     const scope = team.scope;
     const r = await teamSave('computeTeamStrength', { teamId: team.teamId,aliases }, null);
@@ -2494,7 +2520,7 @@ document.addEventListener('click', async event => {
       renderTeam();
     }
     t.disabled = false;
-    t.textContent = title;
+    label.textContent = title;
     if (r) {
       const extra = r.notInSquad && r.notInSquad.length ? ` Nicht im Kader: ${r.notInSquad.join(', ')}.` : '';
       showToast(`Berechnet aus ${r.games} Spielen von ${r.persons} Personen (${r.seasons} ${r.seasons === 1 ? 'Saison' : 'Saisons'}).${extra}`, 7000);
@@ -2650,10 +2676,12 @@ document.addEventListener('click', async event => {
   }
 });
 
-// Ein geöffnetes Paar bleibt offen, wenn die Seite neu gezeichnet wird
+// Ein geöffnetes Paar oder Mitglied bleibt offen, wenn die Seite neu gezeichnet wird
 document.addEventListener('toggle', event => {
   const key = event.target.dataset?.pairRow;
   if (key && event.target.isConnected && (event.target.open || team.pairOpen === key)) team.pairOpen = event.target.open ? key : null;
+  const id = event.target.dataset?.memberRow;
+  if (id && event.target.isConnected && (event.target.open || team.memberOpen === id)) team.memberOpen = event.target.open ? id : null;
 }, true);
 
 document.addEventListener('change', event => {
@@ -2668,22 +2696,16 @@ document.addEventListener('change', event => {
   }
   if (el.dataset.teamRank) {
     const typed = el.value.trim();
-    if (!el.validity.valid || (typed && !/^\d+$/.test(typed))) return showToast(ERROR_MESSAGES.INVALID_RANK);
-    teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamRank, rank: typed ? Number(typed) : '' }, 'Ranglistenplatz gespeichert.');
+    // Abgelehnt: das Feld zeigt wieder den gespeicherten Platz
+    const undo = () => { if (el.isConnected) el.value = team.data?.members?.find(m => m.playerId === el.dataset.teamRank)?.rank || ''; };
+    if (!el.validity.valid || (typed && !/^\d+$/.test(typed))) { undo(); return showToast(ERROR_MESSAGES.INVALID_RANK); }
+    teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamRank, rank: typed ? Number(typed) : '' }, 'Ranglistenplatz gespeichert.').then(saved => { if (!saved) undo(); });
     return;
   }
   if (el.dataset.teamImportName !== undefined) {
     if (el.value) team.importNames[el.dataset.teamImportName] = el.value;
     else delete team.importNames[el.dataset.teamImportName];
     renderTeam();
-    return;
-  }
-  if (el.dataset.teamCat) {
-    teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamCat, category: el.value }, 'Gespeichert.');
-    return;
-  }
-  if (el.dataset.teamRole) {
-    teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamRole, role: el.value }, 'Rolle gespeichert.');
     return;
   }
 });
