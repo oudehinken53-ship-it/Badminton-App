@@ -79,7 +79,7 @@ const TEAM_STATE_TEXT = {
   CONFIRMED: 'Gespielt'
 };
 
-// page: null Übersicht, 'md:<id>' Spieltag, 'person:<id>' eine Person, 'pairs' Doppel und Mixed, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
+// page: null Übersicht, 'md:<id>' Spieltag, 'person:<id>' eine Person, 'pairs' Doppel und Mixed, 'wishes' eigene Partnerwünsche, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
 const team = { scope: {}, teams: null, canCreate: false, teamId: null, data: null, page: null, section: 'days', candidates: null, fixtureIdx: 0, draft: null,
   importPreview: null, importNames: {}, importTab: '2026/2027' };
 
@@ -94,12 +94,12 @@ function resetPartnerPanel() {
   document.getElementById('partnerBody').replaceChildren();
 }
 
-async function loadPartnerPanel(requested) {
+async function loadPartnerPanel(requested, page = null) {
   const panel = document.getElementById('partnerBox');
-  const body = document.getElementById('partnerBody');
+  const body = page || document.getElementById('partnerBody');
   const me = state.currentUser?.playerId;
   const ticket = partnerTicket = {};
-  const current = () => partnerTicket === ticket && me === state.currentUser?.playerId && panel.open && !panel.hidden;
+  const current = () => partnerTicket === ticket && me === state.currentUser?.playerId && (page ? page.isConnected : panel.open && !panel.hidden);
   body.textContent = 'Kader wird geladen …';
   try {
     const list = (await callApi('listTeams')).teams.filter(t=>t.active && t.isMember);
@@ -109,17 +109,17 @@ async function loadPartnerPanel(requested) {
     const data = await callApi('getTeamOverview',{teamId:selected.teamId,view:'partners'});
     if (!current()) return;
     if (!data.isMember) { body.textContent = 'Kein aktiver Kaderplatz.'; return; }
-    const labels = ['Nicht bewertet','1 · Andere Paarung bevorzugt','2 · Eher schwierig','3 · Neutral','4 · Gerne','5 · Sehr gerne'];
-    body.innerHTML = `<label class="field-label">Mannschaft<select id="partnerTeam" class="field">${list.map(t=>
-      `<option value="${esc(t.teamId)}" ${t===selected?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
-      <p>Mit wem spielst du gerne Doppel oder Mixed? Die Angabe ist freiwillig. Jede Auswahl wird direkt gespeichert. „Nicht bewertet“ entfernt sie.</p>
-      <p class="settings-note">Nur du siehst deine Einzelangaben in der App. Wenn beide antworten, sehen unbeteiligte Planer eine gemeinsame Tendenz. Die Angaben verändern weder Spielstärke noch Aufstellung.</p>
-      ${data.members.filter(m=>m.playerId!==me).map(m=>{
+    const labels = ['Nicht bewertet','Lieber andere Paarung','Eher schwierig','Neutral','Gerne','Sehr gerne'];
+    body.innerHTML = `${page ? '' : `<label class="field-label">Mannschaft<select id="partnerTeam" class="field">${list.map(t=>
+      `<option value="${esc(t.teamId)}" ${t===selected?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`}
+      <p class="team-note">${page ? '' : 'Mit wem spielst du gern Doppel oder Mixed? '}Freiwillig. Deine Angaben siehst in der App nur du. Antwortet die andere Person auch, sehen Planer eine gemeinsame Tendenz.</p>
+      <div class="orga-rows">${data.members.filter(m=>m.playerId!==me).map(m=>{
         const old=data.myPartners?.find(p=>p.partnerId===m.playerId);
-        return `<label class="field-label">${esc(m.name)}<select class="field" data-preference-id="${esc(m.playerId)}" data-version="${old?.version || 0}">
+        return `<label class="person-row team-wish">${avatarHtml({ playerId: m.playerId, name: m.name, initials: nameInitials(m.name) })}<span class="person-name">${esc(m.name)}</span><select class="field" data-preference-id="${esc(m.playerId)}" data-version="${old?.version || 0}">
           ${labels.map((s,i)=>`<option value="${i}" ${old?.level===i?'selected':''}>${s}</option>`).join('')}</select></label>`;
-      }).join('')}<p id="partnerFeedback" role="status"></p>`;
-    body.querySelector('#partnerTeam').onchange = e=>loadPartnerPanel(e.target.value);
+      }).join('')}</div><p id="partnerFeedback" role="status"></p>
+      <p class="team-note">Jede Auswahl wird sofort gespeichert. Sie ändert weder Spielstärke noch Aufstellung.</p>`;
+    if (!page) body.querySelector('#partnerTeam').onchange = e=>loadPartnerPanel(e.target.value);
     for (const select of body.querySelectorAll('[data-preference-id]')) select.onchange = async () => {
       if (!current()) return;
       const feedback = body.querySelector('#partnerFeedback');
@@ -605,6 +605,14 @@ function renderTeam() {
   const md = team.page && team.page.startsWith('md:') && team.data.matchdays.find(m => m.matchdayId === team.page.substring(3));
   const bus = document.querySelector('.team-bus-note');
   if (bus) bus.hidden = !(md || (!team.page && (!team.section || team.section === 'days') && nextMatchday()))?.fixtures?.some(f => !f.home);
+  if (team.page === 'wishes' && team.data.isMember) {
+    // Eine offene Auswahl bleibt stehen, wenn die Seite im Hintergrund neu gezeichnet wird
+    if (document.getElementById('teamWishes')?.dataset.team === team.teamId) return;
+    document.getElementById('partnerBox').open = false; // dasselbe Formular nicht doppelt
+    body.innerHTML = `<button class="orga-back" data-team-back>${ico('back')} Team</button><h3 class="team-title">Mit wem spielst du gern?</h3><div id="teamWishes" data-team="${esc(team.teamId)}" aria-live="polite"></div>`;
+    loadPartnerPanel(team.teamId, document.getElementById('teamWishes'));
+    return;
+  }
   if (md) body.innerHTML = matchdayPageHtml(md);
   else if (team.page === 'pairs' && team.data.canPlan) {
     body.innerHTML = pairsPageHtml();
@@ -847,6 +855,8 @@ function teamDaysHtml() {
   // Der Ergebnisbeitrag nur in den ersten Tagen oben, danach noch auf der Seite des Spieltags
   parts.push(...archive.filter(m => m !== next && m.date >= addDays(berlinToday(), -3) && postLinkHtml(m)).map(m =>
     `<div class="team-post-top"><strong>Spieltag vom ${dateHtml(m.date, true)}</strong>${postLinkHtml(m)}</div>`));
+  // Wer einspringen soll, sieht das vor allem anderen
+  parts.push(...d.matchdays.map(askHtml));
   parts.push(next ? matchdayCardHtml(next, true) : '<p class="settings-note">Kein Spieltag geplant.</p>');
   if (rest.length) {
     parts.push(`<h3 class="team-group">Weitere Spieltage</h3><ul class="team-list">${rest.map(matchdayRowHtml).join('')}</ul>`);
@@ -876,6 +886,7 @@ function seasonOf(playerId) {
   return { days, played: played.length, yes: played.length + done.filter(m => days[m.matchdayId] === 'YES').length, last: played.at(-1) || null };
 }
 
+const wishLink = () => team.data.isMember ? `<button type="button" class="team-pick-row" data-team-page="wishes"><span class="person-name">Mit wem spielst du gern?<small>Deine Wünsche für Doppel und Mixed</small></span>${ico('chev')}</button>` : '';
 const isAway = id => practiceOf(id).away === true && !isWaiting(id);
 const personLink = (id, note) => `<button type="button" class="team-pick-row" data-team-page="person:${esc(id)}">${teamFace(id)}<span class="person-name">${esc(memberName(id))}<small>${note}</small></span>${ico('chev')}</button>`;
 
@@ -888,7 +899,7 @@ function teamPeopleHtml() {
       const list = members.filter(m => m.category === cat);
       return list.length ? `<section class="team-block"><h3 class="team-sub">${cat === 'M' ? 'Herren' : 'Damen'}</h3>
         <ul class="team-people">${list.map(m => `<li>${teamFace(m.playerId)}<span>${esc(m.name)}</span>${TEAM_ROLE[m.role] ? `<small>${TEAM_ROLE[m.role]}</small>` : ''}</li>`).join('')}</ul></section>` : '';
-    }).join('') || '<p class="settings-note">Noch niemand im Kader.</p>';
+    }).join('') + (members.length ? `<div class="orga-rows team-more-rows">${wishLink()}</div>` : '<p class="settings-note">Noch niemand im Kader.</p>');
   }
   const watch = members.filter(m => isWaiting(m.playerId)).sort((a, b) => practiceOf(b.playerId).waiting - practiceOf(a.playerId).waiting);
   const away = members.filter(m => isAway(m.playerId));
@@ -911,7 +922,7 @@ function teamPeopleHtml() {
         return `<li><button type="button" data-team-page="person:${esc(m.playerId)}">${teamFace(m.playerId)}<span>${esc(m.name)}</span>${text ? `<small>${text}</small>` : ''}</button></li>`;
       }).join('')}</ul></section>` : '') + `<div class="orga-rows team-more-rows">
       <button type="button" class="team-pick-row" data-team-page="pairs"><span class="person-name">Doppel und Mixed<small>Bilanz der Paare und gemeinsame Wünsche</small></span>${ico('chev')}</button>
-      <button type="button" class="team-pick-row" data-team-page="squad"><span class="person-name">Kader bearbeiten<small>${howMany(members.length, 'Person', 'Personen')}${captains.length ? ', geführt von ' + esc(captains.join(' und ')) : ''}</small></span>${ico('chev')}</button>
+      <button type="button" class="team-pick-row" data-team-page="squad"><span class="person-name">Kader bearbeiten<small>${howMany(members.length, 'Person', 'Personen')}${captains.length ? ', geführt von ' + esc(captains.join(' und ')) : ''}</small></span>${ico('chev')}</button>${wishLink()}
     </div>`;
 }
 
@@ -1048,7 +1059,7 @@ function matchdayRowHtml(md) {
   return `<li><button class="matchday-row" data-team-open="${esc(md.matchdayId)}">
       <span class="matchday-when"><strong>${dateHtml(md.date)}</strong>${md.number ? `<small>${esc(md.number)}. Spieltag</small>` : ''}${md.rescheduled ? '<small>verlegt</small>' : ''}</span>
       <span class="matchday-what">${esc(md.fixtures.map(f => f.opponent).join(' · ') || 'Begegnungen folgen')}<small>${esc(status)}</small></span>
-      ${md.request?.mine && md.request.status === 'PENDING' ? '<strong>Ersatzanfrage</strong>' : mine}
+      ${md.request?.mine && md.request.status === 'PENDING' ? '<strong>Ersatzanfrage</strong>' : mine || (md.mine && md.status === 'PLANNED' && md.date >= berlinToday() && ['OPEN','DRAFT'].includes(md.lineupState) ? '<small>Kannst du?</small>' : '')}
     </button></li>`;
 }
 
@@ -1056,8 +1067,31 @@ function requestsFor(md) {
   return md.requests || (md.request ? [md.request] : []);
 }
 
+const isOpenAsk = r => r.mine && r.status === 'PENDING' && Date.parse(r.deadline) > Date.now();
+
+// „Kannst du einspringen?“ mit Spiel, Partner und Frist
+function askHtml(md) {
+  return requestsFor(md).filter(isOpenAsk).map(r => {
+    const f = md.fixtures.find(v => v.fixtureId === r.fixtureId);
+    if (!f) return '';
+    const [slot, n] = r.key.split(':');
+    const def = team.data.slots.find(s => s.slot === slot);
+    const places = (f.lineup || []).filter(l => l.slot === slot);
+    const absent = places.find(l => String(l.position) === n && l.playerId !== r.playerId);
+    const partner = places.find(l => String(l.position) !== n);
+    const until = new Date(r.deadline).toLocaleString('de-DE',{timeZone:'Europe/Berlin',weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).replace(/ /g, '\u00a0');
+    return `<article class="session-card team-card team-ask" data-request-day="${esc(md.matchdayId)}" data-request-id="${esc(r.requestId)}">
+      <h3 class="team-sub">Kannst du einspringen?</h3>
+      <div class="person-row">${partner ? teamFace(partner.playerId) : ''}<span class="person-name"><b>${esc(slotLabel(def))}${partner ? ' mit ' + esc(partner.name || memberName(partner.playerId)) : ''}</b>
+        <small>${dateHtml(md.date)}${f.start ? ', ' + esc(f.start) : ''} ${f.home ? 'gegen' : 'bei'} ${esc(f.opponent)}</small></span></div>
+      <p>${absent ? esc(absent.name || memberName(absent.playerId)) + ' fällt aus. ' : ''}Antworte bitte bis ${until}.</p>
+      <div class="team-answers"><button class="btn btn-primary" data-reply="YES">Ja, ich mache es</button><button class="btn btn-secondary" data-reply="NO">Nein</button></div>
+    </article>`;
+  }).join('');
+}
+
 function requestHtml(md, editor = false) {
-  return requestsFor(md).map(r => {
+  return requestsFor(md).filter(r => editor || !isOpenAsk(r)).map(r => {
     const f = md.fixtures.find(v => v.fixtureId === r.fixtureId);
     if (!f) return '';
     const game = team.data.slots.find(s => s.slot === r.key.split(':')[0]).name;
@@ -1068,7 +1102,7 @@ function requestHtml(md, editor = false) {
       <button class="btn btn-secondary" data-reply="NO">Anfrage ablehnen</button>` : '';
     const accepted = r.status === 'ACCEPTED';
     const name = esc(memberName(r.playerId));
-    const status = accepted ? (r.mine ? 'Du hast zugesagt · Einsatz noch offen' : name + ' hat zugesagt') :
+    const status = accepted ? (r.mine ? 'Danke, du hast zugesagt. Die Mannschaftsführung trägt dich noch ein.' : name + ' hat zugesagt') :
       open ? (r.mine ? 'Antwort' : name + ' · Antwort') + ' bis ' + until :
       r.status === 'EXHAUSTED' ? 'Kein Ersatz gefunden · bitte direkt nachfragen' : 'Frist abgelaufen · nächster Versandlauf steht aus';
     const here = editor && team.draft?.fixtureId === f.fixtureId;
@@ -1098,12 +1132,53 @@ function requestControls(md,key) {
     <button class="team-link" data-start-request="${key}" ${options.some(m=>m.pushReady) ? '' : 'disabled'}>Anfragen freigeben</button></details>`;
 }
 
+// Meine Spiele je Begegnung, mit Partner. Fällt der Partner aus, steht das dabei.
+function myGamesHtml(md) {
+  const me = state.currentUser.playerId;
+  return md.fixtures.map(f => {
+    const mine = inLineupOrder(team.data.slots).filter(s => (f.lineup || []).some(l => l.slot === s.slot && l.playerId === me));
+    const rows = mine.map(s => {
+      const partner = f.lineup.find(l => l.slot === s.slot && l.playerId !== me);
+      const gone = partner && answerOf(md, partner.playerId) === 'NO';
+      const name = partner ? esc(partner.name || memberName(partner.playerId)) : '';
+      const note = s.places.length < 2 ? 'Einzel' : !partner ? 'Partner noch offen' : gone && md.lineupState !== 'CONFIRMED' ? name + ' fällt aus, Partner wird gesucht' : 'mit ' + name;
+      return `<li class="person-row">${partner && !gone ? teamFace(partner.playerId) : '<span class="team-noface"></span>'}<span class="person-name">${esc(slotLabel(s))}<small>${note}</small></span></li>`;
+    }).join('');
+    return `<div class="team-mine"><p><b>${f.start ? esc(f.start) + ' ' : ''}${f.home ? 'gegen' : 'bei'} ${esc(f.opponent)}</b>${f.result ? ` <strong>${esc(f.result)}</strong>` : ''}</p>${rows ? `<ul>${rows}</ul>` : '<p class="team-note">Hier spielst du nicht.</p>'}</div>`;
+  }).join('');
+}
+
+// Wer nicht aufgestellt ist, gehört sichtbar dazu
+function withoutGameHtml(md) {
+  const me = state.currentUser.playerId;
+  const yes = md.mine.answer === 'YES', no = md.mine.answer === 'NO';
+  const first = memberName(me).split(' ')[0];
+  return `<div class="person-row team-benched">${teamFace(me)}<span class="person-name"><b>${no ? 'Diesmal ohne dich' : 'Diesmal ohne Spiel, ' + esc(first)}</b><small>${yes ? 'Danke für deine Zusage.' : no ? 'Du hast für diesen Tag abgesagt.' : 'Du hattest nicht geantwortet.'}</small></span></div>
+    <p>${no ? 'Falls es doch passt: Komm gern zum Anfeuern.' : 'Du gehörst zum Team, auch wenn du diesmal nicht aufgestellt bist. Komm gern mit.'}</p>
+    <p class="team-question">Kommst du mit?</p>${tripButtonsHtml(md)}`;
+}
+
+// Gesichter statt Zahlen: wer schon kann, wer spielt oder wer mitkommt
+function cardFacesHtml(md, published) {
+  if (md.status !== 'PLANNED' || !(team.data.members || []).length) return '';
+  const known = new Set(team.data.members.map(m => m.playerId));
+  const said = (md.availability || []).filter(a => known.has(a.playerId));
+  const yes = said.filter(a => a.answer === 'YES').map(a => a.playerId);
+  const playing = [...new Set(md.fixtures.flatMap(f => (f.lineup || []).map(l => l.playerId)))]
+    .filter(id => known.has(id) && !said.some(a => a.playerId === id && a.answer === 'NO'));
+  const coming = said.filter(a => a.joinsTrip === 'YES' && !playing.includes(a.playerId)).map(a => a.playerId);
+  const block = (title, ids) => ids.length ? `<div class="team-with"><p class="team-group">${title}</p><ul class="team-people">${ids.map(id => `<li>${teamFace(id)}<span>${esc(memberName(id))}</span></li>`).join('')}</ul></div>` : '';
+  if (!published) return block(yes.length === 1 ? '1 Person kann schon' : `${yes.length} können schon`, yes);
+  return block(playing.includes(state.currentUser.playerId) ? 'Wir spielen zusammen' : 'Es spielen', playing) + block('Kommen mit', coming);
+}
+
 function matchdayCardHtml(md, withOpen) {
   const published = md.lineupState === 'PUBLISHED' || md.lineupState === 'CONFIRMED';
   const past = md.date < berlinToday();
   const closed = md.status === 'CANCELED' || md.lineupState === 'CONFIRMED';
   // Grüner Rand wie auf der Startseite: nur für die eigene Zusage zu einem Spieltag, der stattfindet
   const saidYes = md.status === 'PLANNED' && md.mine?.answer === 'YES';
+  const plays = published && md.status === 'PLANNED' && md.mine && myGames(md).length > 0;
   let action = '';
   if (md.status === 'MOVED') {
     action = '<p class="team-note">Verschoben · nur zur Ansicht</p>';
@@ -1111,37 +1186,34 @@ function matchdayCardHtml(md, withOpen) {
     action = '<p class="team-note">Dieser Spieltag ist abgesagt.</p>';
   } else if (md.mine && !published && !past) {
     action = `
-      <p class="team-question">Hättest du Zeit? ${teamInfo('Day','Vorabfrage','Deine Antwort gilt für den ganzen Spieltag. Du kannst sie später ändern.')}</p>
+      <p class="team-question">Kannst du? ${teamInfo('Day','Vorabfrage','Deine Antwort gilt für den ganzen Spieltag. Du kannst sie später ändern.')}</p>
       ${answerButtonsHtml(md)}
-      <p class="team-note">Unverbindlich · Besprechung ${dateHtml(md.meetingDate)}</p>`;
+      <p class="team-note">Noch unverbindlich. Aufgestellt wird am ${dateHtml(md.meetingDate)}</p>`;
   } else if (md.mine && published && !closed && !past) {
-    const games = myGames(md);
-    action = games.length
-      ? md.mine.answer === 'NO'
-        ? '<p class="team-msg" role="status">Absage gespeichert · Ersatz offen. Bitte auch die Mannschaftsführung kontaktieren.</p>'
-        : `<p class="team-playing">Du spielst: ${games.map(esc).join(', ')}</p>
-          <button class="team-link team-danger" data-team-answer="NO" data-dropout="1" data-md="${esc(md.matchdayId)}">Ich falle aus</button>`
-      : requestsFor(md).some(r => r.mine) ? '' : planLabel(md) === 'Vorläufig veröffentlicht' ? '<p>Die Aufstellung ist noch offen. Du bist derzeit nicht eingeteilt.</p>' : `<p class="team-note">Diesmal nicht aufgestellt. ${teamInfo('Trip','Mitfahren','Mitfahren und anfeuern ist willkommen.')}</p>
-         <p class="team-question">Ich fahre mit</p>${tripButtonsHtml(md)}`;
+    const cancel = `<button class="team-link team-danger" data-team-answer="NO" data-dropout="1" data-md="${esc(md.matchdayId)}">Ich falle aus</button>`;
+    if (plays) action = md.mine.answer === 'NO'
+      ? '<p class="team-msg" role="status">Absage gespeichert · Ersatz offen. Bitte auch die Mannschaftsführung kontaktieren.</p>' : cancel;
+    else if (!requestsFor(md).some(r => r.mine)) action = planLabel(md) === 'Vorläufig veröffentlicht'
+      ? '<p>Die Aufstellung ist noch nicht fertig. Du bist bisher nicht eingeteilt.</p>' : withoutGameHtml(md);
   }
   return `
     <article class="session-card team-card${saidYes ? ' confirmed' : ''}">
       <p class="team-card-top">
-        <span>${md.number ? esc(md.number) + '. Spieltag' : 'Spieltag'}${md.rescheduled ? ' · verlegtes Spiel' : ''}</span>
+        <span>${plays && md.mine.answer !== 'NO' && !past && !closed ? '<b class="team-playing">Du spielst</b> · ' : ''}${md.number ? esc(md.number) + '. Spieltag' : 'Spieltag'}${md.rescheduled ? ' · verlegtes Spiel' : ''}</span>
         <span>${esc(planLabel(md))}</span>
       </p>
       <h3 class="team-date">${dateHtml(md.date, true)}</h3>
       ${venueLine(md) ? `<p class="team-venue">${esc(venueLine(md))}</p>` : ''}
-      <ul class="team-fixtures">${md.fixtures.map(f => `
+      ${plays ? myGamesHtml(md) : `<ul class="team-fixtures">${md.fixtures.map(f => `
         <li><span>${esc(f.start || '')}</span><span>${f.home ? 'gegen' : 'bei'} ${esc(f.opponent)}</span>${f.result ? `<strong>${esc(f.result)}</strong>` : ''}</li>`).join('')}
-      </ul>
+      </ul>`}
       ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${dateHtml(md.replayFrom, true)} · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
       ${resultProposalsHtml(md)}
       ${postLinkHtml(md)}
-      ${requestHtml(md)}
+      ${withOpen ? '' : askHtml(md)}${requestHtml(md)}
       ${action}
-      ${published ? lineupReadHtml(md) : ''}
-      ${withOpen && (team.data.canPlan || team.data.isMember || md.availability) ? `<button class="team-more" data-team-open="${esc(md.matchdayId)}">${team.data.canPlan ? 'Planen' : 'Wer hätte Zeit'}</button>` : ''}
+      ${withOpen ? cardFacesHtml(md, published) : published ? lineupReadHtml(md) : ''}
+      ${withOpen && (team.data.canPlan || team.data.isMember || md.availability) ? `<button class="team-more" data-team-open="${esc(md.matchdayId)}">${team.data.canPlan ? 'Planen' : published ? 'Ganze Aufstellung ansehen' : 'Alle Antworten'}</button>` : ''}
     </article>`;
 }
 
@@ -1180,13 +1252,13 @@ function postLinkHtml(md) {
 
 function answerButtonsHtml(md) {
   const current = md.mine ? md.mine.answer : '';
-  return `<div class="team-answers" role="group" aria-label="Hättest du Zeit?">${Object.keys(TEAM_ANSWERS).map(a =>
+  return `<div class="team-answers" role="group" aria-label="Kannst du?">${Object.keys(TEAM_ANSWERS).map(a =>
     `<button class="btn team-answer${chosenAnswer(a, current)}" aria-pressed="${current === a}" data-team-answer="${a}" data-md="${esc(md.matchdayId)}">${TEAM_ANSWERS[a]}</button>`).join('')}</div>`;
 }
 
 function tripButtonsHtml(md) {
   const current = md.mine ? md.mine.joinsTrip : '';
-  return `<div class="team-answers" role="group" aria-label="Ich fahre mit">${[['YES', 'Ja'], ['NO', 'Nein']].map(([v, label]) =>
+  return `<div class="team-answers" role="group" aria-label="Kommst du mit?">${[['YES', 'Ja, gern'], ['NO', 'Nein']].map(([v, label]) =>
     `<button class="btn team-answer${chosenAnswer(v, current)}" aria-pressed="${current === v}" data-team-trip="${v}" data-md="${esc(md.matchdayId)}">${label}</button>`).join('')}</div>`;
 }
 
@@ -1571,7 +1643,7 @@ function availabilityHtml(md) {
           ${Object.keys(TEAM_ANSWERS).map(v=>`<button type="button" class="team-answer${chosenAnswer(v, a)}" aria-pressed="${a===v}" aria-label="${esc(m.name)}: ${TEAM_ANSWERS[v]}" data-team-for="${esc(m.playerId)}" data-md="${esc(md.matchdayId)}" value="${v}" ${team.saving?'disabled':''}>${TEAM_ANSWERS[v]}</button>`).join('')}
         </div>`
       : a ? answerTag(a) : '<span class="team-tag">keine Antwort</span>';
-    return `<li><span>${esc(m.name)}${stale ? `<small class="team-error">Gespeichert: ${TEAM_ANSWERS[saved?.answer] || 'offen'}</small>` : edit ? ' <small>geändert</small>' : ''}${trip(m.playerId) ? ' <small>fährt mit</small>' : ''}</span>${control}</li>`;
+    return `<li><span>${esc(m.name)}${stale ? `<small class="team-error">Gespeichert: ${TEAM_ANSWERS[saved?.answer] || 'offen'}</small>` : edit ? ' <small>geändert</small>' : ''}${trip(m.playerId) ? ' <small>kommt mit</small>' : ''}</span>${control}</li>`;
   };
   return `<section class="team-avail">
       <h3 class="team-sub">${men+women} von ${members.length} zugesagt ${canEdit ? teamInfo('Answers','Antworten','Tippe auf Ja oder Nein. Erneutes Tippen nimmt eine Änderung zurück. Erst „Antworten speichern“ überträgt die Auswahl für den ganzen Spieltag.') : ''}</h3>
@@ -2451,7 +2523,7 @@ document.addEventListener('click', async event => {
     return saveTeamAnswer({ matchdayId: t.dataset.md, answer: t.dataset.teamAnswer }, `Gespeichert: ${TEAM_ANSWERS[t.dataset.teamAnswer]}.`);
   }
   if (t.dataset.teamTrip) {
-    return saveTeamAnswer({ matchdayId: t.dataset.md, joinsTrip: t.dataset.teamTrip === 'YES' }, t.dataset.teamTrip === 'YES' ? 'Du fährst mit.' : 'Gespeichert.');
+    return saveTeamAnswer({ matchdayId: t.dataset.md, joinsTrip: t.dataset.teamTrip === 'YES' }, t.dataset.teamTrip === 'YES' ? 'Du kommst mit.' : 'Gespeichert.');
   }
   const md = team.page && team.page.startsWith('md:') && team.data.matchdays.find(m => m.matchdayId === team.page.substring(3));
   if (t.dataset.order) {
@@ -2811,7 +2883,7 @@ function teamMockApi(action, data, user) {
         for (const day of out.matchdays) {
           if ((data.view==='plan' && day.matchdayId===data.matchdayId) ||
               (day===next && ['PUBLISHED','CONFIRMED'].includes(day.lineupState))) continue;
-          delete day.availability;
+          if (day!==next) delete day.availability;
           day.fixtures.forEach(f=>delete f.lineup);
         }
         delete out.pairGames;

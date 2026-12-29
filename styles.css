@@ -1153,7 +1153,15 @@ html.signed-out header.app-header { position: static; padding-bottom: 0; backgro
 .team-fixtures li > span:first-child { flex: 0 0 3.2em; color: var(--gray-600); font-variant-numeric: tabular-nums; }
 .team-fixtures li > span:nth-child(2) { flex: 1 1 8em; min-width: 0; overflow-wrap: break-word; }
 .team-question { margin-top: 4px; font-weight: 600; color: var(--gray-900); }
-.team-playing { margin-top: 4px; font-weight: 600; color: var(--success-green-hover); }
+.team-playing { font-weight: 600; color: var(--success-green-hover); }
+.team-playing::before { content: "✓ "; content: "✓ " / ""; }
+.team-mine { margin-top: 4px; }
+.team-mine ul { list-style: none; margin: 0; padding: 0; }
+.team-noface { width: 34px; }
+.team-ask { margin-bottom: 14px; }
+.team-ask .team-sub, .team-ask .btn { margin: 0; }
+.team-with { border-top: 1px solid var(--gray-200); }
+.team-with > .team-group { margin-top: 10px; }
 .team-answers { display: flex; gap: 8px; }
 /* The chosen answer: "Ja" light green with a check mark, "Nein" dark grey (DECISIONS 51). Red is left for warnings. */
 .team-answer { background: var(--union-white); color: var(--gray-700); border: 1px solid var(--gray-400); }
@@ -1311,6 +1319,10 @@ button.team-place:not(:disabled) { cursor: pointer; }
 .team-faces > span + span { margin-left: -6px; }
 .team-pair > p + p { margin-top: 8px; }
 .team-check-games { margin-top: 16px; }
+#teamWishes > .orga-rows, #partnerBody > .orga-rows { margin-top: 10px; }
+.team-wish { padding: 6px 14px; flex-wrap: wrap; }
+.team-wish > .person-name { flex: 1 1 6em; }
+.team-wish > .field { flex: 0 1 11em; width: auto; min-width: 0; margin: 0; }
 .team-rank { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--text-sm); }
 .team-rank input { width: 5em; }
 .team-order { display: flex; align-items: center; gap: 4px; }
