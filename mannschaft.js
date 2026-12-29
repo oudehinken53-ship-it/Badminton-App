@@ -32,6 +32,7 @@ Object.assign(ERROR_MESSAGES, {
   INVALID_ALIAS: 'Eine Person wäre doppelt in derselben Partie. Bitte Zuordnung prüfen.',
   INVALID_LEVEL: 'Die Stärke geht von 1 bis 5.',
   INVALID_RANK: 'Der Ranglistenplatz ist eine Zahl von 1 bis 200, nur für Herren.',
+  REGULAR_ELSEWHERE: 'Diese Person ist schon Stammspieler einer anderen Mannschaft. Bitte dort zuerst ändern.',
   RANK_TAKEN: 'Diesen Ranglistenplatz hat schon jemand im Kader. Bitte dort zuerst leeren.',
   INVALID_TEAM_NAME: 'Bitte einen Namen für die Mannschaft eingeben.',
   TEAM_NAME_TAKEN: 'Eine Mannschaft mit diesem Namen gibt es schon.',
@@ -80,7 +81,7 @@ const TEAM_STATE_TEXT = {
 };
 
 // page: null Übersicht, 'md:<id>' Spieltag, 'person:<id>' eine Person, 'pairs' Doppel und Mixed, 'wishes' eigene Partnerwünsche, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'import' Übernahme aus der Spieltagsplanung, 'new' neue Mannschaft
-const team = { scope: {}, teams: null, canCreate: false, teamId: null, data: null, page: null, section: 'days', candidates: null, fixtureIdx: 0, draft: null,
+const team = { scope: {}, teams: null, canCreate: false, teamId: null, data: null, page: null, section: 'days', candidates: null, fixtureIdx: 0, draft: null, playedOk: [],
   importPreview: null, importNames: {}, importTab: '2026/2027' };
 
 // --- Laden und Navigation ---
@@ -290,7 +291,7 @@ function expandTeamResponse(response,base) {
       if (!update) throw new Error('Begegnung wurde geändert.');
       return {...f,lineup:update.lineup,candidate:update.candidate};
     });
-    return {...m,availability:day.availability,fixtures};
+    return {...m,availability:day.availability,eligible:day.eligible,fixtures};
   })};
   if (base.strengthComputedAt!==extra.strengthComputedAt) {
     delete overview.pairGames;
@@ -851,11 +852,9 @@ function teamDaysHtml() {
   const rest = d.matchdays.filter(m => m !== next && !archive.includes(m));
   const parts = [];
   if (!d.isMember && !d.canPlan) parts.push('<p class="settings-note">Du stehst nicht im Kader. Du siehst den Spielplan.</p>');
-  // Der gespielte Tag liegt schon im zugeklappten Archiv, die Frage nach seinem Ergebnis steht deshalb oben
-  parts.push(...archive.filter(m => m !== next).map(resultProposalsHtml));
-  // Der Ergebnisbeitrag nur in den ersten Tagen oben, danach noch auf der Seite des Spieltags
-  parts.push(...archive.filter(m => m !== next && m.date >= addDays(berlinToday(), -3) && postLinkHtml(m)).map(m =>
-    `<div class="team-post-top"><strong>Spieltag vom ${dateHtml(m.date, true)}</strong>${postLinkHtml(m)}</div>`));
+  // Was nach einem gespielten Tag offen ist, steht oben. Der Tag selbst liegt schon im zugeklappten Archiv.
+  const after = d.matchdays.filter(m => afterDayTodo(m).length).reverse();
+  if (after.length) parts.push(`<div class="orga-rows team-after">${after.map(afterRowHtml).join('')}</div>`);
   // Wer einspringen soll, sieht das vor allem anderen
   parts.push(...d.matchdays.map(askHtml));
   parts.push(next ? matchdayCardHtml(next, true) : '<p class="settings-note">Kein Spieltag geplant.</p>');
@@ -1209,7 +1208,6 @@ function matchdayCardHtml(md, withOpen) {
         <li><span>${esc(f.start || '')}</span><span>${f.home ? 'gegen' : 'bei'} ${esc(f.opponent)}</span>${f.result ? `<strong>${esc(f.result)}</strong>` : ''}</li>`).join('')}
       </ul>`}
       ${md.replayFrom ? `<p class="team-note">Nachholspiel vom ${dateHtml(md.replayFrom, true)} · ${md.fixtures.some(f=>f.result) ? 'Ergebnis übernommen' : 'Ergebnis offen, nach dem Spiel manuell prüfen'}</p>` : ''}
-      ${resultProposalsHtml(md)}
       ${postLinkHtml(md)}
       ${withOpen ? '' : askHtml(md)}${requestHtml(md)}
       ${action}
@@ -1219,14 +1217,52 @@ function matchdayCardHtml(md, withOpen) {
 }
 
 // Ergebnis aus nuLiga, das ein Planer noch bestätigen muss
-function resultProposalsHtml(md) {
-  if (!team.data.canPlan) return '';
-  return md.fixtures.filter(f=>f.candidate).map(f=>`<div class="team-msg">
-        <b>Ergebnis ${esc(f.candidate.score)} gegen ${esc(f.opponent)} übernehmen?</b>
-        <p>Laut nuLiga vom ${dateHtml(f.candidate.date,true)}. Prüfe Mannschaft, Ergebnis und Bericht.</p>
-        ${/^https:\/\/[a-z0-9.-]+\.liga\.nu\//i.test(f.candidate.url) ? `<a class="team-link" href="${esc(f.candidate.url)}" target="_blank" rel="noopener noreferrer">Spielbericht ansehen</a>` : 'Kein Bericht verlinkt.'}
-        <button class="team-link" data-result="${esc(f.fixtureId)}" data-md="${esc(md.matchdayId)}">Ergebnis übernehmen</button>
-        <button class="team-link" data-later>Offen lassen</button></div>`).join('');
+function resultRowsHtml(md) {
+  return md.fixtures.map(f => {
+    const c = !f.result && f.candidate;
+    const report = c && /^https:\/\/[a-z0-9.-]+\.liga\.nu\//i.test(c.url) ? `<a class="team-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">Spielbericht ansehen</a>` : '';
+    return `<div class="person-row team-result"><span class="person-name">${esc(f.start || '')} ${esc(f.opponent)}<small>${f.result ? 'Ergebnis eingetragen' : c ? `nuLiga meldet ${esc(c.score)}, ${dateHtml(c.date)}` : 'In nuLiga steht noch nichts. Die App sieht jeden Morgen nach.'}</small></span>
+      ${f.result ? `<strong>${esc(f.result)}</strong>` : c ? `<button type="button" class="btn btn-secondary" data-result="${esc(f.fixtureId)}" data-md="${esc(md.matchdayId)}" aria-label="${esc(c.score)} gegen ${esc(f.opponent)} übernehmen">Übernehmen</button>` : ''}</div>${report}`;
+  }).join('');
+}
+
+// Was nach einem gespielten Tag noch offen ist, für die Zeile in der Übersicht
+function afterDayTodo(md) {
+  if (!team.data.canPlan || md.status !== 'PLANNED' || !md.fixtures.length || !dayIsPast(md)) return [];
+  return [
+    md.fixtures.some(f => f.candidate && !f.result) ? 'Ergebnis übernehmen' : '',
+    md.lineupState === 'PUBLISHED' ? 'Einsätze bestätigen' : '',
+    // Der Ergebnisbeitrag nur in den ersten Tagen, danach noch auf der Seite des Spieltags
+    postKind(md) === 'Ergebnis' && md.date >= addDays(berlinToday(), -3) ? 'Beitrag erstellen' : ''
+  ].filter(Boolean);
+}
+const afterRowHtml = md => `<button type="button" class="team-pick-row" data-team-open="${esc(md.matchdayId)}"><span class="person-name">Nach dem Spieltag ${dateHtml(md.date)}<small>${afterDayTodo(md).join(' · ')}</small></span>${ico('chev')}</button>`;
+
+// Ergebnis, Einsätze und Beitrag in dieser Reihenfolge auf einer Seite
+function afterDayHtml(md) {
+  const card = (title, body) => `<section class="session-card team-card"><h3 class="team-sub">${title}</h3>${body}</section>`;
+  const edit = text => `<button type="button" class="btn btn-secondary btn-wide" data-panel="edit">${text}</button>`;
+  let played;
+  if (md.lineupState === 'CONFIRMED') played = `<p class="team-done">Bestätigt. Der Tag zählt zur Spielpraxis.</p>${edit('Aufstellung ansehen')}`;
+  else if (!md.fixtures.every(f => f.lineup) || !md.availability) played = '<p class="team-note">Aufstellung wird geladen …</p>';
+  else if (!md.fixtures.some(f => f.lineup.length)) played = `<p>Es ist keine Aufstellung eingetragen. So zählt der Tag nicht zur Spielpraxis.</p>${edit('Aufstellung eintragen')}`;
+  else if (md.lineupState !== 'PUBLISHED') played = `<p>Die Aufstellung ist noch nicht veröffentlicht. Erst danach lässt sie sich bestätigen.</p>${edit('Zur Aufstellung')}`;
+  else {
+    draftFor(md);
+    const open = lineupOverview(md).reduce((n, f) => n + f.missing.length, 0);
+    const doubts = playedExceptions(md);
+    const waiting = doubts.some(x => !team.playedOk.includes(x.key));
+    played = `${doubts.map(x => `<div class="person-row">${teamFace(x.id)}<span class="person-name">${esc(memberName(x.id))}<small>hatte abgesagt, steht noch in der Aufstellung: ${esc(x.game)} gegen ${esc(x.opponent)}</small></span></div>
+      <div class="team-answers"><button type="button" class="btn btn-secondary" data-played="${esc(x.key)}" aria-pressed="${team.playedOk.includes(x.key)}">Hat gespielt</button><button type="button" class="btn btn-secondary" data-panel="edit">Ändern</button></div>`).join('')}
+      ${open ? `<p>${placeCount(open)} ${open === 1 ? 'ist' : 'sind'} frei geblieben.</p>` : ''}
+      ${doubts.length ? '' : edit('Aufstellung ansehen oder ändern')}
+      <button type="button" class="btn btn-primary btn-wide" id="teamConfirmBtn" ${team.saving || team.draft?.dirty || draftProblems(md).length || waiting ? 'disabled' : ''}>Als gespielt bestätigen</button>
+      <p class="team-note">${team.draft?.dirty ? 'Erst die geänderte Aufstellung speichern.' : waiting ? 'Kläre zuerst die Absagen.' : 'Danach zählt der Tag für die Spielpraxis.'}</p>`;
+  }
+  const post = postLinkHtml(md);
+  const soon = team.data.team.name === 'SV Union Lohne 1' && md.fixtures.some(f => !f.result) && md.date >= addDays(berlinToday(), -14);
+  return `<h3 class="team-title">Nach dem Spieltag</h3>${card('1. Ergebnis', resultRowsHtml(md))}${card('2. Wurde so gespielt?', played)}${
+    post || soon ? card('3. Beitrag', post || '<p class="team-note">Geht, sobald alle Ergebnisse übernommen sind.</p>') : ''}`;
 }
 
 // Welcher Beitrag zu diesem Spieltag jetzt ansteht: eine Woche vorher die Ankündigung, danach das Ergebnis, sobald alle
@@ -1324,6 +1360,7 @@ function memberEditHtml(m) {
   return `<details class="fold" data-member-row="${id}"${team.memberOpen === m.playerId ? ' open' : ''}><summary><span class="person-row">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}<small>${memberRole(m)}${m.rank ? ' · Rangliste ' + m.rank : ''}</small></span></span></summary>
       ${choice('Spielt als', 'category', m.category, [['M', 'Herr'], ['W', 'Dame']])}
       ${locked ? '' : choice('Rolle', 'role', m.role, ['PLAYER', 'RESERVE', ...(d.isAdmin ? ['CAPTAIN'] : [])].map(r => [r, memberRole(m, r)]))}
+      ${(team.teams || []).length > 1 ? choice('Stammspieler laut Spielliste', 'regular', m.regular || '', [['YES', 'Ja'], ['NO', 'Nein']]) : ''}
       ${m.category === 'M' ? `<label class="team-rank"><span>Platz in der Rangliste</span><input type="number" inputmode="numeric" min="1" max="200" step="1" data-team-rank="${id}" value="${m.rank || ''}" aria-label="Ranglistenplatz von ${esc(m.name)}"></label>` : ''}
       ${d.isAdmin ? '' : '<p class="team-note">Die Mannschaftsführung ernennt ein Admin.</p>'}
       ${locked ? '' : `<button type="button" class="team-link team-danger" data-team-remove="${id}">Aus dem Kader nehmen</button>`}</details>`;
@@ -1479,8 +1516,11 @@ function matchdayPageHtml(md) {
     if (panel === 'check') return parts.join('') + lineupCheckHtml(md);
     if (panel === 'answers') return parts.join('') + availabilityHtml(md);
   }
-  parts.push(matchdayCardHtml(md, false));
-  if (plan) parts.push('<button class="btn btn-secondary btn-wide" data-team-jump>Zur Aufstellung</button>');
+  if (plan && dayIsPast(md)) parts.push(afterDayHtml(md));
+  else {
+    parts.push(matchdayCardHtml(md, false));
+    if (plan) parts.push('<button class="btn btn-secondary btn-wide" data-team-jump>Zur Aufstellung</button>');
+  }
   if (plan && !['PUBLISHED', 'CONFIRMED'].includes(md.lineupState)) {
     const choices = md.fixtures.filter(f => !(f.lineup || []).length);
     if (choices.length) parts.push(replayFormHtml(md, choices));
@@ -1763,6 +1803,27 @@ function singlesOrder(places) {
     places: missing.length ? null : { ...places, ...Object.fromEntries(keys.map((k, i) => [k, sorted[i]])) } };
 }
 
+// Festspielen (§ 19.4, 19.5, 19.10). Der Server rechnet über alle Mannschaften, die App zeigt es nur.
+const eligibleOf = (md, id) => (md.eligible || []).find(x => x.playerId === id);
+const notEligible = (md, id) => ['LOCKED', 'SAME_DAY', 'REGULAR_HIGHER'].includes(eligibleOf(md, id)?.code);
+function eligibleText(md, id) {
+  const x = eligibleOf(md, id);
+  if (!x) return '';
+  if (x.code === 'LOCKED') return `in ${x.team} festgespielt`;
+  if (x.code === 'SAME_DAY') return `spielt an dem Tag in ${x.team}`;
+  if (x.code === 'REGULAR_HIGHER') return `Stammspieler in ${x.team}`;
+  if (x.code === 'UNKNOWN') return '';
+  const today = md.fixtures.filter((f, i) => (i === team.fixtureIdx && team.draft ? Object.values(team.draft.places) : (f.lineup || []).map(l => l.playerId)).includes(id)).length;
+  return x.count + Math.max(today, 1) >= 3 ? `spielt sich an diesem Spieltag in ${x.team} fest` : '';
+}
+function eligibleHtml(md) {
+  const ids = team.data.members.map(m => m.playerId).filter(id => gamesToday(md, id));
+  const lines = ids.map(id => [id, eligibleText(md, id)]).filter(x => x[1]).map(([id, text]) => `<p>${esc(memberName(id))}: ${esc(text)}</p>`);
+  const unknown = ids.filter(id => eligibleOf(md, id)?.code === 'UNKNOWN');
+  return (lines.length ? `<div class="team-msg"><b>Festspielen prüfen</b>${lines.join('')}</div>` : '') +
+    (unknown.length ? `<p class="team-note">Festspielen ist bei ${esc(unknown.map(memberName).join(', '))} nicht geprüft. Trage unter „Kader bearbeiten“ ein, wer Stammspieler ist.</p>` : '');
+}
+
 // Was zum Antreten mit Lücken fehlt (§ 19.2): sechs Spiele, zwei davon mit Damen, dazu HD1, HE1 und HE2.
 function minimumMissing(places) {
   const full = team.data.slots.filter(s => s.places.every((_, i) => places[s.slot + ':' + (i + 1)]));
@@ -1836,7 +1897,7 @@ function planLabel(md) {
 function playedExceptions(md) {
   const no = new Set(md.availability.filter(a=>a.answer==='NO').map(a=>a.playerId));
   return md.fixtures.flatMap(f => f.lineup.filter(l=>no.has(l.playerId)).map(l=>({
-    label:memberName(l.playerId) + ' · ' + f.opponent + ' · ' + l.slot,
+    id:l.playerId, opponent:f.opponent, game:slotLabel(team.data.slots.find(s => s.slot === l.slot)),
     key:[f.fixtureId,l.slot,l.position,l.playerId].join(':')
   })));
 }
@@ -1855,7 +1916,7 @@ function replacementOptions(md, key, places = draftFor(md)) {
   const def = team.data.slots.find(s => s.slot === slot);
   const yes = new Set((md.availability || []).filter(a => a.answer === 'YES').map(a => a.playerId));
   return team.data.members.filter(m => {
-    if (m.category !== def.places[Number(n) - 1] || !yes.has(m.playerId)) return false;
+    if (m.category !== def.places[Number(n) - 1] || !yes.has(m.playerId) || notEligible(md, m.playerId)) return false;
     return !placeBlock(key, m.playerId, places);
   }).sort((a, b) => practiceOf(a.playerId).games - practiceOf(b.playerId).games);
 }
@@ -1868,7 +1929,7 @@ function proposeLineup(md, mode, pins = []) {
   const type = key => slots.find(s => s.slot === key.split(':')[0]).art;
   const current = draftFor(md);
   const out = {};
-  const yes = new Set((md.availability || []).filter(a => a.answer === 'YES').map(a => a.playerId));
+  const yes = new Set((md.availability || []).filter(a => a.answer === 'YES' && !notEligible(md, a.playerId)).map(a => a.playerId));
   const strength = (id, art) => {
     const manual = ratingOf(id, art);
     const estimate = strengthOf(id, art);
@@ -2045,6 +2106,7 @@ function placePickerHtml(md, key) {
     const notes = [
       why || '',
       fromSlot ? `spielt ${slotLabel(fromSlot)}, ` + (current ? `${memberName(current)} rückt dorthin` : 'der Platz wird dort frei') : '',
+      eligibleText(md, id),
       !why && isWaiting(id) ? waitingText(id) : '',
       `${season ? gamesText(season) : 'noch kein Spiel'} in dieser Saison`,
       today && !why ? `am Spieltag schon ${gamesText(today)}` : '',
@@ -2243,7 +2305,7 @@ function lineupEditorHtml(md) {
         <small role="status">${dirty ? 'Noch nicht gespeichert' : md.lineupState === 'PUBLISHED' ? 'Für den Kader sichtbar' : empty ? 'Noch nichts eingetragen' : 'Gespeichert, nur für Planer sichtbar'}${open && !empty ? ` · <strong>${placeCount(open)} noch offen</strong>` : ''}</small>
         <button class="btn btn-secondary" data-mode-team="mix" ${conflict || team.saving ? 'disabled' : ''}>Vorschlag</button>
         ${dirty ? `<button class="btn btn-primary" id="teamSaveBtn" ${conflict || problems.length || team.saving ? 'disabled' : ''}>${team.saving ? 'Speichert …' : md.lineupState === 'PUBLISHED' ? 'Speichern und informieren' : 'Speichern'}</button>`
-          : `<button class="btn btn-primary" data-panel="check" ${empty || md.lineupState === 'OPEN' ? 'disabled' : ''}>${md.lineupState === 'PUBLISHED' && dayIsPast(md) ? 'Abschließen' : 'Prüfen'}</button>`}
+          : `<button class="btn btn-primary" data-panel="${md.lineupState === 'PUBLISHED' && dayIsPast(md) ? 'info' : 'check'}" ${empty || md.lineupState === 'OPEN' ? 'disabled' : ''}>${md.lineupState === 'PUBLISHED' && dayIsPast(md) ? 'Abschließen' : 'Prüfen'}</button>`}
       </div>`}
     </section>`;
 }
@@ -2259,7 +2321,6 @@ function lineupCheckHtml(md) {
   const open = overview.reduce((n, f) => n + f.missing.length, 0);
   const total = overview.reduce((n, f) => n + f.total, 0);
   const empty = !overview.some(f => f.filled);
-  const past = dayIsPast(md);
   const published = md.lineupState === 'PUBLISHED';
   const answers = new Map((md.availability || []).map(a => [a.playerId, a.answer]));
   const singles = overview.map(f => singlesOrder(f.places));
@@ -2285,19 +2346,18 @@ function lineupCheckHtml(md) {
   const can = [...answers.values()].filter(a => a === 'YES').length;
   return `<section class="team-editor" id="teamCheck">
       <button class="orga-back" data-panel="edit">${ico('back')} Aufstellung</button>
-      <h3 class="team-sub">${past ? 'Wurde so gespielt?' : 'Prüfen'}</h3>
+      <h3 class="team-sub">Prüfen</h3>
       <p class="team-note">${published ? 'Für den Kader sichtbar' : 'Bisher nur für Planer sichtbar'}</p>
-      ${problems.map(p => `<p class="team-msg team-error" role="alert">${esc(p)}</p>`).join('')}${issues}
+      ${problems.map(p => `<p class="team-msg team-error" role="alert">${esc(p)}</p>`).join('')}${issues}${eligibleHtml(md)}
       ${good.length ? `<ul class="team-good">${good.map(g => `<li>${g}</li>`).join('')}</ul>` : ''}
       ${noRank.length ? `<p class="team-note">Ranglistenplatz fehlt bei ${esc(noRank.map(memberName).join(', '))}. Trage ihn unter „Kader bearbeiten“ ein, dann prüft die App die Reihenfolge der Herreneinzel.</p>` : ''}
       ${people.length ? `<h4 class="team-group">${can && !bench.length ? `Alle ${can}, die können, spielen mit` : `${people.length} von ${can}, die können, spielen mit`}</h4>
       <ul class="team-people">${people.map(({ m, n }) => `<li>${teamFace(m.playerId)}<span>${esc(m.name)}</span><small>${gamesText(n)}</small></li>`).join('')}</ul>` : ''}
       ${bench.length ? `<h4 class="team-group">Noch ohne Spiel</h4>${bench.map(m => `<div class="person-row">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}${isWaiting(m.playerId) ? `<small>Im Blick behalten: ${esc(waitingText(m.playerId))}</small>` : ''}</span></div>`).join('')}` : ''}
       <div class="orga-rows team-check-games">${overview.map((f, i) => `<button class="orga-menu-item" data-show-fixture="${i}">${esc(md.fixtures[i].start)} ${esc(f.opponent)}<span>${f.filled} von ${f.total} besetzt</span></button>`).join('')}</div>
-      ${published && !past ? '' : `<div class="action-buttons team-save">
-        <small role="status">${dirty ? 'Erst die Aufstellung speichern' : past && published ? 'Danach zählt der Tag für die Spielpraxis.' : 'Der Kader bekommt eine Nachricht.'}${open ? ` · <strong>${placeCount(open)} noch offen</strong>` : ''}</small>
-        ${past && published ? `<button class="btn btn-primary" id="teamConfirmBtn" ${team.saving || dirty || problems.length ? 'disabled' : ''}>Als gespielt bestätigen</button>`
-          : `<button class="btn btn-primary" id="teamPublishBtn" ${empty || md.lineupState === 'OPEN' || team.saving || dirty || problems.length ? 'disabled' : ''}>${open ? 'Vorläufig veröffentlichen' : 'Veröffentlichen'}</button>`}
+      ${published ? '' : `<div class="action-buttons team-save">
+        <small role="status">${dirty ? 'Erst die Aufstellung speichern' : 'Der Kader bekommt eine Nachricht.'}${open ? ` · <strong>${placeCount(open)} noch offen</strong>` : ''}</small>
+        <button class="btn btn-primary" id="teamPublishBtn" ${empty || md.lineupState === 'OPEN' || team.saving || dirty || problems.length ? 'disabled' : ''}>${open ? 'Vorläufig veröffentlichen' : 'Veröffentlichen'}</button>
       </div>`}
     </section>`;
 }
@@ -2489,7 +2549,6 @@ document.addEventListener('click', async event => {
     if (r) history.back();
     return;
   }
-  if (t.hasAttribute('data-later')) { t.closest('.team-msg').hidden = true; return; }
   if (t.dataset.result) {
     const day = team.data.matchdays.find(m=>m.matchdayId===t.dataset.md);
     const f = day.fixtures.find(v=>v.fixtureId===t.dataset.result);
@@ -2657,14 +2716,16 @@ document.addEventListener('click', async event => {
     if (!(await askInPage((count ? `Vorläufig veröffentlichen? ${placeCount(count)} ${count === 1 ? 'ist' : 'sind'} noch offen.` : 'Vollständige Aufstellung veröffentlichen?') + lineupReview(md), 'Veröffentlichen'))) return;
     return teamSave('publishLineup', { matchdayId: md.matchdayId, version: md.version, acceptGaps: lineupOverview(md).some(x => x.missing.length) }, 'Veröffentlicht.');
   }
+  if (t.dataset.played) {
+    const key = t.dataset.played;
+    team.playedOk = team.playedOk.includes(key) ? team.playedOk.filter(k => k !== key) : [...team.playedOk, key];
+    return renderTeam();
+  }
   if (t.id === 'teamConfirmBtn' && md) {
     if (team.saving || team.draft?.dirty || draftProblems(md).length) return;
     if (!(await askInPage('Sind alle Begegnungen beendet und wurde so gespielt? Dann zählt es zur Spielpraxis.' + lineupReview(md), 'Bestätigen'))) return;
-    const playedDespiteDecline = [];
-    for (const item of playedExceptions(md)) {
-      if (!(await askInPage(item.label + ' trotz Tagesabsage tatsächlich gespielt? Bei Nein bitte zuerst die Aufstellung korrigieren.', 'Ja, gespielt'))) return;
-      playedDespiteDecline.push(item.key);
-    }
+    const playedDespiteDecline = playedExceptions(md).map(x => x.key);
+    if (playedDespiteDecline.some(key => !team.playedOk.includes(key))) return;
     return teamSave('confirmLineupPlayed', { matchdayId: md.matchdayId, version: md.version, playedDespiteDecline }, 'Bestätigt.');
   }
   if (t.id === 'teamImportBtn') {
@@ -2729,6 +2790,7 @@ const teamDemo = (() => {
 
   const first = {
     teamId: 't-demo-1', name: 'SV Union Lohne 1', league: 'Bezirksliga (Demo)', active: true, minMen: 4, minWomen: 2,
+    eligible: { 'md-2': [{ playerId: 'p-emil', code: 'NEAR', team: 'SV Union Lohne 1', count: 2 }] },
     settings: { nuligaUrl: '', nuligaTeamName: 'SV Union Lohne 1', leagueSeasonId: '2026-27' }, whatsappGroupUrl: 'https://chat.whatsapp.com/Demo',
     members: [['p-ben', 'M', 'CAPTAIN'], ['p-david', 'M'], ['p-emil', 'M'], ['p-orga', 'M'], ['p-demo-jonas', 'M'],
       ['p-anna', 'W'], ['p-clara', 'W'], ['p-demo-lena', 'W']].map(member),
@@ -2834,7 +2896,7 @@ function teamMockApi(action, data, user) {
           if (data.baseKey===overview.scheduleKey && ['plan','stats'].includes(data.view)) {
             const {team,isAdmin,isMember,canPlan,slots,members,whatsappGroupUrl,matchdays,...extra}=overview;
             const selectedDay=matchdays.find(m=>m.matchdayId===data.matchdayId);
-            const day=selectedDay && {matchdayId:selectedDay.matchdayId,availability:selectedDay.availability,
+            const day=selectedDay && {matchdayId:selectedDay.matchdayId,availability:selectedDay.availability,eligible:selectedDay.eligible,
               fixtures:selectedDay.fixtures.map(({fixtureId,lineup,candidate})=>({fixtureId,lineup,candidate}))};
             return {delta:{...extra,delta:true,day,
               pushReady:members?.filter(m=>m.pushReady).map(m=>m.playerId)}};
@@ -2861,11 +2923,12 @@ function teamMockApi(action, data, user) {
           const trips = t.trips[md.matchdayId] || {};
           if (member) row.mine = { answer: answers[user.playerId] || '', joinsTrip: trips[user.playerId] || '' };
           if (inSquad) row.availability = Object.entries(answers).map(([playerId, answer]) => ({ playerId, answer, joinsTrip: trips[playerId] || '' }));
+          if (planner && t.eligible) row.eligible = t.eligible[md.matchdayId];
           return row;
         })
       };
       if (inSquad) {
-        out.members = active(t).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category, role: m.role, ...(planner ? { rank: m.rank || null } : {}) }));
+        out.members = active(t).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category, role: m.role, ...(planner ? { rank: m.rank || null, regular: m.regular || '' } : {}) }));
         if (planner) out.practice = practice(t);
         out.whatsappGroupUrl = t.whatsappGroupUrl;
       }
@@ -2941,6 +3004,7 @@ function teamMockApi(action, data, user) {
         if (data.rank && active(t).some(x => x !== m && x.rank === data.rank)) throw apiError('RANK_TAKEN');
         m.rank = data.rank || null;
       }
+      if (data.regular !== undefined) m.regular = data.regular;
       if (data.category) m.category = data.category;
       if (m.category !== 'M' || data.active === false) m.rank = null;
       if (!m.active && data.active !== false) m.role = 'PLAYER';

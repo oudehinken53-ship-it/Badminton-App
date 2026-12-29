@@ -1230,7 +1230,13 @@ html.signed-out header.app-header { position: static; padding-bottom: 0; backgro
 .team-post { margin: 12px 0; }
 .team-post .btn { text-decoration: none; }
 .team-post .team-note { margin: 6px 0 0; }
-.team-post-top { margin: 6px 0 16px; }
+.team-after { margin-bottom: 14px; }
+.team-result { flex-wrap: wrap; }
+.team-result > strong { margin-left: auto; }
+.team-card > .team-sub { margin-top: 0; }
+.team-result > .person-name { flex: 1 1 9em; }
+.team-done { font-weight: 600; color: var(--success-green-hover); }
+.team-done::before { content: "✓ "; content: "✓ " / ""; }
 .team-error, .field-error { color: var(--union-red-dark); font-weight: 600; }
 .team-msg.team-error { background: var(--union-red-light); }
 .team-msg .team-link { margin-right: 16px; }
