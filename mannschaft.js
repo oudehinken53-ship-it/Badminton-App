@@ -31,6 +31,8 @@ Object.assign(ERROR_MESSAGES, {
   NULIGA_NO_GAMES: 'Auf der nuLiga-Seite steht kein Spiel unserer Mannschaft.',
   INVALID_ALIAS: 'Eine Person wäre doppelt in derselben Partie. Bitte Zuordnung prüfen.',
   INVALID_LEVEL: 'Die Stärke geht von 1 bis 5.',
+  INVALID_RANK: 'Der Ranglistenplatz ist eine Zahl von 1 bis 200, nur für Herren.',
+  RANK_TAKEN: 'Diesen Ranglistenplatz hat schon jemand im Kader. Bitte dort zuerst leeren.',
   INVALID_TEAM_NAME: 'Bitte einen Namen für die Mannschaft eingeben.',
   TEAM_NAME_TAKEN: 'Eine Mannschaft mit diesem Namen gibt es schon.',
   INVALID_NULIGA_URL: 'Der nuLiga-Link muss mit https:// beginnen und auf liga.nu zeigen.',
@@ -77,7 +79,7 @@ const TEAM_STATE_TEXT = {
   CONFIRMED: 'Gespielt'
 };
 
-// page: null Übersicht, 'md:<id>' Spieltag, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
+// page: null Übersicht, 'md:<id>' Spieltag, 'person:<id>' eine Person, 'pairs' Doppel und Mixed, 'squad' Kader, 'settings' Mannschaft bearbeiten, 'new' neue Mannschaft
 const team = { scope: {}, teams: null, canCreate: false, teamId: null, data: null, page: null, section: 'days', candidates: null, fixtureIdx: 0, draft: null,
   importPreview: null, importNames: {}, importTab: '2026/2027' };
 
@@ -334,24 +336,27 @@ function scheduleTeamRead() {
   const eligible=()=>teamCurrent(scope,stamp) && state.activeTab==='team' &&
     !team.page && !team.saving && !team.answering && !team.answerDraft && !team.draft?.dirty;
   scope.timer=appPerf.preload('team-part',eligible,()=>{
-    if (team.section==='stats' && team.data.canPlan && !team.data.pairGames) {
+    if (team.section==='team' && team.data.canPlan && !team.data.pairGames) {
       return warmTeamPart(scope,stamp,{view:'pairs'});
     } else if (team.section==='days') {
       const md=nextMatchday();
       if (team.data.canPlan && md && md.status==='PLANNED') {
         if (!teamHasView({view:'plan',matchdayId:md.matchdayId}))
           return warmTeamPart(scope,stamp,{view:'plan',matchdayId:md.matchdayId});
-      } else if ((team.data.isMember || team.data.canPlan) && !team.data.practice) {
+      } else if (team.data.canPlan && !team.data.practice) {
         return warmTeamPart(scope,stamp,{view:'stats'});
       }
     }
-  },team.section==='stats' ? 800 : 400);
+  },team.section==='team' ? 800 : 400);
 }
 
 function teamView() {
   if (team.page?.startsWith('md:')) return {view:'plan',matchdayId:team.page.slice(3)};
   if (team.page==='settings' || team.page==='squad') return {view:'manage'};
-  return {view:!team.page && team.section==='stats' ? 'stats' : 'days'};
+  // Einsätze und Spielstärke bekommen nur Planer. Vor dem ersten Laden ist die Rolle offen, dann reicht der Spielplan.
+  const planner = !team.data || team.data.canPlan;
+  const planPage = team.page==='pairs' || team.page?.startsWith('person:');
+  return {view:planner && (planPage || (!team.page && ['team','admin'].includes(team.section))) ? 'stats' : 'days'};
 }
 
 function teamHasView(request) {
@@ -408,7 +413,7 @@ async function loadTeam(force=true) {
   const showPrevious=available && (request.view==='days' || force && !scope.failed || team.answerDraft || team.draft?.dirty);
   const refreshing=showPrevious && !team.page && team.section==='days';
   if (!showPrevious) {
-    const label={days:'Spieltage',plan:'Spieltag',stats:'Statistik',manage:'Mannschaft'}[request.view];
+    const label={days:'Spieltage',plan:'Spieltag',stats:'Team',manage:'Mannschaft'}[request.view];
     body.innerHTML=(team.page ? `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>` :
       team.data ? teamHeaderHtml(team.data) : teamPreviewHtml()) + `<p class="settings-note" role="status">${label} ${request.view==='days'?'werden':'wird'} geladen …</p>`;
   } else if (!force || request.view==='days') {
@@ -561,7 +566,7 @@ function showMatchdayOf(matchdayId, teamId) {
 
 // Nothing of the team shown so far stays
 function forgetTeam() {
-  Object.assign(team, { scope: {}, candidates: null, importNames: {}, importPreview: null, importTab: '2026/2027', ratingsOpen: false, editOpen: null, answering: false });
+  Object.assign(team, { scope: {}, candidates: null, importNames: {}, importPreview: null, importTab: '2026/2027', editOpen: null, answering: false });
   clearTeamPreview();
   Object.assign(team, { answerNotice: null, data: null });
 }
@@ -593,12 +598,21 @@ function renderTeam() {
     return;
   }
   if (!team.data) return;
+  // Nach dem Speichern einer Stufe kommt der Stand neu, die Paarungen sind dieselben
+  const kept = team.scope.pairs;
+  if (kept && team.data.canPlan && !team.data.pairGames && kept.at === (team.data.strengthComputedAt || '')) team.data.pairGames = kept.games;
   const switcher = teamSwitcherHtml();
   const md = team.page && team.page.startsWith('md:') && team.data.matchdays.find(m => m.matchdayId === team.page.substring(3));
   const bus = document.querySelector('.team-bus-note');
   if (bus) bus.hidden = !(md || (!team.page && (!team.section || team.section === 'days') && nextMatchday()))?.fixtures?.some(f => !f.home);
   if (md) body.innerHTML = matchdayPageHtml(md);
-  else if (team.page === 'squad' && team.data.canPlan) body.innerHTML = switcher + squadPageHtml();
+  else if (team.page === 'pairs' && team.data.canPlan) {
+    body.innerHTML = pairsPageHtml();
+    needPairs();
+  } else if (team.page?.startsWith('person:') && team.data.canPlan && team.data.members.some(m => m.playerId === team.page.substring(7))) {
+    body.innerHTML = personPageHtml(team.page.substring(7));
+    needPairs();
+  } else if (team.page === 'squad' && team.data.canPlan) body.innerHTML = switcher + squadPageHtml();
   else if (team.page === 'settings' && team.data.canPlan) body.innerHTML = switcher + `<button class="orga-back" data-team-back>${ico('back')} Zurück</button>${teamFormHtml(team.data)}${team.data.isAdmin ? importHtml() : ''}`;
   else body.innerHTML = switcher + overviewHtml();
 }
@@ -650,15 +664,6 @@ function strengthCertainty(sug) {
 // Vorschlag aus nuLiga (nur Planer bekommen ihn vom Server)
 function strengthOf(playerId, art) {
   return (team.data.strength || []).find(x => x.playerId === playerId && x.discipline === art) || null;
-}
-
-// Grün wenig gespielt, gelb Mitte, rot viel, wie die Spalte „Spielpraxis" im alten Sheet
-function practiceColor(games) {
-  const all = (team.data.practice || []).map(p => p.games);
-  const min = Math.min(...all, games);
-  const max = Math.max(...all, games);
-  const t = max === min ? 0.5 : (games - min) / (max - min);
-  return t < 0.34 ? 'team-low' : t < 0.67 ? 'team-mid' : 'team-high';
 }
 
 function nextMatchday() {
@@ -798,12 +803,11 @@ function downloadTeamCalendar() {
 
 // --- Übersicht ---
 
-// Navigation 2.0, Phase 4 (DECISIONS 34): Spieltage, Kader, Statistik and Verwaltung instead of one long page.
+// Navigation 2.0 (DECISIONS 34), since the concept 2027 (DECISIONS 54) Spieltage, Team and, for planners, Verwaltung.
 // Switching needs no history entry, like Erfolge; the choice stays while the app is open.
 function teamSections(d) {
   const sections = [['days', 'Spieltage']];
-  if ((d.members || []).length || d.canPlan) sections.push(['squad', 'Kader']);
-  if (d.isMember || d.practice || d.canPlan) sections.push(['stats', 'Statistik']);
+  if ((d.members || []).length || d.canPlan) sections.push(['team', 'Team']);
   if (d.canPlan) sections.push(['admin', 'Verwaltung']);
   return sections;
 }
@@ -827,7 +831,7 @@ function teamHeaderHtml(d) {
 
 function overviewHtml() {
   const header=teamHeaderHtml(team.data);
-  const body = { days: teamDaysHtml, squad: teamSquadHtml, stats: teamStatsHtml, admin: plannerToolsHtml }[team.section]();
+  const body = { days: teamDaysHtml, team: teamPeopleHtml, admin: plannerToolsHtml }[team.section]();
   return header + (team.section==='days' ? '<div class="team-days-visible">'+body+'</div>' : body);
 }
 
@@ -857,96 +861,184 @@ function teamDaysHtml() {
   return parts.join('');
 }
 
-// Who is in the squad, for everybody in it; planners change it on the page Kader bearbeiten
-function teamSquadHtml() {
-  const d = team.data;
-  const members = d.members || [];
-  const roleText = { CAPTAIN: 'Mannschaftsführer', RESERVE: 'Ersatz' };
-  const group = (cat, title) => {
-    const list = members.filter(m => m.category === cat);
-    if (!list.length) return '';
-    return `<p class="team-group">${title}</p><ul class="team-squad">${list.map(m => `<li class="team-squad-row">
-      <span class="team-squad-name">${esc(m.name)}</span>${roleText[m.role] ? `<span class="team-tag">${roleText[m.role]}</span>` : ''}</li>`).join('')}</ul>`;
-  };
-  const list = group('M', 'Herren') + group('W', 'Damen') || '<p class="settings-note">Noch niemand im Kader.</p>';
-  return `<h3 class="team-sub">Kader (${members.length})</h3>${list}
-    ${d.canPlan ? '<button class="btn btn-secondary btn-wide" data-team-page="squad">Kader bearbeiten</button>' : ''}`;
+// --- Team: alle, eine Person, Doppel und Mixed ---
+
+const TEAM_ROLE = { CAPTAIN: 'führt das Team', RESERVE: 'Ersatz' };
+const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const byDate = (a, b) => a.date.localeCompare(b.date);
+const confirmedDays = () => team.data.matchdays.filter(m => m.lineupState === 'CONFIRMED' && m.status === 'PLANNED').sort(byDate);
+
+// Einsatz ist ein bestätigter Spieltag mit mindestens einem Spiel. Wer gespielt hat, hatte auch Zeit.
+function seasonOf(playerId) {
+  const days = practiceOf(playerId).days || {};
+  const done = confirmedDays();
+  const played = done.filter(m => typeof days[m.matchdayId] === 'number');
+  return { days, played: played.length, yes: played.length + done.filter(m => days[m.matchdayId] === 'YES').length, last: played.at(-1) || null };
 }
 
-function pairStatsHtml(games) {
-  const groups = new Map();
-  for (const g of games) {
-    const key = JSON.stringify([g.art,g.ids]);
-    if (!groups.has(key)) groups.set(key,[]);
-    groups.get(key).push(g);
+const isAway = id => practiceOf(id).away === true && !isWaiting(id);
+const personLink = (id, note) => `<button type="button" class="team-pick-row" data-team-page="person:${esc(id)}">${teamFace(id)}<span class="person-name">${esc(memberName(id))}<small>${note}</small></span>${ico('chev')}</button>`;
+
+// Mitglieder sehen, wer dazugehört, ohne Zahlen. Planer sehen zuerst die Menschen, um die sie sich kümmern sollten.
+function teamPeopleHtml() {
+  const d = team.data;
+  const members = (d.members || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  if (!d.canPlan) {
+    return ['M', 'W'].map(cat => {
+      const list = members.filter(m => m.category === cat);
+      return list.length ? `<section class="team-block"><h3 class="team-sub">${cat === 'M' ? 'Herren' : 'Damen'}</h3>
+        <ul class="team-people">${list.map(m => `<li>${teamFace(m.playerId)}<span>${esc(m.name)}</span>${TEAM_ROLE[m.role] ? `<small>${TEAM_ROLE[m.role]}</small>` : ''}</li>`).join('')}</ul></section>` : '';
+    }).join('') || '<p class="settings-note">Noch niemand im Kader.</p>';
   }
-  const tally = list => list.filter(g => g.win).length + ' von ' + list.length;
-  const rows = [...groups.values()].sort((a,b) => b.length - a.length).map(list => {
-    const first = list[0];
-    const bands = ['Stark','Mittel','Schwächer','Offen'].map(b => {
-      const part = list.filter(g => g.band === b);
-      return part.length ? b + ' · ' + tally(part) : '';
-    }).filter(Boolean);
-    return `<details class="fold team-pair"><summary><span>${first.art === 'X' ? 'Mixed' : 'Doppel'} · ${first.ids.map(id => esc(memberName(id))).join(' + ')}
-      <small>${tally(list)} gewonnen · ${list.length < 5 ? 'kaum Daten' : Math.round(100*list.filter(g => g.win).length/list.length) + ' %'}</small></span></summary>
-      <p>Siege nach Gegnerstärke</p><p>${bands.join(' / ')}</p>
-      ${list.map(g => `<p><b>${g.win ? 'Sieg' : 'Niederlage'}</b> · ${dateHtml(g.date,true)}<br>${esc(g.opponent)} · ${esc(g.band)}<br>${esc(g.sets)}</p>`).join('')}</details>`;
+  const watch = members.filter(m => isWaiting(m.playerId)).sort((a, b) => practiceOf(b.playerId).waiting - practiceOf(a.playerId).waiting);
+  const away = members.filter(m => isAway(m.playerId));
+  const rest = members.filter(m => !watch.includes(m) && !away.includes(m));
+  const special = watch.length + away.length > 0;
+  const captains = members.filter(m => m.role === 'CAPTAIN').map(m => m.name);
+  const block = (title, note, list, text) => list.length ? `<section class="team-block"><h3 class="team-sub">${title}</h3><p class="team-note">${note}</p>
+    <div class="orga-rows">${list.map(m => personLink(m.playerId, text(m))).join('')}</div></section>` : '';
+  return block('Im Blick behalten', 'Zugesagt und zuletzt nicht gespielt.', watch, m => {
+    const s = seasonOf(m.playerId);
+    return `${howMany(s.yes, 'Zusage', 'Zusagen')}, ${howMany(s.played, 'Einsatz', 'Einsätze')}`;
+  }) + block('Lange nicht dabei', 'Vielleicht ein Anlass für ein Gespräch.', away, m => {
+    const last = seasonOf(m.playerId).last;
+    return (m.role === 'RESERVE' ? 'Ersatz, ' : '') + (last ? 'zuletzt am ' + dateHtml(last.date) : 'in dieser Saison noch nie');
+  }) + (rest.length ? `<section class="team-block"><h3 class="team-sub">${special ? 'Alle anderen' : 'Alle'}</h3>
+      <p class="team-note">${confirmedDays().length ? 'Darunter: Einsätze von Zusagen.' : 'Einsätze stehen hier, sobald ein Spieltag bestätigt ist.'}</p>
+      <ul class="team-people">${rest.map(m => {
+        const s = seasonOf(m.playerId);
+        const text = confirmedDays().length ? (s.yes ? `${s.played} von ${s.yes}` : 'keine Zusage') : '';
+        return `<li><button type="button" data-team-page="person:${esc(m.playerId)}">${teamFace(m.playerId)}<span>${esc(m.name)}</span>${text ? `<small>${text}</small>` : ''}</button></li>`;
+      }).join('')}</ul></section>` : '') + `<div class="orga-rows team-more-rows">
+      <button type="button" class="team-pick-row" data-team-page="pairs"><span class="person-name">Doppel und Mixed<small>Bilanz der Paare und gemeinsame Wünsche</small></span>${ico('chev')}</button>
+      <button type="button" class="team-pick-row" data-team-page="squad"><span class="person-name">Kader bearbeiten<small>${howMany(members.length, 'Person', 'Personen')}${captains.length ? ', geführt von ' + esc(captains.join(' und ')) : ''}</small></span>${ico('chev')}</button>
+    </div>`;
+}
+
+// Die letzten vier Spieltage und der nächste, jeder mit einem Zeichen und einem vorlesbaren Text
+function seasonStripHtml(playerId) {
+  const { days } = seasonOf(playerId);
+  const past = team.data.matchdays.filter(m => m.status === 'PLANNED' && (m.lineupState === 'CONFIRMED' || m.date < berlinToday())).sort(byDate).slice(-4);
+  const next = nextMatchday();
+  const cells = [...past, ...(next && !past.includes(next) ? [next] : [])].map(m => {
+    const v = days[m.matchdayId];
+    const [mark, cls, text] = typeof v === 'number' ? [v, 'is-played', gamesText(v)]
+      : m === next && !past.includes(m) ? (v === 'YES' ? ['✓', 'is-can', 'kann'] : v === 'NO' ? ['–', '', 'kann nicht'] : ['?', '', 'noch keine Antwort'])
+      : v === 'YES' ? ['Ja', 'is-yes', m.lineupState === 'CONFIRMED' ? 'zugesagt, nicht gespielt' : 'zugesagt, Spieltag noch nicht bestätigt']
+      : ['–', '', v === 'NO' ? 'abgesagt' : 'keine Antwort'];
+    return `<li><b class="${cls}" aria-hidden="true">${mark}</b><small>${esc(m.date.substring(8, 10) + '.' + m.date.substring(5, 7) + '.')}</small><span class="sr-only">${text}</span></li>`;
   });
-  return `<details id="teamPairs" class="fold"><summary>Doppel und Mixed · ${groups.size} Paarungen</summary>
-    ${team.data.pairsUnavailable ? '<p role="alert">Paarstatistik derzeit nicht lesbar. Bitte neu berechnen.</p>' : ''}
-    <p class="team-note">${team.data.strengthComputedAt ? 'Stand · ' + dateHtml(team.data.strengthComputedAt.slice(0,10),true) : 'Aus nuLiga'} ${teamInfo('Pairs','Paarstatistik','Nur vollständig gespielte Partien aus den ausgewerteten nuLiga-Berichten. Häufige Paare zuerst. Unter fünf Spielen ist die Bilanz besonders unsicher. Gegnerstärke nach geschätzter Disziplinstufe beider Gegner, bei zu wenigen Spielen offen. Keine Prognose.')}</p>
-    ${rows.join('') || '<p>Keine auswertbaren Paare. Unter Spielstärke aus nuLiga berechnen.</p>'}</details>`;
+  return cells.length ? `<ul class="team-strip">${cells.join('')}</ul>` : '';
 }
 
-async function loadTeamPairs(box) {
-  const d=team.data, scope=team.scope;
-  const target=box.querySelector('[data-pair-body]');
-  if (!target || !d?.canPlan || target.ariaBusy==='true') return;
-  target.ariaBusy='true';
-  target.textContent='Paarungen werden geladen …';
-  const current=()=>team.scope===scope && team.data===d && box.isConnected && team.section==='stats';
-  try {
-    const stamp=scope.snapshot;
-    const result=teamCurrent(scope,stamp) ? await warmTeamPart(scope,stamp,{view:'pairs'}) :
-      await callApi('getTeamOverview',{teamId:team.teamId,view:'pairs',compact:true});
-    if (!result) throw new Error('Paarungen nicht verfügbar');
-    if (!current()) return;
-    if (result.strengthComputedAt!==d.strengthComputedAt) {
-      target.textContent='Neue Berechnung verfügbar. Bitte Statistik aktualisieren.';
-      return;
-    }
-    d.pairGames=result.pairGames;
-    d.pairsUnavailable=result.pairsUnavailable;
-    const open=box.open;
-    box.outerHTML=pairStatsHtml(d.pairGames);
-    document.getElementById('teamPairs').open=open;
-  } catch (err) {
-    if (!current()) return;
-    if (['FEATURE_OFF','FORBIDDEN','TEAM_NOT_FOUND','UNAUTHENTICATED','UNLINKED_ACCOUNT'].includes(err.code)) {
-      resetTeamView();
-      showToast(err.message);
-      return;
-    }
-    target.innerHTML='<button data-pair-retry class="team-link">Erneut laden</button>';
-  } finally { target.ariaBusy='false'; }
+function levelRowHtml(playerId, art) {
+  const own = ratingOf(playerId, art);
+  const sug = strengthOf(playerId, art);
+  const note = sug ? `nuLiga ~${sug.level} ${strengthCertainty(sug)}` : 'keine Schätzung';
+  return `<div class="team-level-row"><span class="person-name">${TEAM_ART[art]}<small>${esc(note)}</small></span>
+    <span class="team-levels" role="group" aria-label="${TEAM_ART[art]}, Stufe von ${esc(memberName(playerId))}">${[1, 2, 3, 4, 5].map(n =>
+      `<button type="button" data-team-level="${n}" data-art="${art}" data-id="${esc(playerId)}" aria-pressed="${own === n}">${n}</button>`).join('')}</span></div>`;
 }
 
-document.addEventListener('toggle',event=>{
-  if (event.target.id==='teamPairs' && event.target.open) loadTeamPairs(event.target);
-},true);
+function personPageHtml(playerId) {
+  const m = team.data.members.find(x => x.playerId === playerId);
+  const s = seasonOf(playerId);
+  const next = nextMatchday();
+  const answer = next && s.days[next.matchdayId];
+  const lines = [
+    isWaiting(playerId) ? waitingText(playerId).replace(/^z/, 'Z') : '',
+    next && typeof answer !== 'number' ? (answer === 'YES' ? `Kann am ${dateHtml(next.date)}` : answer === 'NO' ? `Kann am ${dateHtml(next.date)} nicht` : `Für ${dateHtml(next.date)} fehlt die Antwort`) : ''
+  ].filter(Boolean);
+  const partners = art => pairGroups().filter(p => p.art === art && p.ids.includes(playerId)).map(p => {
+    const other = p.ids.find(id => id !== playerId);
+    return `<button type="button" class="team-pick-row" data-team-page="pairs" data-pair="${esc(p.key)}">${teamFace(other)}<span class="person-name">${esc(memberName(other))}<small>${p.won} von ${p.games.length} gewonnen</small></span>${ico('chev')}</button>`;
+  }).join('');
+  const block = (title, art) => partners(art) ? `<section class="team-block"><h3 class="team-sub">${title}</h3><div class="orga-rows">${partners(art)}</div></section>` : '';
+  return `<button class="orga-back" data-team-back>${ico('back')} Team</button>
+    <div class="team-person"><span aria-hidden="true">${avatarHtml({ playerId, name: m.name, initials: nameInitials(m.name) }, 'avatar-big')}</span><div><h3 class="team-title">${esc(m.name)}</h3>
+      <p class="team-note">${TEAM_ROLE[m.role] ? TEAM_ROLE[m.role].replace(/^f/, 'F') + ' · ' : ''}${s.last ? 'Zuletzt gespielt am ' + dateHtml(s.last.date) : 'In dieser Saison noch nicht gespielt'}</p></div></div>
+    <section class="team-block"><h3 class="team-sub">Diese Saison</h3>${seasonStripHtml(playerId)}
+      <p><strong>${howMany(s.yes, 'Zusage', 'Zusagen')}, ${howMany(s.played, 'Einsatz', 'Einsätze')}, ${gamesText(practiceOf(playerId).games)}</strong></p>
+      ${lines.length ? `<p class="team-note">${lines.join('<br>')}</p>` : ''}</section>
+    <section class="team-block"><h3 class="team-sub">Spielstärke ${teamInfo('Levels','Spielstärke','Nur Mannschaftsführer und Admins sehen die Stufen. Deine Stufe geht vor. Die nuLiga-Schätzung (~) bleibt daneben stehen und zeigt, wie sicher sie ist. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</h3>
+      <p class="team-note">Deine Stufe von 1 bis 5. Tippen ändert sie.</p>
+      ${['E', 'D', 'X'].map(art => levelRowHtml(playerId, art)).join('')}</section>
+    ${team.data.pairGames && !team.data.pairsUnavailable ? block('Doppelpartner', 'D') + block('Mixedpartner', 'X') : pairStateHtml()}`;
+}
 
-function teamStatsHtml() {
+// Paarungen aus nuLiga, häufige zuerst
+function pairGroups() {
+  const groups = new Map();
+  for (const g of team.data.pairGames || []) {
+    const key = g.art + ':' + g.ids.join('+');
+    if (!groups.has(key)) groups.set(key, { key, art: g.art, ids: g.ids, games: [], won: 0 });
+    const group = groups.get(key);
+    group.games.push(g);
+    if (g.win) group.won++;
+  }
+  return [...groups.values()].sort((a, b) => b.games.length - a.games.length);
+}
+
+const pairFaces = ids => `<span class="team-faces">${ids.map(teamFace).join('')}</span>`;
+
+function pairHtml(p) {
+  const tally = list => list.filter(g => g.win).length + ' von ' + list.length;
+  const bands = ['Stark', 'Mittel', 'Schwächer', 'Offen'].map(b => {
+    const part = p.games.filter(g => g.band === b);
+    return part.length ? b + ' ' + tally(part) : '';
+  }).filter(Boolean);
+  const game = g => `<p><b>${g.win ? 'Sieg' : 'Niederlage'}</b> am ${dateHtml(g.date, true)} gegen ${esc(g.opponent)}<small>${esc(g.sets)}</small></p>`;
+  const games = p.games.slice().sort((a, b) => b.date.localeCompare(a.date));
+  return `<details class="fold team-pair" data-pair-row="${esc(p.key)}"${team.pairOpen === p.key ? ' open' : ''}><summary><span class="team-pair-head">${pairFaces(p.ids)}<span class="person-name">${p.ids.map(id => esc(memberName(id))).join(' + ')}
+      <small>${tally(p.games)} gewonnen, ${p.games.length < 5 ? 'wenig Daten' : Math.round(100 * p.won / p.games.length) + '&nbsp;%'}</small></span></span></summary>
+    <p><b>Siege nach Gegnerstärke</b><br>${bands.join(', ')}</p>${games.slice(0, 3).map(game).join('')}
+    ${games.length > 3 ? `<details class="fold"><summary>${games.length === 4 ? 'Noch 1 Spiel' : `Weitere ${games.length - 3} Spiele`}</summary>${games.slice(3).map(game).join('')}</details>` : ''}</details>`;
+}
+
+// Laden, Fehler oder nichts. Leer, sobald Paarungen da sind.
+function pairStateHtml() {
   const d = team.data;
-  const parts = [];
-  if (d.practice) parts.push(practiceHtml());
-  // Spielstärke only for planners (DECISIONS 30), the server sends it only to them
-  if (d.canPlan) parts.push(d.pairGames ? pairStatsHtml(d.pairGames) :
-    '<details id="teamPairs" class="fold"><summary>Doppel und Mixed</summary><div data-pair-body></div></details>');
-  if (d.canPlan && d.partnerGroups?.length) parts.push(`<details class="fold"><summary>Gemeinsame Partnerwünsche</summary>
-    <p class="team-note">Von beiden angegeben ${teamInfo('Wishes','Gemeinsame Partnerwünsche','Nur beidseitige Angaben anderer Paare. Ohne Einfluss auf Stufen und Vorschläge.')}</p>
-    ${d.partnerGroups.map(p=>`<p><b>${p.ids.map(id=>esc(memberName(id))).join(' + ')}</b> · ${esc(p.label)}</p>`).join('')}</details>`);
-  if (d.canPlan) parts.push(ratingsHtml());
-  return parts.join('') || '<p class="settings-note">Noch keine Statistik.</p>';
+  if (d.pairsUnavailable) return '<p role="alert">Paarstatistik derzeit nicht lesbar. Bitte unter „Verwaltung“ neu berechnen.</p>';
+  if (d.pairGames) return '';
+  return pairTries.get(d) === 'failed' ? '<p role="alert">Paarungen nicht geladen. <button type="button" class="team-link" data-team-retry>Erneut laden</button></p>'
+    : '<p class="team-note" role="status">Paarungen werden geladen …</p>';
+}
+
+function pairsPageHtml() {
+  const d = team.data;
+  const pairs = pairGroups();
+  const block = (title, art) => {
+    const list = pairs.filter(p => p.art === art);
+    return list.length ? `<section class="team-block"><h3 class="team-sub">${title}</h3><div class="orga-rows">${list.map(pairHtml).join('')}</div></section>` : '';
+  };
+  const wishes = d.partnerGroups || [];
+  return `<button class="orga-back" data-team-back>${ico('back')} Team</button>
+    <h3 class="team-title">Doppel und Mixed ${teamInfo('Pairs','Paarstatistik','Nur vollständig gespielte Partien aus den ausgewerteten nuLiga-Berichten. Häufige Paare zuerst. Unter fünf Spielen steht „wenig Daten“ statt einer Quote. „Offen“ heißt, dass die Gegnerstärke unbekannt ist.')}</h3>
+    <p class="team-note">${d.strengthComputedAt ? 'Aus nuLiga, Stand ' + dateHtml(d.strengthComputedAt.slice(0, 10), true) : 'Aus nuLiga'}</p>
+    ${pairStateHtml()}${block('Doppel', 'D')}${block('Mixed', 'X')}
+    ${d.pairGames && !d.pairsUnavailable && !pairs.length ? '<p class="settings-note">Noch keine auswertbaren Paare. Unter „Verwaltung“ kannst du die Spiele aus nuLiga berechnen.</p>' : ''}
+    ${wishes.length ? `<section class="team-block"><h3 class="team-sub">Partnerwünsche</h3><p class="team-note">Von beiden angegeben, ohne Einfluss auf Vorschläge.</p>
+      <div class="orga-rows">${wishes.map(p => `<div class="person-row">${pairFaces(p.ids)}<span class="person-name">${p.ids.map(id => esc(memberName(id))).join(' + ')}<small>${esc(p.label)}</small></span></div>`).join('')}</div></section>` : ''}`;
+}
+
+// Je geladenem Stand ein Versuch, sonst liefe ein Fehler im Kreis
+const pairTries = new WeakMap();
+async function needPairs() {
+  const d = team.data, scope = team.scope;
+  if (!d || d.pairGames || pairTries.has(d)) return;
+  pairTries.set(d, 'loading');
+  const ok = await loadPickPairs();
+  if (ok) scope.pairs = { at: d.strengthComputedAt || '', games: d.pairGames };
+  else pairTries.set(d, 'failed');
+  if (team.data === d && !team.saving && (team.page === 'pairs' || team.page?.startsWith('person:'))) renderTeam();
+}
+
+async function saveLevel(t) {
+  const { id: playerId, art: discipline, teamLevel } = t.dataset;
+  if (t.getAttribute('aria-pressed') === 'true') return;
+  t.closest('.team-levels').querySelectorAll('button').forEach(b => { b.disabled = true; });
+  await teamSave('setPlayerRating', { teamId: team.teamId, playerId, discipline, level: Number(teamLevel) }, 'Stufe gespeichert.');
+  if (team.page === 'person:' + playerId) document.querySelector(`#teamBody [data-team-level="${teamLevel}"][data-art="${discipline}"]`)?.focus({ preventScroll: true });
 }
 
 function matchdayRowHtml(md) {
@@ -1109,27 +1201,6 @@ function lineupReadHtml(md) {
   }).join('');
 }
 
-function practiceHtml() {
-  const members = team.data.members || [];
-  const max = Math.max(1, ...(team.data.practice || []).map(p => p.games));
-  const group = (cat, title) => {
-    const list = members.filter(m => m.category === cat);
-    if (!list.length) return '';
-    return `<p class="team-group">${title}</p>` + list.map(m => {
-      const p = practiceOf(m.playerId);
-      return `<div class="team-bar-row">
-        <span>${esc(m.name)}</span>
-        <span class="team-bar"><i class="${practiceColor(p.games)}" style="width:${(p.games / max) * 100}%"></i></span>
-        <span class="team-bar-num"><strong>${p.games}</strong> · ${p.yes}× Ja</span>
-      </div>`;
-    }).join('');
-  };
-  return `<section class="team-practice">
-      <h3 class="team-sub">Spielpraxis der Saison ${teamInfo('Practice','Spielpraxis','Gespielte Spiele und wie oft jemand Zeit hatte. Damit jeder zum Zug kommt.')}</h3>
-      ${group('M', 'Herren')}${group('W', 'Damen')}
-    </section>`;
-}
-
 function plannerToolsHtml() {
   return `<section class="team-tools">
       <h3 class="team-sub">Verwaltung ${teamInfo('Import','Spielplan aus nuLiga','nuLiga holt neue und geänderte Termine. Antworten und Aufstellungen bleiben erhalten.')}</h3>
@@ -1138,7 +1209,7 @@ function plannerToolsHtml() {
         <button class="btn btn-secondary" id="teamImportBtn">Spielplan aus nuLiga holen</button>
         ${team.canCreate ? '<button class="btn btn-secondary" data-team-page="new">Neue Mannschaft anlegen</button>' : ''}
       </div>
-    </section>`;
+    </section>${strengthToolsHtml()}`;
 }
 
 // --- Kader ---
@@ -1161,7 +1232,8 @@ function squadPageHtml() {
       <span class="team-squad-name">${esc(m.name)}</span>
       <select data-team-cat="${esc(m.playerId)}" aria-label="Herr oder Dame: ${esc(m.name)}">
         <option value="M"${m.category === 'M' ? ' selected' : ''}>Herr</option><option value="W"${m.category === 'W' ? ' selected' : ''}>Dame</option></select>
-      ${role}${remove}
+      ${role}
+      ${m.category === 'M' ? `<label class="team-rank">Rangliste <input type="number" inputmode="numeric" min="1" max="200" step="1" data-team-rank="${esc(m.playerId)}" value="${m.rank || ''}" aria-label="Ranglistenplatz von ${esc(m.name)}"></label>` : ''}${remove}
     </li>`;
   };
   const candidates = team.candidates;
@@ -1278,36 +1350,21 @@ function formValue(id) {
   return el ? el.value.trim() : undefined;
 }
 
-function ratingsHtml() {
-  const members = team.data.members || [];
-  if (!members.length) return '';
-  const select = (m, art) => {
-    const level = ratingOf(m.playerId, art);
-    return `<label class="team-rating"><span>${TEAM_ART[art].charAt(0)}</span><select data-team-rating="${esc(m.playerId)}" data-art="${art}" aria-label="${esc(m.name)} ${TEAM_ART[art]}">
-      <option value="">–</option>${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${level === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
-  };
-  const suggestion = m => {
-    const parts = ['E', 'D', 'X'].map(a => {
-      const sug = strengthOf(m.playerId, a);
-      if (!sug) return '';
-      return `${TEAM_ART[a]} ${sug.level} ${strengthCertainty(sug)} · ${String(sug.share).replace('.', ',')} % · ${sug.games}+${sug.gamesPrev} Sp.`;
-    }).filter(Boolean);
-    return parts.length ? `<small class="team-estimate">nuLiga: ${esc(parts.join(' · '))}</small>` : '';
-  };
-  const when = team.data.strengthComputedAt
-    ? `Zuletzt berechnet am ${new Date(team.data.strengthComputedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr.`
+function strengthToolsHtml() {
+  const d = team.data;
+  if (!(d.members || []).length) return '';
+  const when = d.strengthComputedAt
+    ? `Zuletzt berechnet am ${new Date(d.strengthComputedAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} Uhr.`
     : 'Noch nicht berechnet.';
-  return `<details class="fold" id="teamRatings"${team.ratingsOpen ? ' open' : ''}><summary>Spielstärke (nur für Planer sichtbar)</summary>
-      <p>Stufen von 1 bis 5 ${teamInfo('Levels','Spielstärke','Bewerte Einzel, Doppel und Mixed getrennt. Die nuLiga-Schätzung (~) bleibt unabhängig. Sie zeigt die Unsicherheit, erwartete Ballpunkte und Spiele je Saison. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</p>
-      ${team.data.modelIncomplete ? '<p role="alert">Berechnung unterbrochen. Bitte neu berechnen.</p>' : ''}
-      ${(team.data.aliases || []).map(a => `<label class="team-field">${esc(a.label)}
+  return `<section class="team-block"><h3 class="team-sub">Spielstärke aus nuLiga ${teamInfo('Strength','Spielstärke berechnen','Schätzt Stufen von 1 bis 5 und wertet die Paarungen aus. Deine eigenen Stufen bleiben erhalten. Du findest beides unter „Team“. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</h3>
+      ${d.modelIncomplete ? '<p role="alert">Berechnung unterbrochen. Bitte neu berechnen.</p>' : ''}
+      <p class="team-note">${esc(when)}</p>
+      ${(d.aliases || []).map(a => `<label class="team-field">${esc(a.label)}
         <select data-alias="${esc(a.key)}"><option value="">Nicht werten</option>
-          ${members.map(m=>`<option value="${esc(m.playerId)}" ${m.playerId===a.playerId?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`).join('')}
-      ${team.data.aliases?.length ? '<p>Abweichende Namen prüfen. Die nächste Berechnung speichert deine Auswahl.</p>' : ''}
-      <div class="action-buttons"><button class="btn btn-secondary" id="teamStrengthBtn">Aus nuLiga berechnen</button></div>
-      <p class="settings-note">${esc(when)}</p>
-      ${members.map(m => `<div class="team-rating-row"><span>${esc(m.name)}</span><span class="team-rating-set">${['E', 'D', 'X'].map(a => select(m, a)).join('')}</span></div>${suggestion(m)}`).join('')}
-    </details>`;
+          ${d.members.map(m=>`<option value="${esc(m.playerId)}" ${m.playerId===a.playerId?'selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`).join('')}
+      ${d.aliases?.length ? '<p>Abweichende Namen prüfen. Die nächste Berechnung speichert deine Auswahl.</p>' : ''}
+      <button class="btn btn-secondary btn-wide" id="teamStrengthBtn">Aus nuLiga berechnen</button>
+    </section>`;
 }
 
 // --- Spieltag (Detail) ---
@@ -1319,11 +1376,13 @@ function matchdayPageHtml(md) {
     <strong>${dateHtml(md.date,true)}<small>${esc(d.team.name)}</small></strong></div>`];
   if (plan) {
     const panel = team.panel || 'info';
+    const shown = panel === 'check' ? 'edit' : panel;
     parts.push(`
       <div class="line-tabs" role="group" aria-label="Spieltag">
       ${[['info','Übersicht'],['answers','Antworten' + (team.answerDraft ? ' *' : '')],['edit','Aufstellung' + (team.draft?.dirty ? ' *' : '')]].map(([key,label]) =>
-        `<button data-panel="${key}" aria-pressed="${key === panel}">${label}</button>`).join('')}</div>`);
+        `<button data-panel="${key}" aria-pressed="${key === shown}">${label}</button>`).join('')}</div>`);
     if (panel === 'edit') return parts.join('') + lineupEditorHtml(md);
+    if (panel === 'check') return parts.join('') + lineupCheckHtml(md);
     if (panel === 'answers') return parts.join('') + availabilityHtml(md);
   }
   parts.push(matchdayCardHtml(md, false));
@@ -1546,8 +1605,7 @@ function gamesToday(md, playerId) {
 }
 
 // Regeln wie auf dem Server, damit der Planer Fehler sieht, bevor er speichert
-function draftProblems(md, invalid = new Set()) {
-  const places = draftFor(md);
+function draftProblems(md, invalid = new Set(), places = draftFor(md)) {
   const per = new Map();
   Object.entries(places).forEach(([key, id]) => {
     if (!id) return;
@@ -1566,19 +1624,75 @@ function draftProblems(md, invalid = new Set()) {
     if (new Set(games.map(g => g.slot)).size < games.length) out.push(`${name} steht zweimal im selben Spiel.`);
     if (out.length > before) invalid.add(id);
   });
+  if (menIn(places).size > MAX_MEN) out.push(`Es stehen ${menIn(places).size} Herren in der Aufstellung. Erlaubt sind ${MAX_MEN}.`);
   return out;
 }
 
-// Höchstens zwei freundliche Hinweise: wer zugesagt hat, wenig spielt und noch nicht aufgestellt ist
-function fairnessHints(md) {
-  const answer = id => (md.availability || []).find(a => a.playerId === id);
-  const free = (team.data.members || [])
-    .filter(m => (answer(m.playerId) || {}).answer === 'YES' && gamesToday(md, m.playerId) === 0)
-    .map(m => ({ m, p: practiceOf(m.playerId) }))
-    .sort((a, b) => a.p.games - b.p.games);
-  const avg = (team.data.practice || []).reduce((s, p) => s + p.games, 0) / Math.max(1, (team.data.practice || []).length);
-  return free.filter(x => x.p.games <= avg).slice(0, 2)
-    .map(x => `${x.m.name} (${x.p.games} ${x.p.games === 1 ? 'Spiel' : 'Spiele'})`);
+// --- Regeln der Spielordnung (NBV, Fassung ab 29.08.2026), soweit die App sie prüfen kann ---
+
+const MAX_MEN = 6; // § 19.1
+const WATCH_FROM = 2; // „Im Blick behalten“: so oft zugesagt und nicht gespielt
+
+function menIn(places, except = '') {
+  return new Set(Object.keys(places).filter(k => k !== except && places[k] &&
+    team.data.slots.find(s => s.slot === k.split(':')[0]).places[Number(k.split(':')[1]) - 1] === 'M').map(k => places[k]));
+}
+
+// Warum jemand auf diesem Platz nicht zusätzlich spielen kann. Leer heißt: geht.
+function placeBlock(key, id, places) {
+  const slotOf = k => team.data.slots.find(s => s.slot === k.split(':')[0]);
+  const def = slotOf(key);
+  const other = Object.keys(places).filter(k => k !== key && places[k] === id);
+  if (other.some(k => slotOf(k).art === def.art)) return 'art';
+  if (other.length >= 2) return 'two';
+  if (!other.length && def.places[Number(key.split(':')[1]) - 1] === 'M' && menIn(places, key).size >= MAX_MEN) return 'men';
+  return '';
+}
+
+// Tauscht zwei Plätze derselben Disziplin. null, wenn beide schon im selben Spiel stehen.
+function swapPlaces(key, id, places) {
+  const art = k => team.data.slots.find(s => s.slot === k.split(':')[0]).art;
+  const from = Object.keys(places).find(k => k !== key && places[k] === id && art(k) === art(key));
+  if (!from || from.split(':')[0] === key.split(':')[0]) return null;
+  return { from, places: { ...places, [key]: id, [from]: places[key] || '' } };
+}
+
+const rankOf = id => (team.data.members || []).find(m => m.playerId === id)?.rank || 0;
+
+// Herreneinzel stehen in der Reihenfolge der gemeldeten Rangliste (§ 19.8). Herrendoppel sind frei (§ 16.3).
+function singlesOrder(places) {
+  const keys = ['HE1:1', 'HE2:1', 'HE3:1'].filter(k => places[k]);
+  const missing = keys.map(k => places[k]).filter(id => !rankOf(id));
+  const ranks = keys.map(k => rankOf(places[k])).filter(Boolean);
+  const sorted = keys.map(k => places[k]).sort((a, b) => rankOf(a) - rankOf(b));
+  return { missing, wrong: ranks.some((r, i) => i > 0 && r < ranks[i - 1]),
+    places: missing.length ? null : { ...places, ...Object.fromEntries(keys.map((k, i) => [k, sorted[i]])) } };
+}
+
+// Was zum Antreten mit Lücken fehlt (§ 19.2): sechs Spiele, zwei davon mit Damen, dazu HD1, HE1 und HE2.
+function minimumMissing(places) {
+  const full = team.data.slots.filter(s => s.places.every((_, i) => places[s.slot + ':' + (i + 1)]));
+  if (full.length === team.data.slots.length) return [];
+  const women = full.filter(s => s.places.includes('W')).length;
+  return [
+    ...team.data.slots.filter(s => ['HD1', 'HE1', 'HE2'].includes(s.slot) && !full.includes(s)).map(slotLabel),
+    ...(full.length < 6 ? [`6 vollständige Spiele (jetzt ${full.length})`] : []),
+    ...(women < 2 ? [`2 Spiele mit Damen (jetzt ${women})`] : [])
+  ];
+}
+
+const slotLabel = s => s.name.replace(/^Herren Doppel/, 'Doppel').replace(/^Damen Doppel$/, 'Damen\u00addoppel');
+const gamesText = n => n === 1 ? '1 Spiel' : n + ' Spiele';
+const timesText = n => ({ 2: 'zweimal', 3: 'dreimal' })[n] || n + '-mal';
+const answerOf = (md, id) => (md.availability || []).find(a => a.playerId === id)?.answer || '';
+const waitingText = id => `zuletzt ${timesText(practiceOf(id).waiting)} zugesagt, nicht gespielt`;
+const isWaiting = id => (practiceOf(id).waiting || 0) >= WATCH_FROM;
+const teamFace = id => `<span aria-hidden="true">${avatarHtml({ playerId: id, name: memberName(id), initials: nameInitials(memberName(id)) })}</span>`;
+
+// Zugesagt, aber am ganzen Spieltag noch ohne Spiel. Wer zuletzt gewartet hat, steht vorn.
+function benchOf(md) {
+  return (team.data.members || []).filter(m => answerOf(md, m.playerId) === 'YES' && !gamesToday(md, m.playerId))
+    .sort((a, b) => isWaiting(b.playerId) - isWaiting(a.playerId) || practiceOf(a.playerId).games - practiceOf(b.playerId).games || a.name.localeCompare(b.name));
 }
 
 // Nur die aktuelle Begegnung hat einen lokalen Entwurf. Die anderen kommen vom Server.
@@ -1612,7 +1726,7 @@ function lineupOverview(md) {
       const n = Math.max(Math.ceil(places.length/2), ...['E','D','X'].map(art => places.filter(g=>g.art===art).length));
       return n + (cat === 'M' ? n === 1 ? ' Herr' : ' Herren' : n === 1 ? ' Dame' : ' Damen') + ' für ' + [...new Set(places.map(g=>g.key.split(':')[0]))].join(', ');
     }).filter(Boolean);
-    return { opponent: f.opponent, total, filled: total - missing.length, missing, notes, declined, gaps, needs };
+    return { opponent: f.opponent, places, total, filled: total - missing.length, missing, notes, declined, gaps, needs };
   });
 }
 
@@ -1632,27 +1746,11 @@ function playedExceptions(md) {
   })));
 }
 
-function usageHtml(md) {
-  const games = md.fixtures.map(f => team.draft?.fixtureId === f.fixtureId ? team.draft.places :
-    Object.fromEntries((f.lineup || []).map(l => [l.slot + ':' + l.position, l.playerId])));
-  const yes = new Set((md.availability || []).filter(a => a.answer === 'YES').map(a => a.playerId));
-  const rows = team.data.members.map(m => {
-    const cells = games.map(g => Object.keys(g).filter(k => g[k] === m.playerId).map(k => k.split(':')[0]));
-    return { m, cells, count: cells.flat().length };
-  }).filter(r => r.count || yes.has(r.m.playerId)).sort((a,b) => a.count - b.count);
-  return `<details class="fold" id="teamUsage"${team.draft.usage ? ' open' : ''}>
-    <summary>Einsatzübersicht · ${yes.size ? rows.filter(r => !r.count).length + ' ohne Einsatz' : 'Noch keine Zusage'}</summary>
-    <p class="team-note">Zusagen und Aufgestellte${team.draft.dirty ? ' · mit deinem Entwurf' : ''} ${teamInfo('Usage','Einsätze und Kürzel','Die Saison zählt nur bestätigte Spiele. HE und DE stehen für Einzel, HD und DD für Doppel, MX für Mixed.')}</p>
-    <div class="team-scroll"><table aria-label="Zusagen und Aufgestellte">
-    <thead><tr><th>Name</th>${md.fixtures.map(f => `<th>${esc(f.start)}<br>${esc(f.opponent)}</th>`).join('')}<th>Tag</th><th>Saison</th></tr></thead>
-    <tbody>${rows.map(({m,cells,count}) => `<tr><th scope="row">${esc(m.name)}${yes.has(m.playerId) ? '' : md.availability.some(a=>a.playerId===m.playerId && a.answer==='NO') ? ' (abgesagt)' : ' (offen)'}</th>
-      ${cells.map(g => `<td>${esc(g.join(' · ') || '–')}</td>`).join('')}<td><b>${count}</b></td><td>${practiceOf(m.playerId).games}</td></tr>`).join('')}</tbody></table></div></details>`;
-}
-
 function lineupReview(md) {
   return lineupOverview(md).map(x => {
     const issues = [...x.notes];
     if (x.missing.length) issues.unshift(placeCount(x.missing.length) + ' frei');
+    if (singlesOrder(x.places).wrong) issues.push('Herreneinzel nicht nach Rangliste');
     return issues.length ? '\n' + x.opponent + ': ' + issues.join(', ') : '';
   }).join('');
 }
@@ -1663,8 +1761,7 @@ function replacementOptions(md, key, places = draftFor(md)) {
   const yes = new Set((md.availability || []).filter(a => a.answer === 'YES').map(a => a.playerId));
   return team.data.members.filter(m => {
     if (m.category !== def.places[Number(n) - 1] || !yes.has(m.playerId)) return false;
-    const other = Object.keys(places).filter(k => k !== key && places[k] === m.playerId);
-    return other.length < 2 && other.every(k => team.data.slots.find(s => s.slot === k.split(':')[0]).art !== def.art);
+    return !placeBlock(key, m.playerId, places);
   }).sort((a, b) => practiceOf(a.playerId).games - practiceOf(b.playerId).games);
 }
 
@@ -1705,7 +1802,8 @@ function proposeLineup(md, mode, pins = []) {
       const pinned = k => Object.keys(out).some(o=>o.split(':')[0]===k.split(':')[0]);
       return Number(pinned(b))-Number(pinned(a));
     });
-    let states = new Map([['0,0,0', { score: 0, ids: [[], [], []], count: 0 }]]);
+    const pinned = new Set(Object.keys(out).filter(k => slots.find(s => s.slot === k.split(':')[0]).places[Number(k.split(':')[1]) - 1] === cat).map(k => out[k]));
+    let states = new Map([['0,0,0,' + pinned.size, { score: 0, ids: [[], [], []], count: 0, people: pinned.size }]]);
     for (const { playerId: id, category } of team.data.members) {
       if (cat !== category || !yes.has(id)) continue;
       const used = Object.keys(out).filter(k => out[k] === id).map(type);
@@ -1723,10 +1821,12 @@ function proposeLineup(md, mode, pins = []) {
         const score = mode === 'sport' ? sport + fair * .0001 : mode === 'fair' ? fair + sport * .001 : sport * 2 + fair;
         for (const prev of states.values()) {
           if (take.some((v,i) => v && prev.ids[i].length >= keys[i].length)) continue;
+          const people = prev.people + (pinned.has(id) ? 0 : 1);
+          if (cat === 'M' && people > MAX_MEN) continue;
           const ids = prev.ids.map((list,i) => take[i] ? [...list,id] : list);
-          const key = ids.map(list => list.length).join(',');
+          const key = ids.map(list => list.length).join(',') + ',' + people;
           if (!next.has(key) || next.get(key).score < prev.score + score)
-            next.set(key, { ids, score: prev.score + score, count: prev.count + n });
+            next.set(key, { ids, score: prev.score + score, count: prev.count + n, people });
         }
       }
       states = next;
@@ -1735,7 +1835,8 @@ function proposeLineup(md, mode, pins = []) {
     const finalists = [...states.values()].filter(s=>s.count === bestCount);
     combinations = combinations.flatMap(prev => finalists.map(state => {
       const places = {...prev.places};
-      state.ids.forEach((list,i) => list.slice().sort((a,b) => strength(b,arts[i])-strength(a,arts[i]))
+      // Herreneinzel nach Rangliste, sobald sie für alle drei eingetragen ist. Sonst ordnet die Stärke.
+      state.ids.forEach((list,i) => list.slice().sort((a,b) => cat === 'M' && !i && list.every(rankOf) ? rankOf(a)-rankOf(b) : strength(b,arts[i])-strength(a,arts[i]))
         .forEach((id,j) => { places[keys[i][j]] = id; }));
       return {places, score:prev.score + state.score};
     }));
@@ -1744,47 +1845,243 @@ function proposeLineup(md, mode, pins = []) {
   return combinations.sort((a,b)=>complete(b.places)-complete(a.places) || b.score-a.score)[0].places;
 }
 
-function suggestionsHtml(md) {
+// --- Vorschlag: erst mit „Übernehmen“ wird er der Entwurf ---
+
+const PROPOSAL_MODES = {
+  fair: ['Gleichmäßig', 'Wer wenig gespielt hat, kommt zuerst.'],
+  mix: ['Ausgewogen', 'Verbindet Spielpraxis und Spielstärke.'],
+  sport: ['Sportlich', 'Richtet sich nach der Spielstärke.']
+};
+
+function proposalHtml(md) {
   const d = team.draft;
   const pins = d.pins || [];
-  const modes = { fair: 'Gleichmäßig', mix: 'Ausgewogen', sport: 'Sportlich' };
-  const controls = inLineupOrder(team.data.slots).filter(s => s.places.some((_,i) => d.places[s.slot + ':' + (i+1)])).map(s =>
-    `<label><input type="checkbox" data-pin="${s.slot}" ${pins.includes(s.slot) ? 'checked' : ''}> ${esc(s.name)} festhalten</label>`).join('');
-  let preview = '';
-  if (d.mode) {
-    const proposed = proposeLineup(md, d.mode, pins);
-    if (!proposed) preview = '<p role="alert">Fixierung prüfen. Nur regelkonforme Plätze mit Zusage sind möglich.</p>';
-    else {
-      const diff = ref => team.data.members.map(m => {
-        const count = places => Object.values(places).filter(id => id === m.playerId).length;
-        const delta = count(proposed) - count(ref);
-        return delta ? esc(m.name) + (delta > 0 ? ' +' : ' ') + delta : '';
-      }).filter(Boolean).join(' · ') || 'gleiche Einsatzanzahl';
-      const lines = inLineupOrder(team.data.slots).map(s => `<li><b>${s.slot}</b> ${s.places.map((cat,i) => {
-        const id = proposed[s.slot + ':' + (i+1)];
-        return id ? esc(memberName(id)) : '<strong>frei (' + cat + ')</strong>';
-      }).join(' + ')}</li>`).join('');
-      const sources = {own:0,model:0,missing:0};
-      Object.entries(proposed).forEach(([key,id])=>{
-        const art = team.data.slots.find(s=>s.slot===key.split(':')[0]).art;
-        sources[ratingOf(id,art) || md.demoComparison ? 'own' : strengthOf(id,art) ? 'model' : 'missing']++;
-      });
-      const same = Object.keys(modes).filter(mode=>mode!==d.mode).filter(mode=>{
-        const p = proposeLineup(md,mode,pins);
-        return Object.keys(proposed).every(k=>p[k]===proposed[k]);
-      });
-      preview = `<div class="team-preview"><b>Vorschlag ${Object.keys(proposed).length}/12 · Entwurf ${Object.values(d.places).filter(Boolean).length}/12</b>
-        <p>Je Einsatz · ${sources.own} eigene Stufen · ${sources.model} berechnet · ${sources.missing} ohne Wert (Stufe 3)</p>
-        ${same.length ? '<p>' + (same.length === 2 ? 'Alle drei Varianten ergeben dieselbe Aufstellung.' : 'Identisch mit ' + modes[same[0]]) + '</p>' : ''}
-        <ul>${lines}</ul><p>Gegenüber Entwurf · ${diff(d.places)}</p>
-        <p>Gegenüber ${d.mode === 'mix' ? 'Gleichmäßig' : 'Ausgewogen'} · ${diff(proposeLineup(md, d.mode === 'mix' ? 'fair' : 'mix', pins))}</p>
-        <button class="btn btn-secondary" id="teamApplyProposal" ${Object.keys(proposed).length ? '' : 'disabled'}>Als Entwurf übernehmen</button><button class="team-link" id="teamCloseProposal">Zurück zum Entwurf</button></div>`;
-    }
+  const f = md.fixtures[team.fixtureIdx];
+  const proposed = proposeLineup(md, d.mode, pins);
+  const names = ids => ids.map(memberName).join(', ');
+  const pinRows = inLineupOrder(team.data.slots).filter(s => s.places.some((_, i) => d.places[s.slot + ':' + (i + 1)])).map(s =>
+    `<label><input type="checkbox" data-pin="${s.slot}" ${pins.includes(s.slot) ? 'checked' : ''}> <span>${esc(slotLabel(s))}<small>${esc(names(s.places.map((_, i) => d.places[s.slot + ':' + (i + 1)]).filter(Boolean)))}</small></span></label>`).join('');
+  let body = '<p class="team-msg team-error" role="alert">So geht es nicht auf. Festgehaltene Plätze brauchen eine Zusage und müssen den Regeln entsprechen.</p>';
+  let fresh = '';
+  if (proposed) {
+    const before = new Set(Object.values(d.places).filter(Boolean));
+    const added = [...new Set(Object.values(proposed))].filter(id => !before.has(id));
+    const out = [...before].filter(id => !Object.values(proposed).includes(id));
+    const noLevel = md.demoComparison ? 0 : Object.entries(proposed).filter(([key, id]) => {
+      const art = team.data.slots.find(s => s.slot === key.split(':')[0]).art;
+      return !ratingOf(id, art) && !strengthOf(id, art);
+    }).length;
+    const same = Object.keys(PROPOSAL_MODES).filter(mode => mode !== d.mode).filter(mode => {
+      const p = proposeLineup(md, mode, pins);
+      return Object.keys(proposed).every(k => p[k] === proposed[k]);
+    });
+    const board = inLineupOrder(team.data.slots).map(s => `<div class="team-slot"><span class="team-slot-name">${esc(slotLabel(s))}</span><span class="team-slot-places">${s.places.map((cat, i) => {
+      const key = s.slot + ':' + (i + 1);
+      const id = proposed[key];
+      return id ? `<span class="team-place">${teamFace(id)}<span>${esc(memberName(id))}${d.places[key] === id ? '' : '<small class="team-new">neu</small>'}</span></span>`
+        : `<span class="team-place"><span>${cat === 'M' ? 'Herr' : 'Dame'} fehlt</span></span>`;
+    }).join('')}</span></div>`).join('');
+    body = `<div class="team-board">${board}</div>
+      ${same.length ? `<p class="team-note">${same.length === 2 ? 'Alle drei Arten ergeben dieselbe Aufstellung.' : 'Dieselbe Aufstellung wie „' + PROPOSAL_MODES[same[0]][0] + '“.'}</p>` : ''}
+      ${noLevel ? `<p class="team-note">Für ${noLevel === 1 ? 'einen Platz' : noLevel + ' Plätze'} fehlt die Spielstärke, dort gilt die Mitte.</p>` : ''}`;
+    fresh = (added.length ? `<strong>Neu dabei:</strong> ${esc(names(added))}` : 'Niemand kommt neu dazu.') + (out.length ? ` · <strong>Nicht mehr dabei:</strong> ${esc(names(out))}` : '');
   }
-  return `<details class="fold team-suggest" ${d.mode || pins.length ? 'open' : ''}><summary>Aufstellung vorschlagen</summary>
-    <p class="team-note">Empfehlung · Ausgewogen ${teamInfo('Modes','Vorschläge','Nur Zusagen für diesen Gegner. Gleichmäßig berücksichtigt Saison und andere Einsätze heute. Sportlich nutzt deine Stufen je Disziplin, sonst die nuLiga-Schätzung, bei Unsicherheit näher an 3. Ausgewogen verbindet beides. Rangfolge vor Freigabe prüfen.')}</p>
-    ${controls}<div class="segmented team-modes" role="group" aria-label="Verteilung">${Object.entries(modes).map(([key,label]) =>
-      `<button aria-pressed="${d.mode === key}" data-mode-team="${key}">${label}</button>`).join('')}</div>${preview}</details>`;
+  return `<section class="team-editor">
+      <h3 class="team-sub" id="teamLineup" tabindex="-1">Vorschlag für ${esc(f.start)} ${esc(f.opponent)}</h3>
+      <div class="segmented team-modes" role="group" aria-label="Verteilung">${Object.entries(PROPOSAL_MODES).map(([key, [label]]) =>
+        `<button aria-pressed="${d.mode === key}" data-mode-team="${key}">${label}</button>`).join('')}</div>
+      <p class="team-note">${PROPOSAL_MODES[d.mode][1]} ${teamInfo('Modes', 'Vorschläge', 'Der Vorschlag nimmt nur Zusagen. Er achtet auf andere Einsätze am selben Tag, auf höchstens 6 Herren und, wenn eingetragen, auf die Rangliste im Herreneinzel. Deine eigenen Stufen gehen vor, sonst gilt die nuLiga-Schätzung.')}</p>
+      ${body}
+      ${pinRows ? `<details class="fold team-suggest" ${pins.length ? 'open' : ''}><summary>Spiele festhalten</summary><p class="team-note">Was du ankreuzt, bleibt im Vorschlag stehen.</p>${pinRows}</details>` : ''}
+      <div class="action-buttons team-save">
+        <small role="status">${fresh}</small>
+        <button class="btn btn-secondary" id="teamCloseProposal">Zurück</button>
+        <button class="btn btn-primary" id="teamApplyProposal" ${proposed && Object.keys(proposed).length ? '' : 'disabled'}>Übernehmen</button>
+      </div>
+    </section>`;
+}
+
+// --- Einen Platz besetzen ---
+
+// Bilanz zweier Personen. Leer, solange die Paarungen nicht geladen sind.
+function pairNote(id, partner, art) {
+  const wish = (team.data.partnerGroups || []).find(g => g.ids.includes(id) && g.ids.includes(partner));
+  const label = wish && wish.label !== 'Neutral' ? wish.label.toLowerCase() : '';
+  if (!team.data.pairGames) return label;
+  const games = team.data.pairGames.filter(g => g.art === art && g.ids.includes(id) && g.ids.includes(partner));
+  const record = games.length ? `mit ${memberName(partner)} ${games.filter(g => g.win).length} von ${games.length} gewonnen` : `noch nie mit ${memberName(partner)}`;
+  return record + (label ? ' · ' + label : '');
+}
+
+function pickGroups(md, key, places = draftFor(md)) {
+  const [slot, n] = key.split(':');
+  const def = team.data.slots.find(s => s.slot === slot);
+  const groups = { watch: [], can: [], swap: [], open: [], full: [], no: [] };
+  team.data.members.filter(m => m.category === def.places[Number(n) - 1] && places[key] !== m.playerId).forEach(m => {
+    const id = m.playerId;
+    const answer = answerOf(md, id);
+    const block = placeBlock(key, id, places);
+    const swap = block === 'art' ? swapPlaces(key, id, places) : null;
+    if (answer === 'NO') { if (!block) groups.no.push({ id }); }
+    else if (answer !== 'YES') { if (!block) groups.open.push({ id }); }
+    else if (!block) groups[isWaiting(id) && !gamesToday(md, id) ? 'watch' : 'can'].push({ id });
+    else if (swap) groups.swap.push({ id, from: swap.from });
+    else groups.full.push({ id, why: block === 'two' ? 'hat hier schon zwei Spiele' : block === 'men' ? MAX_MEN + ' Herren sind schon dabei' : 'steht schon in diesem Spiel' });
+  });
+  const order = (a, b) => gamesToday(md, a.id) - gamesToday(md, b.id) || practiceOf(a.id).games - practiceOf(b.id).games || memberName(a.id).localeCompare(memberName(b.id));
+  Object.values(groups).forEach(g => g.sort(order));
+  return groups;
+}
+
+function placePickerHtml(md, key) {
+  const places = draftFor(md);
+  const [slot, n] = key.split(':');
+  const def = team.data.slots.find(s => s.slot === slot);
+  const partner = def.places.length > 1 ? places[slot + ':' + (n === '1' ? 2 : 1)] : '';
+  const current = places[key];
+  const groups = pickGroups(md, key, places);
+  const row = ({ id, from, why }) => {
+    const today = gamesToday(md, id);
+    const season = practiceOf(id).games;
+    const own = ratingOf(id, def.art);
+    const guess = strengthOf(id, def.art);
+    const level = own ? String(own) : guess ? '~' + guess.level : '';
+    const fromSlot = from && team.data.slots.find(s => s.slot === from.split(':')[0]);
+    const notes = [
+      why || '',
+      fromSlot ? `spielt ${slotLabel(fromSlot)}, ` + (current ? `${memberName(current)} rückt dorthin` : 'der Platz wird dort frei') : '',
+      !why && isWaiting(id) ? waitingText(id) : '',
+      `${season ? gamesText(season) : 'noch kein Spiel'} in dieser Saison`,
+      today && !why ? `am Spieltag schon ${gamesText(today)}` : '',
+      partner && partner !== id && !why ? pairNote(id, partner, def.art) : ''
+    ].filter(Boolean);
+    const inner = `${teamFace(id)}<span class="person-name">${esc(memberName(id))}<small>${notes.map(esc).join('<br>')}</small></span>${level ? `<span class="team-level"><b>${level}</b><small>${TEAM_ART[def.art]}</small></span>` : ''}`;
+    return why ? `<div class="team-pick-row is-off">${inner}</div>` : `<button type="button" class="team-pick-row" data-pick="${esc(id)}">${inner}</button>`;
+  };
+  const titles = { watch: 'Im Blick behalten', can: groups.watch.length ? 'Kann auch' : 'Kann spielen', swap: 'Tauschen möglich', open: 'Noch keine Antwort', full: 'Geht gerade nicht', no: 'Hat abgesagt' };
+  const list = Object.keys(titles).filter(k => groups[k].length).map(k => `<h4 class="team-group">${titles[k]}</h4>${groups[k].map(row).join('')}`).join('');
+  const f = md.fixtures[team.fixtureIdx];
+  return `<h3 class="team-sub" id="teamPickTitle" tabindex="-1" autofocus>${esc(slotLabel(def))}</h3>
+    <p class="team-note">${partner ? 'Partner für ' + esc(memberName(partner)) + ' · ' : ''}${dateHtml(md.date)} ${esc(f.start)} ${esc(f.opponent)}</p>
+    ${list || '<p class="team-note">Gerade passt niemand auf diesen Platz.</p>'}
+    <p class="team-note">${list.includes('team-level') ? 'Zahlen rechts sind die Spielstärke von 1 bis 5, mit ~ aus nuLiga geschätzt. ' : ''}Nur Hinweise, du entscheidest.</p>
+    <div class="ask-actions">${current ? '<button type="button" class="btn btn-secondary" data-pick="">Platz leeren</button>' : ''}<button type="button" class="btn btn-secondary" data-close>Schließen</button></div>`;
+}
+
+// Von „Noch ohne Spiel“ aus: Welche freien Plätze passen zu dieser Person?
+function playerPickerHtml(md, id) {
+  const places = draftFor(md);
+  const member = team.data.members.find(m => m.playerId === id);
+  const free = inLineupOrder(team.data.slots).flatMap(s => s.places.map((cat, i) => ({ s, cat, key: s.slot + ':' + (i + 1) })))
+    .filter((x, i, list) => x.cat === member.category && !places[x.key] && !placeBlock(x.key, id, places) && list.findIndex(y => y.s === x.s && y.cat === x.cat && !places[y.key]) === i);
+  const season = practiceOf(id).games;
+  return `<h3 class="team-sub" id="teamPickTitle" tabindex="-1" autofocus>${esc(member.name)} einsetzen</h3>
+    <p class="team-note">${isWaiting(id) ? esc(waitingText(id)) + '<br>' : ''}${season ? gamesText(season) : 'noch kein Spiel'} in dieser Saison</p>
+    ${free.map(({ s, key }) => {
+      const partner = s.places.map((_, i) => places[s.slot + ':' + (i + 1)]).find(Boolean);
+      return `<button type="button" class="team-pick-row" data-pick="${key}"><span class="person-name">${esc(slotLabel(s))}<small>${partner ? 'mit ' + esc(memberName(partner)) : 'noch frei'}</small></span></button>`;
+    }).join('') || '<p class="team-note">Bei diesem Gegner ist kein passender Platz frei. Tippe in der Aufstellung auf einen besetzten Platz, um zu tauschen.</p>'}
+    <div class="ask-actions"><button type="button" class="btn btn-secondary" data-close>Schließen</button></div>`;
+}
+
+function teamSheet(html, pick) {
+  const box = document.createElement('dialog');
+  box.className = 'settings-dialog team-pick';
+  box.setAttribute('aria-labelledby', 'teamPickTitle');
+  box.innerHTML = `<div>${html}</div>`;
+  box.addEventListener('click', event => {
+    const chosen = event.target.closest('[data-pick]');
+    if (!chosen && event.target !== box && !event.target.closest('[data-close]')) return;
+    box.close();
+    if (chosen) pick(chosen.dataset.pick);
+  });
+  box.addEventListener('close', () => box.remove());
+  document.body.append(box);
+  box.showModal();
+  return box;
+}
+
+// Der Spieltag kann inzwischen neu geladen sein. Geschrieben wird nur in den Entwurf, für den die Auswahl offen war.
+function draftDay(md, fixtureId) {
+  const day = team.data?.matchdays.find(m => m.matchdayId === md.matchdayId);
+  return day && !team.saving && team.draft?.fixtureId === fixtureId ? day : null;
+}
+
+function openPlacePicker(md, key) {
+  draftFor(md);
+  const fixtureId = team.draft.fixtureId;
+  const box = teamSheet(placePickerHtml(md, key), id => {
+    const day = draftDay(md, fixtureId);
+    if (!day) return showToast('Die Aufstellung hat sich geändert. Bitte noch einmal wählen.');
+    const places = draftFor(day);
+    const swap = id && placeBlock(key, id, places) === 'art' ? swapPlaces(key, id, places) : null;
+    setPlaces(day, swap ? swap.places : { ...places, [key]: id }, key);
+  });
+  const def = team.data.slots.find(s => s.slot === key.split(':')[0]);
+  if (def.places.length > 1 && !team.data.pairGames) loadPickPairs().then(ok => {
+    if (!ok || !box.isConnected || !draftDay(md, fixtureId)) return;
+    const top = box.scrollTop;
+    const at = document.activeElement?.dataset.pick;
+    box.firstElementChild.innerHTML = placePickerHtml(md, key);
+    box.scrollTop = top;
+    if (at !== undefined) [...box.querySelectorAll('[data-pick]')].find(b => b.dataset.pick === at)?.focus({ preventScroll: true });
+  });
+}
+
+function openPlayerPicker(md, id) {
+  draftFor(md);
+  const fixtureId = team.draft.fixtureId;
+  teamSheet(playerPickerHtml(md, id), key => {
+    const day = draftDay(md, fixtureId);
+    if (!day) return showToast('Die Aufstellung hat sich geändert. Bitte noch einmal wählen.');
+    setPlaces(day, { ...draftFor(day), [key]: id }, key);
+  });
+}
+
+// Die Bilanz der Paare kommt nach. Ohne sie bleibt die Auswahl benutzbar.
+async function loadPickPairs() {
+  const d = team.data, scope = team.scope, stamp = scope.snapshot;
+  try {
+    const result = teamCurrent(scope, stamp) ? await warmTeamPart(scope, stamp, { view: 'pairs' })
+      : await callApi('getTeamOverview', { teamId: team.teamId, view: 'pairs', compact: true });
+    if (!result || result.pairsUnavailable || team.scope !== scope || team.data !== d || (result.strengthComputedAt || '') !== (d.strengthComputedAt || '')) return false;
+    d.pairGames = result.pairGames;
+    return true;
+  } catch (_) { return false; }
+}
+
+function setPlaces(md, places, focusKey) {
+  draftFor(md);
+  team.draft = { ...team.draft, places, dirty: true };
+  renderTeam();
+  document.querySelector(`[data-team-place="${focusKey}"]`)?.focus({ preventScroll: true });
+}
+
+// --- Aufstellung wie auf dem Spielbogen ---
+
+function outagesHtml(md, declined, places) {
+  return inLineupOrder(declined).map((x, i) => {
+    const slot = team.data.slots.find(s => s.slot === x.key.split(':')[0]);
+    const partner = slot.places.map((_, n) => slot.slot + ':' + (n + 1)).filter(k => k !== x.key).map(k => places[k]).find(Boolean);
+    const rows = replacementOptions(md, x.key, places).map(m => {
+      const today = gamesToday(md, m.playerId);
+      const note = [isWaiting(m.playerId) && !today ? waitingText(m.playerId) : '', today ? `am Spieltag schon ${gamesText(today)}` : 'am Spieltag noch ohne Spiel'].filter(Boolean).join(' · ');
+      return `<div class="person-row">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}<small>${esc(note)}</small></span><button class="btn btn-secondary" data-replace="${x.key}" data-id="${esc(m.playerId)}" aria-label="${esc(m.name)} einsetzen, ${esc(slotLabel(slot))}">Einsetzen</button></div>`;
+    }).join('');
+    return `<details class="fold team-replacement" ${i ? '' : 'open'}><summary><span>${esc(memberName(x.id))} fällt aus<small>${esc(slotLabel(slot))}${partner ? ' mit ' + esc(memberName(partner)) : ''}</small></span></summary>
+      ${rows || '<p class="team-note">Keine passende Zusage. Tippe auf den Platz, um auch andere zu sehen.</p>'}${requestControls(md, x.key)}</details>`;
+  }).join('');
+}
+
+function singlesOrderHtml(places, index) {
+  const order = singlesOrder(places);
+  if (!order.wrong) return '';
+  return `<div class="team-msg">Die Herreneinzel stehen nicht in der Reihenfolge der Rangliste.
+    ${order.places ? `<button class="team-link" data-sort-singles="${index}">Nach Rangliste ordnen</button>` : ''}</div>`;
+}
+
+function dayIsPast(md) {
+  return md.date < berlinToday() || (md.date === berlinToday() && md.fixtures.every(f => f.start && berlinToUtc(md.date, f.start).getTime() < Date.now()));
 }
 
 function lineupEditorHtml(md) {
@@ -1797,50 +2094,29 @@ function lineupEditorHtml(md) {
   if (!md.fixtures[team.fixtureIdx]) team.fixtureIdx = 0;
   const places = draftFor(md);
   const members = team.data.members || [];
-  const answers = new Map((md.availability || []).map(a => [a.playerId, a.answer]));
-  const rank = { YES: 0, '': 1, NO: 2 };
   const locked = md.lineupState === 'CONFIRMED';
-  const options = (cat, art, current) => members.filter(m => m.category === cat)
-    .map(m => ({ m, a: validTeamAnswer(answers.get(m.playerId)), g: practiceOf(m.playerId).games + (locked ? 0 : gamesToday(md, m.playerId)) }))
-    .sort((x, y) => rank[x.a] - rank[y.a] || x.g - y.g || x.m.name.localeCompare(y.m.name))
-    .map(({ m, a, g }) => {
-      // Eigene Einschätzung des Mannschaftsführers geht vor, sonst der Vorschlag aus nuLiga mit ~
-      const own = ratingOf(m.playerId, art);
-      const sug = strengthOf(m.playerId, art);
-      const r = own ? String(own) : sug ? '~' + sug.level : '';
-      const label = `${m.name} · ${g} Sp.${a ? ' · ' + TEAM_ANSWERS[a] : ''}${r ? ' · ' + TEAM_ART[art].charAt(0) + r : ''}`;
-      return `<option value="${esc(m.playerId)}"${current === m.playerId ? ' selected' : ''}>${esc(label)}</option>`;
-    }).join('');
+  const dirty = team.draft.dirty;
+  const conflict = dirty && team.draft.version !== md.version;
+  if (!locked && !conflict && team.draft.mode) return proposalHtml(md);
+
   const invalid = new Set();
   const problems = draftProblems(md, invalid);
-  const slotHtml = s => {
-    const replacements = [];
-    const fields = s.places.map((cat, i) => {
-      const key = s.slot + ':' + (i + 1);
-      const current = places[key] || '';
-      const declined = current && answers.get(current) === 'NO';
-      if (declined && !locked) replacements.push(`<div class="team-replacement"><strong>Ersatz für ${esc(memberName(current))}</strong>
-        ${replacementOptions(md, key, places).map(m => `<button class="team-link" data-replace="${key}" data-id="${esc(m.playerId)}">${esc(m.name)} einsetzen</button>`).join('') || 'Keine passende Zusage'}${requestControls(md,key)}</div>`);
-      return `<select aria-invalid="${invalid.has(current)}" class="${declined ? 'team-declined' : ''}" data-team-place="${key}" ${locked || team.saving ? 'disabled' : ''} aria-label="${esc(s.name)} Platz ${i + 1}">
-        <option value="">${cat === 'M' ? 'Herr' : 'Dame'} wählen</option>${options(cat, s.art, current)}</select>`;
-    });
-    // Das Mixed heißt wie seine Überschrift und braucht keinen zweiten Namen
-    const name = s.name === TEAM_ART[s.art] ? '' : `<span class="team-slot-name">${esc(s.name)}</span>`;
-    return `<div class="team-slot${fields.length > 1 ? ' is-pair' : ''}">${name}<span class="team-slot-places">${fields.join('')}</span>${replacements.join('')}</div>`;
+  const placeHtml = (s, cat, i) => {
+    const key = s.slot + ':' + (i + 1);
+    const id = places[key] || '';
+    const answer = answerOf(md, id);
+    const note = !id ? '' : invalid.has(id) ? 'zu viele Spiele' : locked || answer === 'YES' ? '' : answer === 'NO' ? 'abgesagt' : 'keine Antwort';
+    const spoken = `${s.name} Platz ${i + 1}: ${id ? memberName(id) + (note ? ', ' + note : '') : (cat === 'M' ? 'Herr' : 'Dame') + ' wählen'}`;
+    return `<button type="button" class="team-place${id ? invalid.has(id) ? ' is-wrong' : note ? ' is-open' : '' : ' is-free'}" data-team-place="${key}" ${locked || team.saving ? 'disabled' : ''} aria-label="${esc(spoken)}">
+      ${id ? `${teamFace(id)}<span>${esc(memberName(id))}${note ? `<small>${note}</small>` : ''}</span>` : locked ? 'frei' : '+ wählen'}</button>`;
   };
-  const slotRows = LINEUP_ORDER.map(art => `
-    <div class="team-slot-group" role="group" aria-labelledby="teamSlots${art}">
-      <h4 class="team-group" id="teamSlots${art}">${TEAM_ART[art]}</h4>${team.data.slots.filter(s => s.art === art).map(slotHtml).join('')}
-    </div>`).join('');
+  const board = inLineupOrder(team.data.slots).map(s =>
+    `<div class="team-slot" role="group" aria-label="${esc(s.name)}"><span class="team-slot-name">${esc(slotLabel(s))}</span><span class="team-slot-places">${s.places.map((cat, i) => placeHtml(s, cat, i)).join('')}</span></div>`).join('');
 
-  const hints = locked ? [] : fairnessHints(md);
   const overview = lineupOverview(md);
   const active = overview[team.fixtureIdx];
   const open = overview.reduce((n, f) => n + f.missing.length, 0);
-  const firstGap = inLineupOrder(active.missing)[0];
-  const firstDeclined = inLineupOrder(active.declined)[0];
-  const dirty = team.draft.dirty;
-  const conflict = dirty && team.draft.version !== md.version;
+  const bench = locked ? [] : benchOf(md);
   const saved = md.fixtures[team.fixtureIdx].lineup || [];
   const differences = conflict ? team.data.slots.flatMap(s => s.places.map((_, i) => {
     const local = places[s.slot + ':' + (i + 1)] || '';
@@ -1849,37 +2125,85 @@ function lineupEditorHtml(md) {
     return local === remote || original === remote ? '' : '<li>' + esc(s.name) + ' · ' + (i + 1) + ' · gespeichert ' + esc(remote ? memberName(remote) : 'frei') + ' / hier ' + esc(local ? memberName(local) : 'frei') + '</li>';
   })).join('') : '';
   const empty = !overview.some(f => f.filled);
-  const past = md.date < berlinToday() || (md.date === berlinToday() && md.fixtures.every(f => f.start && berlinToUtc(md.date, f.start).getTime() < Date.now()));
+  const fixtureNote = f => f.declined.length ? f.declined.length + ' ausgefallen' : f.missing.length === f.total ? 'noch leer' : f.missing.length ? placeCount(f.missing.length) + ' frei' : 'vollständig';
   return `<section class="team-editor">
-      <h3 class="team-sub" id="teamLineup" tabindex="-1">${esc(planLabel(md))} · Stand ${md.version} ${teamInfo('Order','Spielerauswahl','Auswahl sortiert nach Zusage und wenig Spielpraxis. „Sp." sind die Spiele der Saison mit heute.')}</h3>
-      ${md.demoComparison ? '<p class="team-msg">Demospieltag mit acht Zusagen und Beispielstärken pro Person. Vergleiche die Varianten.</p>' : ''}
-      <p class="team-note">${['M','W'].map(cat=>members.filter(m=>m.category===cat && answers.get(m.playerId)==='YES').length + (cat==='M'?' Herren':' Damen')).join(' · ')} zugesagt</p>
+      <h3 class="team-sub" id="teamLineup" tabindex="-1">${esc(planLabel(md))} ${teamInfo('Order', 'Aufstellen', 'Tippe auf einen Platz, um jemanden zu wählen. Der Kader sieht die Aufstellung erst nach dem Veröffentlichen. Danach sind gespeicherte Änderungen sofort sichtbar.')}</h3>
+      ${md.demoComparison ? '<p class="team-msg">Demospieltag mit acht Zusagen und Beispielstärken pro Person. Vergleiche die Vorschläge.</p>' : ''}
+      <p class="team-note">${['M', 'W'].map(cat => { const n = members.filter(m => m.category === cat && answerOf(md, m.playerId) === 'YES').length; return n + (cat === 'M' ? n === 1 ? ' Herr' : ' Herren' : n === 1 ? ' Dame' : ' Damen'); }).join(' und ')} zugesagt</p>
       <div class="segmented team-fixtures-plan" role="group" aria-label="Begegnung">${overview.map((f, i) =>
-        `<button aria-pressed="${i === team.fixtureIdx}" data-team-fixture="${i}">${esc(md.fixtures[i].start || '')} ${esc(f.opponent)}<small>${f.filled - f.declined.length}/${f.total} besetzt${f.declined.length ? ' · ' + f.declined.length + ' ausgefallen' : ''}${f.needs.length ? '<br>Fehlt · ' + esc(f.needs.join(' / ')) : ''}</small></button>`).join('')}</div>
+        `<button aria-pressed="${i === team.fixtureIdx}" data-team-fixture="${i}">${esc(md.fixtures[i].start || '')} ${esc(f.opponent)}<small>${fixtureNote(f)}</small></button>`).join('')}</div>
       ${conflict ? `<div class="team-msg team-error" role="alert">Der Spieltag wurde geändert. Vergleiche beide Stände.<ul>${differences || '<li>Keine abweichende Fremdänderung an diesen Plätzen. Bitte auch den anderen Gegner und Termin prüfen.</li>'}</ul><button class="team-link" id="teamDiscard">Gespeicherten Stand laden</button><button class="team-link" id="teamRebase">Eigene Fassung zum Ersetzen vormerken</button></div>` : ''}
       ${team.draft.to ? `<div class="team-msg" role="alert">Ungespeicherte Änderungen
         <button class="team-link" id="teamSwitchSave" ${conflict || problems.length ? 'disabled' : ''}>Speichern und wechseln</button>
         <button class="team-link" id="teamStay">Bleiben</button><button class="team-link" id="teamDrop">Verwerfen und wechseln</button></div>` : ''}
-      ${!locked && firstDeclined ? `<button class="team-link team-danger" data-team-gap="${esc(firstDeclined.key)}">Zum Ausfall · ${esc(memberName(firstDeclined.id))}</button>` : ''}
-      ${requestHtml(md,true)}
-      ${usageHtml(md)}
-      ${!locked && !conflict ? suggestionsHtml(md) : ''}
-      ${!locked && !team.draft.mode && firstGap ? `<button class="team-link" data-team-gap="${esc(firstGap.key)}">Zum ersten freien Platz · ${esc(firstGap.name)}</button>` : ''}
-      ${problems.map(p => `<p class="team-msg team-error">${esc(p)}</p>`).join('')}
-      ${!locked && active.notes.length ? `<p class="team-msg">Ohne feste Zusage: ${esc(active.notes.join(', '))}</p>` : ''}
-      ${hints.length ? `<p class="settings-note"><strong>Zugesagt, noch ohne Einsatz am Spieltag</strong><br>${esc(hints.join(' · '))}</p>` : ''}
-      <div class="team-picker">${team.draft.mode ? '<strong>Bisheriger Entwurf</strong>' : ''}<div class="team-slots">${slotRows}</div>
+      ${requestHtml(md, true)}
+      ${locked ? '' : outagesHtml(md, active.declined, places)}
+      ${problems.map(p => `<p class="team-msg team-error" role="alert">${esc(p)}</p>`).join('')}
+      ${locked ? '' : singlesOrderHtml(places, team.fixtureIdx)}
+      <div class="team-board">${board}</div>
       ${locked ? '<p class="settings-note">Gespielt und bestätigt. Die Aufstellung zählt jetzt zur Spielpraxis.</p>' : `
       <div class="action-buttons team-save">
-        <small role="status">${dirty ? 'Ungespeichert' : 'Stand ' + md.version}${open ? ` · <strong>${placeCount(open)} noch offen</strong>` : ''}</small>
-        <button class="btn btn-secondary" id="teamSaveBtn" ${conflict || problems.length || team.saving ? 'disabled' : ''}>${team.saving ? 'Speichert …' : md.lineupState === 'PUBLISHED' ? 'Änderungen speichern und Betroffene informieren' : 'Speichern'}</button>
-        ${md.lineupState === 'PUBLISHED' && past
-          ? `<button class="btn btn-primary" id="teamConfirmBtn" ${team.saving || dirty || problems.length ? 'disabled' : ''}>Als gespielt bestätigen</button>`
-          : md.lineupState === 'PUBLISHED' ? '' : `<button class="btn btn-primary" id="teamPublishBtn" ${empty || md.lineupState === 'OPEN' || team.saving || dirty || problems.length ? 'disabled' : ''}>${open ? 'Vorläufig veröffentlichen' : 'Veröffentlichen'}</button>`}
-      </div>
-      <p class="settings-note">${md.lineupState === 'PUBLISHED' ? 'Für den Kader sichtbar' : 'Nur für Planer sichtbar'}
-        ${teamInfo('Visibility','Sichtbarkeit','Der Kader sieht die Aufstellung erst nach der Veröffentlichung. Danach sind gespeicherte Änderungen sofort sichtbar.')}</p>`}
-      </div>
+        ${bench.length ? `<div class="team-bench" role="group" aria-label="Noch ohne Spiel"><small>Noch ohne Spiel</small><span>${bench.map(m =>
+          `<button type="button" class="team-chip-person" data-bench-player="${esc(m.playerId)}" aria-label="${esc(m.name)} einsetzen${isWaiting(m.playerId) ? ', ' + esc(waitingText(m.playerId)) : ''}">${teamFace(m.playerId)}${esc(m.name)}</button>`).join('')}</span></div>` : ''}
+        <small role="status">${dirty ? 'Noch nicht gespeichert' : md.lineupState === 'PUBLISHED' ? 'Für den Kader sichtbar' : empty ? 'Noch nichts eingetragen' : 'Gespeichert, nur für Planer sichtbar'}${open && !empty ? ` · <strong>${placeCount(open)} noch offen</strong>` : ''}</small>
+        <button class="btn btn-secondary" data-mode-team="mix" ${conflict || team.saving ? 'disabled' : ''}>Vorschlag</button>
+        ${dirty ? `<button class="btn btn-primary" id="teamSaveBtn" ${conflict || problems.length || team.saving ? 'disabled' : ''}>${team.saving ? 'Speichert …' : md.lineupState === 'PUBLISHED' ? 'Speichern und informieren' : 'Speichern'}</button>`
+          : `<button class="btn btn-primary" data-panel="check" ${empty || md.lineupState === 'OPEN' ? 'disabled' : ''}>${md.lineupState === 'PUBLISHED' && dayIsPast(md) ? 'Abschließen' : 'Prüfen'}</button>`}
+      </div>`}
+    </section>`;
+}
+
+// --- Prüfen und veröffentlichen, nach dem Spieltag bestätigen ---
+
+function lineupCheckHtml(md) {
+  if (!md.fixtures[team.fixtureIdx]) team.fixtureIdx = 0;
+  draftFor(md);
+  const overview = lineupOverview(md);
+  const dirty = team.draft.dirty;
+  const problems = draftProblems(md);
+  const open = overview.reduce((n, f) => n + f.missing.length, 0);
+  const total = overview.reduce((n, f) => n + f.total, 0);
+  const empty = !overview.some(f => f.filled);
+  const past = dayIsPast(md);
+  const published = md.lineupState === 'PUBLISHED';
+  const answers = new Map((md.availability || []).map(a => [a.playerId, a.answer]));
+  const singles = overview.map(f => singlesOrder(f.places));
+  const noRank = [...new Set(singles.flatMap(s => s.missing))];
+  const issues = overview.map((f, i) => {
+    const at = esc(md.fixtures[i].start + ' ' + f.opponent);
+    const lines = !f.filled ? ['Noch leer'] : [
+      f.missing.length ? `${placeCount(f.missing.length)} frei${f.needs.length ? ', es fehlen ' + esc(f.needs.join(' und ')) : ''}` : '',
+      f.missing.length && minimumMissing(f.places).length ? 'Zum Antreten fehlt noch: ' + esc(minimumMissing(f.places).join(', ')) : '',
+      f.notes.length ? 'Ohne feste Zusage: ' + esc(f.notes.join(', ')) : ''
+    ].filter(Boolean);
+    return (lines.length ? `<div class="team-msg"><b>${at}</b>${lines.map(l => `<p>${l}</p>`).join('')}</div>` : '') + singlesOrderHtml(f.places, i);
+  }).join('');
+  const good = [
+    open || empty ? '' : `Alle ${total} Plätze besetzt`,
+    overview.some(f => f.notes.length) || empty ? '' : 'Alle Aufgestellten haben zugesagt',
+    problems.length || empty ? '' : 'Niemand hat zu viele Spiele',
+    singles.some(s => s.wrong) || noRank.length || !overview.some(f => f.places['HE1:1']) ? '' : 'Herreneinzel nach Rangliste'
+  ].filter(Boolean);
+  const people = team.data.members.map(m => ({ m, n: gamesToday(md, m.playerId) })).filter(x => x.n && answers.get(x.m.playerId) === 'YES')
+    .sort((a, b) => b.n - a.n || a.m.name.localeCompare(b.m.name));
+  const bench = benchOf(md);
+  const can = [...answers.values()].filter(a => a === 'YES').length;
+  return `<section class="team-editor" id="teamCheck">
+      <button class="orga-back" data-panel="edit">${ico('back')} Aufstellung</button>
+      <h3 class="team-sub">${past ? 'Wurde so gespielt?' : 'Prüfen'}</h3>
+      <p class="team-note">${published ? 'Für den Kader sichtbar' : 'Bisher nur für Planer sichtbar'}</p>
+      ${problems.map(p => `<p class="team-msg team-error" role="alert">${esc(p)}</p>`).join('')}${issues}
+      ${good.length ? `<ul class="team-good">${good.map(g => `<li>${g}</li>`).join('')}</ul>` : ''}
+      ${noRank.length ? `<p class="team-note">Ranglistenplatz fehlt bei ${esc(noRank.map(memberName).join(', '))}. Trage ihn unter „Kader bearbeiten“ ein, dann prüft die App die Reihenfolge der Herreneinzel.</p>` : ''}
+      ${people.length ? `<h4 class="team-group">${can && !bench.length ? `Alle ${can}, die können, spielen mit` : `${people.length} von ${can}, die können, spielen mit`}</h4>
+      <ul class="team-people">${people.map(({ m, n }) => `<li>${teamFace(m.playerId)}<span>${esc(m.name)}</span><small>${gamesText(n)}</small></li>`).join('')}</ul>` : ''}
+      ${bench.length ? `<h4 class="team-group">Noch ohne Spiel</h4>${bench.map(m => `<div class="person-row">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}${isWaiting(m.playerId) ? `<small>Im Blick behalten: ${esc(waitingText(m.playerId))}</small>` : ''}</span></div>`).join('')}` : ''}
+      <div class="orga-rows team-check-games">${overview.map((f, i) => `<button class="orga-menu-item" data-show-fixture="${i}">${esc(md.fixtures[i].start)} ${esc(f.opponent)}<span>${f.filled} von ${f.total} besetzt</span></button>`).join('')}</div>
+      ${published && !past ? '' : `<div class="action-buttons team-save">
+        <small role="status">${dirty ? 'Erst die Aufstellung speichern' : past && published ? 'Danach zählt der Tag für die Spielpraxis.' : 'Der Kader bekommt eine Nachricht.'}${open ? ` · <strong>${placeCount(open)} noch offen</strong>` : ''}</small>
+        ${past && published ? `<button class="btn btn-primary" id="teamConfirmBtn" ${team.saving || dirty || problems.length ? 'disabled' : ''}>Als gespielt bestätigen</button>`
+          : `<button class="btn btn-primary" id="teamPublishBtn" ${empty || md.lineupState === 'OPEN' || team.saving || dirty || problems.length ? 'disabled' : ''}>${open ? 'Vorläufig veröffentlichen' : 'Veröffentlichen'}</button>`}
+      </div>`}
     </section>`;
 }
 
@@ -1981,12 +2305,6 @@ document.addEventListener('click', async event => {
   if (!t || team.saving) return;
   if (t.hasAttribute('data-pair-retry')) return loadTeamPairs(t.closest('details'));
   if (t.hasAttribute('data-team-retry')) return loadTeam();
-  if (t.dataset.replace) {
-    const field = root.querySelector(`[data-team-place="${t.dataset.replace}"]`);
-    field.value = t.dataset.id;
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-    return;
-  }
   if (t.dataset.teamFor) {
     const day=team.data.matchdays.find(m=>m.matchdayId===t.dataset.md);
     if (!day || !team.data.canPlan) return;
@@ -2009,7 +2327,9 @@ document.addEventListener('click', async event => {
       team.answerDraft=null;
     }
     team.panel = t.dataset.panel;
-    return renderTeam();
+    renderTeam();
+    if (team.panel === 'check') window.scrollTo(0, 0);
+    return;
   }
   if (t.hasAttribute('data-team-jump')) {
     team.panel = 'edit';
@@ -2022,7 +2342,11 @@ document.addEventListener('click', async event => {
     return;
   }
   if (t.dataset.teamOpen) return openTeamPage('md:' + t.dataset.teamOpen, team.data.canPlan && t.classList.contains('team-more') ? 'edit' : 'info');
-  if (t.dataset.teamPage) return openTeamPage(t.dataset.teamPage);
+  if (t.dataset.teamLevel) return saveLevel(t);
+  if (t.dataset.teamPage) {
+    if (t.dataset.teamPage === 'pairs') team.pairOpen = t.dataset.pair || null;
+    return openTeamPage(t.dataset.teamPage);
+  }
   if (t.dataset.teamSwitch) return chooseTeam(t.dataset.teamSwitch);
   if (t.dataset.teamSection) {
     if (team.draft?.dirty && !(await askInPage('Aufstellung verwerfen?', 'Verwerfen'))) return;
@@ -2095,7 +2419,6 @@ document.addEventListener('click', async event => {
     const r = await teamSave('computeTeamStrength', { teamId: team.teamId,aliases }, null);
     if (scope === team.scope && team.data?.canPlan && r?.aliases) {
       team.data.aliases = r.aliases;
-      team.ratingsOpen = true;
       renderTeam();
     }
     t.disabled = false;
@@ -2136,6 +2459,27 @@ document.addEventListener('click', async event => {
     if (t.dataset.order === 'up') row.previousElementSibling?.before(row);
     else row.nextElementSibling?.after(row);
     return;
+  }
+  if (md && t.dataset.teamPlace) return openPlacePicker(md, t.dataset.teamPlace);
+  if (md && t.dataset.benchPlayer) return openPlayerPicker(md, t.dataset.benchPlayer);
+  if (md && t.dataset.replace) return setPlaces(md, { ...draftFor(md), [t.dataset.replace]: t.dataset.id }, t.dataset.replace);
+  if (md && t.dataset.sortSingles) {
+    const i = Number(t.dataset.sortSingles);
+    if (i !== team.fixtureIdx) {
+      if (team.draft?.dirty) return showToast('Bitte erst die offene Aufstellung speichern.');
+      team.fixtureIdx = i;
+      team.draft = null;
+    }
+    const sorted = singlesOrder(draftFor(md)).places;
+    team.panel = 'edit';
+    if (sorted) setPlaces(md, sorted, 'HE1:1');
+    return;
+  }
+  if (md && t.dataset.showFixture) {
+    if (team.draft?.dirty && Number(t.dataset.showFixture) !== team.fixtureIdx) return showToast('Bitte erst die offene Aufstellung speichern.');
+    if (Number(t.dataset.showFixture) !== team.fixtureIdx) team.draft = null;
+    Object.assign(team, { fixtureIdx: Number(t.dataset.showFixture), panel: 'edit' });
+    return renderTeam();
   }
   if (md && t.dataset.take) {
     const r = requestsFor(md).find(q => q.requestId === t.dataset.take);
@@ -2234,10 +2578,10 @@ document.addEventListener('click', async event => {
   }
 });
 
-// Der Bereich Spielstärke bleibt nach dem Speichern offen
+// Ein geöffnetes Paar bleibt offen, wenn die Seite neu gezeichnet wird
 document.addEventListener('toggle', event => {
-  if (event.target.id === 'teamUsage' && team.draft && event.target.isConnected) team.draft.usage = event.target.open;
-  if (event.target.id === 'teamRatings') team.ratingsOpen = event.target.open;
+  const key = event.target.dataset?.pairRow;
+  if (key && event.target.isConnected && (event.target.open || team.pairOpen === key)) team.pairOpen = event.target.open ? key : null;
 }, true);
 
 document.addEventListener('change', event => {
@@ -2250,11 +2594,10 @@ document.addEventListener('change', event => {
     team.draft.mode ||= 'mix';
     return renderTeam();
   }
-  if (el.dataset.teamPlace) {
-    team.draft = { ...team.draft, places: { ...team.draft.places, [el.dataset.teamPlace]: el.value }, dirty: true };
-    renderTeam();
-    const again = document.querySelector(`[data-team-place="${el.dataset.teamPlace}"]`);
-    if (again) again.focus();
+  if (el.dataset.teamRank) {
+    const typed = el.value.trim();
+    if (!el.validity.valid || (typed && !/^\d+$/.test(typed))) return showToast(ERROR_MESSAGES.INVALID_RANK);
+    teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamRank, rank: typed ? Number(typed) : '' }, 'Ranglistenplatz gespeichert.');
     return;
   }
   if (el.dataset.teamImportName !== undefined) {
@@ -2270,9 +2613,6 @@ document.addEventListener('change', event => {
   if (el.dataset.teamRole) {
     teamSave('saveTeamMember', { teamId: team.teamId, playerId: el.dataset.teamRole, role: el.value }, 'Rolle gespeichert.');
     return;
-  }
-  if (el.dataset.teamRating && el.value) {
-    teamSave('setPlayerRating', { teamId: team.teamId, playerId: el.dataset.teamRating, discipline: el.dataset.art, level: Number(el.value) }, 'Stärke gespeichert.');
   }
 });
 
@@ -2304,8 +2644,11 @@ const teamDemo = (() => {
       md('md-3', 3, day(45), 'OPEN', [fx('fx-3a', 'TV Musterstadt 1', false, '10:00'), fx('fx-3b', 'TSV Irgendwo 1', false, '12:00')], { host: 'SC Beispiel' })
     ],
     availability: { 'md-1': {}, 'md-2': { 'p-ben': 'YES', 'p-david': 'YES', 'p-demo-jonas': 'YES', 'p-anna': 'YES', 'p-clara': 'NO', 'p-demo-lena': 'YES' }, 'md-3': {} },
-    trips: {}, ratings: []
+    trips: {}, ratings: [],
+    // Erfundene Reihenfolge der Spielliste
+    ranks: { 'p-ben': 1, 'p-david': 2, 'p-emil': 3, 'p-orga': 4, 'p-demo-jonas': 5 }
   };
+  first.members.forEach(m => { m.rank = first.ranks[m.playerId] || null; });
   const lineup = [['HE1', 1, 'p-ben'], ['HE2', 1, 'p-david'], ['HE3', 1, 'p-emil'], ['HD1', 1, 'p-ben'], ['HD1', 2, 'p-orga'],
     ['HD2', 1, 'p-david'], ['HD2', 2, 'p-demo-jonas'], ['MX', 1, 'p-emil'], ['MX', 2, 'p-anna'], ['DE', 1, 'p-clara'], ['DD', 1, 'p-anna'], ['DD', 2, 'p-demo-lena']];
   first.matchdays[0].fixtures.forEach(f => { f.lineup = lineup.map(([slot, position, playerId]) => ({ slot, position, playerId })); });
@@ -2313,6 +2656,15 @@ const teamDemo = (() => {
 
   first.members.forEach(m => { first.availability['md-3'][m.playerId]='YES'; });
   first.matchdays[2].demoComparison = true;
+  // Zwei weitere gespielte Tage: Jonas sagt zu und spielt nicht, Olaf hat keine Zeit. Hinten, damit die Reihenfolge oben bleibt.
+  const short = [['HE1', 1, 'p-ben'], ['HE2', 1, 'p-david'], ['HE3', 1, 'p-emil'], ['HD1', 1, 'p-ben'], ['HD1', 2, 'p-david'],
+    ['MX', 1, 'p-emil'], ['MX', 2, 'p-anna'], ['DE', 1, 'p-demo-lena'], ['DD', 1, 'p-anna'], ['DD', 2, 'p-clara']];
+  [['md-1b', -45, 'SC Beispiel 2', '5:2'], ['md-1c', -30, 'TSV Irgendwo 1', '3:4']].forEach(([id, ago, opponent, result]) => {
+    const fixture = fx('fx-' + id, opponent, false, '10:00', result);
+    fixture.lineup = short.map(([slot, position, playerId]) => ({ slot, position, playerId }));
+    first.matchdays.push(md(id, null, day(ago), 'CONFIRMED', [fixture], { host: opponent }));
+    first.availability[id] = Object.fromEntries(first.members.map(m => [m.playerId, m.playerId === 'p-orga' ? 'NO' : 'YES']));
+  });
   const second = {
     teamId: 't-demo-2', name: 'SV Union Lohne 2', league: 'Kreisliga (Demo)', active: true, minMen: 4, minWomen: 2,
     settings: { nuligaUrl: '', nuligaTeamName: 'SV Union Lohne 2', leagueSeasonId: '2026-27' }, whatsappGroupUrl: '',
@@ -2357,13 +2709,17 @@ function teamMockApi(action, data, user) {
     return [t, t.matchdays.find(m => m.matchdayId === id)];
   };
   const practice = t => active(t).map(m => {
-    const p = { playerId: m.playerId, games: 0, E: 0, D: 0, X: 0, yes: 0 };
+    const p = { playerId: m.playerId, games: 0, E: 0, D: 0, X: 0, yes: 0, waiting: 0, away: false, days: {} };
+    const done = t.matchdays.filter(md => md.lineupState === 'CONFIRMED').sort((a, b) => a.date.localeCompare(b.date));
     t.matchdays.forEach(md => {
-      if (md.lineupState === 'CONFIRMED') md.fixtures.forEach(f => f.lineup.forEach(l => {
-        if (l.playerId === m.playerId) { p.games++; p[TEAM_DEMO_SLOTS.find(s => s.slot === l.slot).art]++; }
-      }));
-      if ((md.date < berlinToday() || md.lineupState === 'CONFIRMED') && (t.availability[md.matchdayId] || {})[m.playerId] === 'YES') p.yes++;
+      const mine = md.lineupState === 'CONFIRMED' ? md.fixtures.flatMap(f => f.lineup.filter(l => l.playerId === m.playerId)) : [];
+      mine.forEach(l => { p.games++; p[TEAM_DEMO_SLOTS.find(s => s.slot === l.slot).art]++; });
+      const answer = (t.availability[md.matchdayId] || {})[m.playerId];
+      if (mine.length || answer) p.days[md.matchdayId] = mine.length || answer;
+      if ((md.date < berlinToday() || md.lineupState === 'CONFIRMED') && answer === 'YES') p.yes++;
     });
+    done.forEach(md => { p.waiting = typeof p.days[md.matchdayId] === 'number' ? 0 : p.waiting + (p.days[md.matchdayId] === 'YES' ? 1 : 0); });
+    p.away = done.length > 1 && done.slice(-2).every(md => !p.days[md.matchdayId] || p.days[md.matchdayId] === 'NO');
     return p;
   });
   switch (action) {
@@ -2415,8 +2771,8 @@ function teamMockApi(action, data, user) {
         })
       };
       if (inSquad) {
-        out.members = active(t).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category, role: m.role }));
-        out.practice = practice(t);
+        out.members = active(t).map(m => ({ playerId: m.playerId, name: teamDemoName(m.playerId), category: m.category, role: m.role, ...(planner ? { rank: m.rank || null } : {}) }));
+        if (planner) out.practice = practice(t);
         out.whatsappGroupUrl = t.whatsappGroupUrl;
       }
       if (member) out.myPartners = (t.partnerPrefs || []).filter(r=>r.me===user.playerId).map(({partnerId,level,version})=>({partnerId,level,version}));
@@ -2486,7 +2842,13 @@ function teamMockApi(action, data, user) {
         t.members.push(m);
       }
       if (m.role === 'CAPTAIN' && !isAdmin && data.role && data.role !== 'CAPTAIN') throw apiError('FORBIDDEN');
+      if (data.rank !== undefined) {
+        if (data.rank !== '' && !(Number.isInteger(data.rank) && data.rank >= 1 && data.rank <= 200)) throw apiError('INVALID_RANK');
+        if (data.rank && active(t).some(x => x !== m && x.rank === data.rank)) throw apiError('RANK_TAKEN');
+        m.rank = data.rank || null;
+      }
       if (data.category) m.category = data.category;
+      if (m.category !== 'M' || data.active === false) m.rank = null;
       if (!m.active && data.active !== false) m.role = 'PLAYER';
       if (data.role) m.role = data.role;
       m.active = data.active !== false;
