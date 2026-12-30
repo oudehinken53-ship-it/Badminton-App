@@ -1,5 +1,5 @@
 // News (Nutzerwunsch 25.12.2026, DECISIONS 50): die Beiträge der Badmintonabteilung von der Vereinsseite, zum Lesen
-// in der App. Interne Texte kommen separat aus ShuttleFeed und bleiben nur in der offenen Ansicht.
+// in der App. Interne Beiträge kommen separat aus ShuttleFeed und bleiben nur in der offenen Ansicht.
 // Der Server liest die Seite und schickt reinen Text (src/BMS2_News.js). Bilder lädt das Gerät direkt von der
 // Vereinsseite, das steht in web/datenschutz.html. Nur mit dem Schalter "news", der Server prüft ihn selbst.
 // Läuft nach app.js und nutzt dessen Helfer: cachedRead, featureOn, ico, orgaWhen, state, ERROR_MESSAGES.
@@ -13,8 +13,9 @@ if (!('NEWS_UNAVAILABLE' in ERROR_MESSAGES)) {
 }
 
 const NEWS_PAGE = 'https://www.union-lohne.de/de/sportangebote/badminton/news/';
-// Adressen kommen vom Server und werden hier noch einmal geprüft. "data:" braucht nur die Demo für ihr Beispielbild.
+// Public news may load club images. Internal cards accept only inline images.
 const NEWS_LINK = /^https:\/\/www\.union-lohne\.de\//;
+const INTERNAL_NEWS_PICTURE = /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
 const NEWS_PICTURE = /^(?:https:\/\/www\.union-lohne\.de\/|data:image\/(?:png|jpeg);base64,)/;
 // Ab dieser Länge steht erst der Anfang da
 const NEWS_SHORT = 280;
@@ -140,8 +141,9 @@ async function loadInternalNews() {
     state.persona === 'live' && state.activeTab === 'news';
   try {
     const answer = await callApi('listInternalNews');
-    if (current()) box.replaceChildren(...answer.posts.map(({ id, date, text }) =>
-      newsCard({ id, date, text, title: 'Nur BadApp' })));
+    if (current()) box.replaceChildren(...answer.posts.map(({ id, date, text, image }) =>
+      newsCard({ id, date, text, title: 'Nur BadApp',
+        image: typeof image === 'string' && image.length <= 466700 && INTERNAL_NEWS_PICTURE.test(image) ? image : '' })));
   } catch {
     if (current()) box.replaceChildren(newsElement('p', 'settings-note', 'Interne News sind gerade nicht erreichbar.'));
   }
