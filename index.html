@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://badminton-gateway.oudehinken53-3cc.workers.dev; img-src 'self' data: https://www.union-lohne.de; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>BadApp | SV Union Lohne 1920 e.V.</title>
   <meta name="description" content="Offizielle Trainings- und Anwesenheitsverwaltung der Badminton-Abteilung des SV Union Lohne 1920 e.V.">
-  <script src="start.js?v=3.38" async></script>
-  <link rel="stylesheet" href="styles.css?v=3.38">
+  <script src="start.js?v=3.39" async></script>
+  <link rel="stylesheet" href="styles.css?v=3.39">
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="BadApp">
   <link rel="icon" type="image/png" href="logo.png">
@@ -266,10 +266,12 @@
             <div id="orgaRosterContainer" aria-live="polite"></div>
 
             <details id="walkInBox" class="fold">
-              <summary>Weiteres Mitglied eintragen</summary>
-              <div class="field-row">
+              <summary id="walkInTitle">Weiteres Mitglied eintragen</summary>
+              <div id="signupRows"></div>
+              <div id="walkInRow" class="field-row">
                 <select id="walkInSelect" aria-label="Person auswählen"></select>
                 <button id="walkInBtn" class="btn btn-secondary" type="button">Eintragen</button>
+                <button id="walkInNoBtn" class="btn btn-secondary" type="button" hidden>Absagen</button>
               </div>
             </details>
 
@@ -857,16 +859,16 @@
     </button>
   </nav>
 
-  <script src="config.js?v=3.38"></script>
-  <script src="scoring.js?v=3.38"></script>
-  <script src="week.js?v=3.38"></script>
-  <script src="avatar/avatar.js?v=3.38"></script>
-  <script src="ring.js?v=3.38"></script>
-  <script src="performance.js?v=3.38"></script>
-  <script src="app.js?v=3.38"></script>
-  <script src="meldung.js?v=3.38"></script>
-  <script src="spielerseite.js?v=3.38"></script>
-  <script src="antraege.js?v=3.38"></script>
-  <script src="news.js?v=3.38"></script>
+  <script src="config.js?v=3.39"></script>
+  <script src="scoring.js?v=3.39"></script>
+  <script src="week.js?v=3.39"></script>
+  <script src="avatar/avatar.js?v=3.39"></script>
+  <script src="ring.js?v=3.39"></script>
+  <script src="performance.js?v=3.39"></script>
+  <script src="app.js?v=3.39"></script>
+  <script src="meldung.js?v=3.39"></script>
+  <script src="spielerseite.js?v=3.39"></script>
+  <script src="antraege.js?v=3.39"></script>
+  <script src="news.js?v=3.39"></script>
 </body>
 </html>

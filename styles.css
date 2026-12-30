@@ -1017,6 +1017,11 @@ span.orga-icon { width: 24px; text-align: center; }
 .attendance-bulk + .person-list { margin-top: 12px; }
 .attendance-row { flex-wrap: wrap; justify-content: flex-end; padding: 6px 0; border-top: 1px solid var(--gray-200); }
 .attendance-row .btn { flex: none; padding-inline: 12px; }
+/* Answers for others: the groups stand apart, the selection has its own line above its two buttons */
+#signupRows .detail-label { margin-top: 16px; }
+.signup-choice { gap: 8px; margin: 8px 0 12px; }
+.signup-choice > select { flex: 1 1 100%; }
+.signup-choice > .btn { flex: 1 1 0; }
 /* A long button goes below the name instead of squeezing it */
 .attendance-row > .person-name { flex: 1 1 7.5em; }
 .attendance-pick { flex: 1 1 7.5em; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; }

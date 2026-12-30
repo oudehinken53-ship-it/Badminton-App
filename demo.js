@@ -848,11 +848,14 @@ async function runMockApi(action, data) {
       if (session.status !== 'OPEN') throw apiError('SESSION_NOT_OPEN');
       if (Date.now() >= demoSignupCutoff(session).getTime()) throw apiError('SESSION_NOT_OPEN');
 
-      const current = session.registrations[user.playerId];
+      const who = data.playerId === undefined ? user.playerId : data.playerId;
+      if (who !== user.playerId && user.role === 'PLAYER') throw apiError('FORBIDDEN');
+      if (!Object.values(mockDb.users).some(u => u.playerId === who)) throw apiError('PLAYER_NOT_FOUND');
+      const current = session.registrations[who];
       const newState = data.state;
-      const version = session.regVersions?.[user.playerId] || (current ? 1 : 0);
+      const version = session.regVersions?.[who] || (current ? 1 : 0);
       if (data.expectedVersion !== undefined && current !== newState && data.expectedVersion !== version) throw apiError('REGISTRATION_CONFLICT');
-      if (current !== newState) session.regVersions = { ...session.regVersions, [user.playerId]: version + 1 };
+      if (current !== newState) session.regVersions = { ...session.regVersions, [who]: version + 1 };
 
       if (newState === 'CONFIRMED' && current !== 'CONFIRMED') {
         session.confirmedCount++;
@@ -860,10 +863,10 @@ async function runMockApi(action, data) {
         session.confirmedCount = Math.max(0, session.confirmedCount - 1);
       }
 
-      session.registrations[user.playerId] = newState;
+      session.registrations[who] = newState;
       // A new sign-up comes last, so it shows furthest left
-      session.signupOrder = (session.signupOrder || []).filter(id => id !== user.playerId).concat(newState === 'CONFIRMED' ? [user.playerId] : []);
-      return { sessionId: session.sessionId, playerId: user.playerId, state: newState, version: session.regVersions?.[user.playerId] || 1, session: demoWeekSession(session, user) };
+      session.signupOrder = (session.signupOrder || []).filter(id => id !== who).concat(newState === 'CONFIRMED' ? [who] : []);
+      return { sessionId: session.sessionId, playerId: who, state: newState, version: session.regVersions?.[who] || 1, session: demoWeekSession(session, user) };
     }
 
     case 'getPreferences': {
@@ -960,6 +963,7 @@ async function runMockApi(action, data) {
         firstName: u.firstName,
         lastName: u.lastName,
         registrationState: session.registrations[u.playerId] || 'UNDECIDED',
+        registrationVersion: session.regVersions?.[u.playerId] || (session.registrations[u.playerId] ? 1 : 0),
         attendanceState: session.attendance[u.playerId] || 'UNKNOWN'
       }));
       const otherPlayers = users.filter(u => !isListed(u)).map(u => ({

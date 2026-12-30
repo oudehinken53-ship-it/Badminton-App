@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.38';
+const APP_VERSION = '3.39';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -5464,8 +5464,18 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
     if (absent.length > 0 || isOpen) section('Nicht da', absent, 'Eintragen', 'PRESENT');
   }
 
-  dom.walkInBox.hidden = session.sharedAttendance || !isOpen || addable.length === 0;
-  fillSelect(dom.walkInSelect, addable.map(p => [p.playerId, `${p.firstName} ${p.lastName}`]));
+  const shared = Boolean(session.sharedAttendance);
+  dom.walkInBox.hidden = !isOpen || (!shared && addable.length === 0);
+  document.getElementById('walkInTitle').textContent = shared ? 'Für andere zu- oder absagen' : 'Weiteres Mitglied eintragen';
+  dom.walkInBtn.textContent = shared ? 'Zusagen' : 'Eintragen';
+  document.getElementById('walkInNoBtn').hidden = !shared;
+  document.getElementById('walkInRow').classList.toggle('signup-choice', shared);
+  if (shared) renderSignupRows(sessionId, roster, otherPlayers);
+  else {
+    document.getElementById('signupRows').replaceChildren();
+    document.getElementById('walkInRow').hidden = false;
+    fillSelect(dom.walkInSelect, addable.map(p => [p.playerId, `${p.firstName} ${p.lastName}`]));
+  }
 
   const canEdit = isOpen || session.status === 'PLANNED';
   dom.sessionEditBox.hidden = !canEdit;
@@ -5483,6 +5493,63 @@ function renderRoster(sessionId, roster, session, otherPlayers) {
   const empty = [dom.walkInBox, dom.sessionEditBox, dom.closeBox, dom.cancelSessionBox].every(box => box.hidden) && !dom.orgaRosterContainer.children.length;
   state.rosterShown = empty ? null : sessionId;
   dom.orgaSessionTools.hidden = empty;
+}
+
+// Trainers and admins answer for others (DECISIONS 56): who has answered stands in the list, everybody else in the
+// selection below it
+function renderSignupRows(sessionId, roster, otherPlayers) {
+  const byLastName = (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
+  const note = Object.assign(document.createElement('p'), { className: 'detail-note', textContent: 'Geht bis 9 Uhr am Morgen nach dem Training. Die Person bekommt keine Nachricht, sag ihr bitte Bescheid.' });
+  const group = (title, regState, next) => {
+    const people = roster.filter(p => p.registrationState === regState).sort(byLastName);
+    if (!people.length) return [];
+    const list = Object.assign(document.createElement('ul'), { className: 'person-list' });
+    list.append(...people.map(player => {
+      const name = fullName(player);
+      const row = personRow({ playerId: player.playerId, name, initials: nameInitials(name) });
+      row.classList.add('attendance-row');
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary', textContent: registrationLabel(next) });
+      button.dataset.signupFor = player.playerId;
+      button.setAttribute('aria-label', `${registrationLabel(next)}: ${name}`);
+      button.addEventListener('click', () => answerFor(sessionId, player, next, button));
+      row.append(button);
+      return row;
+    }));
+    return [Object.assign(document.createElement('h3'), { className: 'detail-label', textContent: `${title} (${people.length})` }), list];
+  };
+  const open = [...otherPlayers, ...roster.filter(p => !['CONFIRMED', 'DECLINED'].includes(p.registrationState))].sort(byLastName);
+  document.getElementById('signupRows').replaceChildren(note, ...group('Zugesagt', 'CONFIRMED', 'DECLINED'), ...group('Abgesagt', 'DECLINED', 'CONFIRMED'),
+    ...(open.length ? [Object.assign(document.createElement('h3'), { className: 'detail-label', textContent: 'Noch keine Antwort' })] : []));
+  state.signupChoices = open;
+  document.getElementById('walkInRow').hidden = open.length === 0;
+  fillSelect(dom.walkInSelect, [['', 'Person auswählen'], ...open.map(p => [p.playerId, fullName(p)])]);
+}
+
+async function answerFor(sessionId, player, target, button) {
+  button.disabled = true;
+  try {
+    await callApi('setRegistration', { sessionId, playerId: player.playerId, state: target, expectedVersion: player.registrationVersion || 0 });
+    showToast(`${fullName(player)}: ${target === 'CONFIRMED' ? 'zugesagt ✓' : 'abgesagt'}`);
+  } catch (err) {
+    showToast(err.code === 'REGISTRATION_CONFLICT' ? `${fullName(player)} hat die Antwort gerade selbst geändert. Nichts wurde überschrieben.` : `Fehler: ${err.message}`, 6000);
+  }
+  // Numbers and names on this page and in the week come from the server
+  state.regReload = true;
+  afterRegistrations();
+  if (state.detailSessionId === sessionId) await loadSessionPage(sessionId);
+  button.disabled = false;
+  if (state.detailSessionId === sessionId) {
+    [...document.querySelectorAll('[data-signup-for]')].find(b => b.dataset.signupFor === player.playerId)?.focus({ preventScroll: true });
+  }
+}
+
+function answerForChosen(target, button) {
+  const player = (state.signupChoices || []).find(p => p.playerId === dom.walkInSelect.value);
+  if (!player) {
+    showToast('Bitte eine Person auswählen.');
+    return;
+  }
+  return answerFor(state.detailSessionId, player, target, button);
 }
 
 const thisYear = new Date().getFullYear();
@@ -5562,7 +5629,10 @@ dom.closeSessionBtn.addEventListener('click', async () => {
   }
 });
 
+document.getElementById('walkInNoBtn').addEventListener('click', event => answerForChosen('DECLINED', event.currentTarget));
+
 dom.walkInBtn.addEventListener('click', async () => {
+  if (state.sharedSession) return answerForChosen('CONFIRMED', dom.walkInBtn);
   const sessionId = state.detailSessionId;
   dom.walkInBtn.disabled = true;
   try {
