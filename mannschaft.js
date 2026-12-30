@@ -1015,6 +1015,17 @@ function overviewRowHtml(m) {
     }).join('')}</span></button>`;
 }
 
+// Gerechnet, aber für diese Personen kam nichts: meist heißen sie in nuLiga anders, etwa mit Doppelnamen
+function withoutStrengthHtml() {
+  if (!team.data.strengthComputedAt) return '';
+  const missing = (team.data.members || []).filter(m => !['E', 'D', 'X'].some(a => strengthOf(m.playerId, a)));
+  if (!missing.length) return '';
+  return `<section class="team-block" data-no-strength><h3 class="team-sub">Ohne Werte aus nuLiga</h3>
+    <p><b>${missing.map(m => esc(m.name)).join(', ')}</b></p>
+    <p class="team-note">Es gibt noch keine Spiele, oder der Name ist in nuLiga anders geschrieben.</p>
+    <button type="button" class="btn btn-secondary btn-wide" data-strength="names">Namen aus nuLiga prüfen</button></section>`;
+}
+
 function teamStrengthHtml() {
   const members = team.data.members || [];
   if (!members.length) return '<p class="settings-note">Noch niemand im Kader.</p>';
@@ -1042,7 +1053,7 @@ function teamStrengthHtml() {
   return `<h3 class="team-title">Spielstärke ${teamInfo('Stats', 'Spielstärke', 'Nur Mannschaftsführer und Admins sehen diese Seite. Die Stärksten stehen oben. Deine Stufe geht vor, sonst zählt die Schätzung aus nuLiga. Je breiter der helle Bereich, desto unsicherer ist sie. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</h3>
     <div class="segmented team-stat-views" role="group" aria-label="Disziplin">${views.map(([v, label]) => `<button type="button" data-team-stats="${v}" aria-pressed="${view === v}">${label}</button>`).join('')}</div>
     ${known ? legend : '<p class="settings-note">Noch keine Stufen. Tippe auf eine Person und setze eine, oder starte unter „Verwaltung“ die Berechnung aus nuLiga.</p>'}
-    ${block('Herren', 'M')}${block('Damen', 'W')}
+    ${withoutStrengthHtml()}${block('Herren', 'M')}${block('Damen', 'W')}
     <p class="team-note">Tippe auf eine Person, um ihre Stufen zu ändern.${team.data.strengthComputedAt ? ` nuLiga-Stand ${dateHtml(team.data.strengthComputedAt.slice(0, 10), true)}.` : ''}</p>`;
 }
 
@@ -1396,7 +1407,7 @@ function plannerToolsHtml() {
   block('Aus nuLiga',
     row('id="teamImportBtn"', 'Spielplan holen', 'Neue und geänderte Termine. Antworten und Aufstellungen bleiben.') +
     (members.length ? row('id="teamStrengthBtn"', 'Spielstärke berechnen', when) : '') + aliasHtml()) +
-  (members.length ? '<p class="team-note">Die Berechnung schätzt Stufen von 1 bis 5 und wertet die Paare aus. Deine eigenen Stufen bleiben. Beides steht unter „Team“. <a href="spielstaerke.html" target="_blank" rel="noopener">So wird gerechnet</a></p>' : '') +
+  (members.length ? '<p class="team-note">Die Berechnung schätzt Stufen von 1 bis 5 und wertet die Paare aus. Deine eigenen Stufen bleiben. Beides steht unter „Statistik“ und „Team“. <a href="spielstaerke.html" target="_blank" rel="noopener">So wird gerechnet</a></p>' : '') +
   block('Nur Admins',
     (team.canCreate ? row('data-team-page="new"', 'Neue Mannschaft anlegen', '') : '') +
     (d.isAdmin ? row('data-team-page="import"', 'Aus der Spieltagsplanung übernehmen', 'Einmalig, mit Vorschau') : ''));
@@ -2646,6 +2657,15 @@ document.addEventListener('click', async event => {
     return teamSave('updateMatchday', { matchdayId: md.matchdayId, version: md.version, canceled: cancel }, cancel ? 'Abgesagt.' : 'Wieder geplant.');
   }
   if (t.id === 'teamStrengthBtn' || t.hasAttribute('data-strength')) {
+    const names = t.dataset.strength === 'names';
+    // Aus der Statistik: danach zur Liste der unklaren Namen unter „Verwaltung“
+    const toNames = () => {
+      team.section = 'admin';
+      renderTeam();
+      const list = document.querySelector('#teamBody [data-alias]');
+      if (list) { list.focus({ preventScroll: true }); list.closest('details').scrollIntoView({ block: 'start' }); }
+    };
+    if (names && team.data.aliases?.some(a => !a.playerId)) return toNames();
     const label = t.querySelector('small') || t;
     const title = label.textContent;
     t.disabled = true;
@@ -2655,12 +2675,13 @@ document.addEventListener('click', async event => {
     const r = await teamSave('computeTeamStrength', { teamId: team.teamId,aliases }, null);
     if (scope === team.scope && team.data?.canPlan && r?.aliases) {
       team.data.aliases = r.aliases;
-      renderTeam();
+      if (names && team.section === 'stats' && !team.page && r.aliases.some(a => !a.playerId)) toNames();
+      else renderTeam();
     }
     t.disabled = false;
     label.textContent = title;
     if (r) {
-      const extra = r.notInSquad && r.notInSquad.length ? ` Nicht im Kader: ${r.notInSquad.join(', ')}.` : '';
+      const extra = r.notInSquad && r.notInSquad.length ? ` Nicht zugeordnet: ${r.notInSquad.join(', ')}` : names ? ' Alle Namen sind zugeordnet.' : '';
       showToast(`Berechnet aus ${r.games} Spielen von ${r.persons} Personen (${r.seasons} ${r.seasons === 1 ? 'Saison' : 'Saisons'}).${extra}`, 7000);
     }
     return;
@@ -3230,12 +3251,15 @@ function teamMockApi(action, data, user) {
     case 'computeTeamStrength': {
       const t = findTeam();
       if (!canPlan(t)) throw apiError('FORBIDDEN');
+      // Lena heißt in nuLiga anders, damit die Zuordnung in der Demo zu sehen ist
+      t.lena = data.aliases?.lena ?? t.lena ?? '';
       t.strength = active(t).flatMap((m, i) => ['E', 'D', 'X'].map((d, j) => ({ playerId: m.playerId, discipline: d,
         level: 1 + ((i + j) % 5), share: 42 + ((i * 7 + j * 3) % 20), games: (i + j) % 4, gamesPrev: (i * 3 + j) % 7 })))
-        .filter(x => x.games + x.gamesPrev > 0)
+        .filter(x => x.games + x.gamesPrev > 0 && (x.playerId !== 'p-demo-lena' || t.lena === x.playerId))
         .map(x => Object.assign(x, { levelLow: Math.max(1, x.level - (x.games + x.gamesPrev < 4 ? 2 : 0)), levelHigh: Math.min(5, x.level + (x.games + x.gamesPrev < 6 ? 1 : 0)) }));
       t.strengthComputedAt = new Date().toISOString();
-      return { games: 546, persons: 106, predicted: 500, seasons: 2, values: t.strength.length, notInSquad: [], computedAt: t.strengthComputedAt };
+      return { games: 546, persons: 106, predicted: 500, seasons: 2, values: t.strength.length, notInSquad: t.lena ? [] : ['Lena B.'],
+        aliases: [{ key: 'lena', label: 'Beispiel, Lena Marie', playerId: t.lena }], computedAt: t.strengthComputedAt };
     }
     case 'savePartnerRating': {
       const t=findTeam();
