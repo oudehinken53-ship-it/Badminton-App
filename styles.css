@@ -1319,6 +1319,34 @@ button.team-place:not(:disabled) { cursor: pointer; }
 .team-levels { display: flex; gap: 4px; }
 .team-levels button { width: 44px; min-height: 44px; padding: 0; background: var(--union-white); border: 1px solid var(--gray-400); border-radius: var(--radius-md); font: inherit; font-weight: 600; color: var(--gray-900); cursor: pointer; }
 .team-levels button[aria-pressed="true"] { background: var(--gray-700); border-color: var(--gray-700); color: var(--union-white); cursor: default; }
+/* Statistik: 1 to 5 as five places from left to right, in one view all three disciplines as cells */
+.team-stat-head { display: flex; align-items: end; gap: 12px; padding-right: 14px; }
+.team-stat-head > .team-sub { flex: 1; }
+.team-heat-head { display: flex; gap: 4px; flex: none; }
+.team-heat-head small { width: 3.4em; font-size: var(--text-sm); text-align: center; color: var(--gray-600); }
+.team-heat-row { flex-wrap: wrap; gap: 6px 12px; }
+.team-heat-row > .person-name { flex: 1 1 6em; }
+.team-heats { display: flex; gap: 4px; flex: none; margin-left: auto; }
+.team-stat-views { flex-wrap: wrap; }
+.team-stat-views > button { flex: 1 0 auto; }
+.team-heat { display: grid; place-items: center; flex: none; width: 2.975em; height: 40px; border-radius: var(--radius-sm); font-weight: 600; background: var(--gray-50); color: var(--gray-600); }
+.team-heat.is-1 { background: var(--gray-100); color: var(--gray-900); }
+.team-heat.is-2 { background: var(--gray-200); color: var(--gray-900); }
+.team-heat.is-3 { background: var(--gray-300); color: var(--gray-900); }
+.team-heat.is-4 { background: var(--gray-500); color: var(--union-white); }
+.team-heat.is-5 { background: var(--gray-800); color: var(--union-white); }
+.team-scale-row { flex-wrap: wrap; gap: 6px 12px; }
+.team-scale-row > .person-name { flex: 1 1 6em; }
+.team-scale { display: flex; flex: none; }
+.team-scale-row > .team-scale { flex: 1 0 100%; }
+.team-scale-row > .team-scale i { flex: 1; }
+.team-scale i { position: relative; display: grid; place-items: center; width: 2.2em; height: 2.2em; font-style: normal; }
+.team-scale i::before { content: ""; position: absolute; inset: calc(50% - 1px) 0 auto; height: 2px; background: var(--gray-200); }
+.team-scale i.is-range::before { inset: calc(50% - 5px) 0 auto; height: 10px; background: var(--gray-300); }
+.team-scale b { position: relative; display: grid; place-items: center; width: 2em; height: 2em; border: 2px solid var(--gray-700); border-radius: 50%; background: var(--gray-700); color: var(--union-white); font-size: var(--text-sm); font-weight: 600; }
+.team-scale b.is-guess { background: var(--union-white); color: var(--gray-900); }
+.team-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); color: var(--gray-600); }
+.team-legend li { display: flex; align-items: center; gap: 6px; }
 .team-pair-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .team-faces { display: flex; flex: none; grid-auto-flow: column; }
 .team-faces > span { display: grid; }

@@ -31,7 +31,7 @@ Object.assign(ERROR_MESSAGES, {
   NULIGA_NO_GAMES: 'Auf der nuLiga-Seite steht kein Spiel unserer Mannschaft.',
   INVALID_ALIAS: 'Eine Person wäre doppelt in derselben Partie. Bitte Zuordnung prüfen.',
   INVALID_LEVEL: 'Die Stärke geht von 1 bis 5.',
-  INVALID_RANK: 'Der Ranglistenplatz ist eine Zahl von 1 bis 200, nur für Herren.',
+  INVALID_RANK: 'Der Ranglistenplatz ist eine Zahl von 1 bis 200.',
   REGULAR_ELSEWHERE: 'Diese Person ist schon Stammspieler einer anderen Mannschaft. Bitte dort zuerst ändern.',
   RANK_TAKEN: 'Diesen Ranglistenplatz hat schon jemand im Kader. Bitte dort zuerst leeren.',
   INVALID_TEAM_NAME: 'Bitte einen Namen für die Mannschaft eingeben.',
@@ -357,7 +357,7 @@ function teamView() {
   // Einsätze und Spielstärke bekommen nur Planer. Vor dem ersten Laden ist die Rolle offen, dann reicht der Spielplan.
   const planner = !team.data || team.data.canPlan;
   const planPage = team.page==='pairs' || team.page?.startsWith('person:');
-  return {view:planner && (planPage || (!team.page && ['team','admin'].includes(team.section))) ? 'stats' : 'days'};
+  return {view:planner && (planPage || (!team.page && ['team','stats','admin'].includes(team.section))) ? 'stats' : 'days'};
 }
 
 function teamHasView(request) {
@@ -813,12 +813,12 @@ function downloadTeamCalendar() {
 
 // --- Übersicht ---
 
-// Navigation 2.0 (DECISIONS 34), since the concept 2027 (DECISIONS 54) Spieltage, Team and, for planners, Verwaltung.
+// Navigation 2.0 (DECISIONS 34), since the concept 2027 (DECISIONS 54) Spieltage, Team and, for planners, Statistik and Verwaltung.
 // Switching needs no history entry, like Erfolge; the choice stays while the app is open.
 function teamSections(d) {
   const sections = [['days', 'Spieltage']];
   if ((d.members || []).length || d.canPlan) sections.push(['team', 'Team']);
-  if (d.canPlan) sections.push(['admin', 'Verwaltung']);
+  if (d.canPlan) sections.push(['stats', 'Statistik'], ['admin', 'Verwaltung']);
   return sections;
 }
 
@@ -841,7 +841,7 @@ function teamHeaderHtml(d) {
 
 function overviewHtml() {
   const header=teamHeaderHtml(team.data);
-  const body = { days: teamDaysHtml, team: teamPeopleHtml, admin: plannerToolsHtml }[team.section]();
+  const body = { days: teamDaysHtml, team: teamPeopleHtml, stats: teamStrengthHtml, admin: plannerToolsHtml }[team.section]();
   return header + (team.section==='days' ? '<div class="team-days-visible">'+body+'</div>' : body);
 }
 
@@ -965,7 +965,7 @@ function personPageHtml(playerId) {
     return `<button type="button" class="team-pick-row" data-team-page="pairs" data-pair="${esc(p.key)}">${teamFace(other)}<span class="person-name">${esc(memberName(other))}<small>${p.won} von ${p.games.length} gewonnen</small></span>${ico('chev')}</button>`;
   }).join('');
   const block = (title, art) => partners(art) ? `<section class="team-block"><h3 class="team-sub">${title}</h3><div class="orga-rows">${partners(art)}</div></section>` : '';
-  return `<button class="orga-back" data-team-back>${ico('back')} Team</button>
+  return `<button class="orga-back" data-team-back>${ico('back')} ${team.section === 'stats' ? 'Statistik' : 'Team'}</button>
     <div class="team-person"><span aria-hidden="true">${avatarHtml({ playerId, name: m.name, initials: nameInitials(m.name) }, 'avatar-big')}</span><div><h3 class="team-title">${esc(m.name)}</h3>
       <p class="team-note">${TEAM_ROLE[m.role] ? TEAM_ROLE[m.role].replace(/^f/, 'F') + ' · ' : ''}${s.last ? 'Zuletzt gespielt am ' + dateHtml(s.last.date) : 'In dieser Saison noch nicht gespielt'}</p></div></div>
     <section class="team-block"><h3 class="team-sub">Diese Saison</h3>${seasonStripHtml(playerId)}
@@ -975,6 +975,75 @@ function personPageHtml(playerId) {
       <p class="team-note">Deine Stufe von 1 bis 5. Tippen ändert sie.</p>
       ${['E', 'D', 'X'].map(art => levelRowHtml(playerId, art)).join('')}</section>
     ${team.data.pairGames && !team.data.pairsUnavailable ? block('Doppelpartner', 'D') + block('Mixedpartner', 'X') : pairStateHtml()}`;
+}
+
+// --- Statistik: wie stark ist wer? Nur für Planer, der Server schickt die Werte sonst niemandem. ---
+
+// Was gilt: die eigene Stufe, sonst die Schätzung aus nuLiga
+function levelOf(playerId, art) {
+  const own = ratingOf(playerId, art);
+  const guess = strengthOf(playerId, art);
+  return { own, guess, value: own || guess?.level || 0 };
+}
+
+const levelText = l => l.own ? 'Stufe ' + l.own : l.guess ? 'geschätzt Stufe ' + l.guess.level : 'keine Angabe';
+
+// Fünf Felder von schwach nach stark: Spanne der Schätzung hell, Schätzung als Ring, eigene Stufe gefüllt
+function scaleHtml(l) {
+  const low = l.guess ? l.guess.levelLow || l.guess.level : 0;
+  const high = l.guess ? l.guess.levelHigh || l.guess.level : 0;
+  return `<span class="team-scale" aria-hidden="true">${[1, 2, 3, 4, 5].map(n =>
+    `<i class="${n >= low && n <= high ? 'is-range' : ''}">${l.own === n ? `<b>${n}</b>` : l.guess?.level === n ? `<b class="is-guess">~${n}</b>` : ''}</i>`).join('')}</span>`;
+}
+
+function scaleRowHtml(m, art) {
+  const l = levelOf(m.playerId, art);
+  const g = l.guess;
+  const games = g ? (g.games || 0) + (g.gamesPrev || 0) : 0;
+  const range = g ? strengthCertainty(g).replace(/^\((\D*?)(, .*)?\)$/, '$1') : '';
+  const note = g ? (games ? `${gamesText(games)}, ${range}` : range) : l.own ? 'nur deine Stufe' : 'keine Angabe';
+  const spoken = `${levelText(l)}${l.own && g ? `, nuLiga ${g.level}` : ''}${g ? `, Spanne ${g.levelLow || g.level} bis ${g.levelHigh || g.level}` : ''}`;
+  return `<button type="button" class="team-pick-row team-scale-row" data-team-page="person:${esc(m.playerId)}">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}<small>${note}</small></span>
+    ${scaleHtml(l)}<span class="sr-only">${spoken}</span></button>`;
+}
+
+function overviewRowHtml(m) {
+  return `<button type="button" class="team-pick-row team-heat-row" data-team-page="person:${esc(m.playerId)}">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}${m.rank ? `<small>Rangliste ${m.rank}</small>` : ''}</span>
+    <span class="team-heats">${['E', 'D', 'X'].map(art => {
+      const l = levelOf(m.playerId, art);
+      return `<span class="team-heat is-${l.value}"><span aria-hidden="true">${l.value ? (l.own ? '' : '~') + l.value : '–'}</span><span class="sr-only">${TEAM_ART[art]} ${levelText(l)}</span></span>`;
+    }).join('')}</span></button>`;
+}
+
+function teamStrengthHtml() {
+  const members = team.data.members || [];
+  if (!members.length) return '<p class="settings-note">Noch niemand im Kader.</p>';
+  const views = [['all', 'Überblick'], ['E', 'Einzel'], ['D', 'Doppel'], ['X', 'Mixed']];
+  const view = views.some(([v]) => v === team.statsView) ? team.statsView : 'all';
+  const arts = view === 'all' ? ['E', 'D', 'X'] : [view];
+  // Stärkste zuerst, ohne Angabe ans Ende. Im Überblick zählt der Schnitt der vorhandenen Stufen.
+  const score = m => {
+    const values = arts.map(a => levelOf(m.playerId, a).value).filter(Boolean);
+    return values.length ? values.reduce((a, b) => a + b) / values.length : 0;
+  };
+  const block = (title, cat) => {
+    const list = members.filter(m => m.category === cat)
+      .sort((a, b) => score(b) - score(a) || (a.rank || 999) - (b.rank || 999) || a.name.localeCompare(b.name));
+    const head = view === 'all' ? `<span class="team-heat-head" aria-hidden="true">${arts.map(a => `<small>${TEAM_ART[a]}</small>`).join('')}</span>` : '';
+    return list.length ? `<section class="team-block"><div class="team-stat-head"><h3 class="team-sub">${title}</h3>${head}</div>
+      <div class="orga-rows">${list.map(m => view === 'all' ? overviewRowHtml(m) : scaleRowHtml(m, view)).join('')}</div></section>` : '';
+  };
+  const known = members.some(m => ['E', 'D', 'X'].some(a => levelOf(m.playerId, a).value));
+  const legend = view === 'all'
+    ? '<p class="team-note">Von 1 bis 5, je dunkler, desto stärker. Mit ~ aus nuLiga geschätzt.</p>'
+    : `<ul class="team-legend"><li><span class="team-scale" aria-hidden="true"><i><b>4</b></i></span>Deine Stufe</li>
+        <li><span class="team-scale" aria-hidden="true"><i><b class="is-guess">~4</b></i></span>nuLiga-Schätzung</li>
+        <li><span class="team-scale" aria-hidden="true"><i class="is-range"></i></span>möglicher Bereich</li></ul>`;
+  return `<h3 class="team-title">Spielstärke ${teamInfo('Stats', 'Spielstärke', 'Nur Mannschaftsführer und Admins sehen diese Seite. Die Stärksten stehen oben. Deine Stufe geht vor, sonst zählt die Schätzung aus nuLiga. Je breiter der helle Bereich, desto unsicherer ist sie. <a href="spielstaerke.html" target="_blank" rel="noopener">Berechnung ansehen</a>')}</h3>
+    <div class="segmented team-stat-views" role="group" aria-label="Disziplin">${views.map(([v, label]) => `<button type="button" data-team-stats="${v}" aria-pressed="${view === v}">${label}</button>`).join('')}</div>
+    ${known ? legend : '<p class="settings-note">Noch keine Stufen. Tippe auf eine Person und setze eine, oder starte unter „Verwaltung“ die Berechnung aus nuLiga.</p>'}
+    ${block('Herren', 'M')}${block('Damen', 'W')}
+    <p class="team-note">Tippe auf eine Person, um ihre Stufen zu ändern.${team.data.strengthComputedAt ? ` nuLiga-Stand ${dateHtml(team.data.strengthComputedAt.slice(0, 10), true)}.` : ''}</p>`;
 }
 
 // Paarungen aus nuLiga, häufige zuerst
@@ -1310,7 +1379,7 @@ function lineupReadHtml(md) {
   }).join('');
 }
 
-const adminBackHtml = () => `<button class="orga-back" data-team-back>${ico('back')} ${team.section === 'team' ? 'Team' : 'Verwaltung'}</button>`;
+const adminBackHtml = () => `<button class="orga-back" data-team-back>${ico('back')} ${{ team: 'Team', stats: 'Statistik' }[team.section] || 'Verwaltung'}</button>`;
 
 // Jede Zeile sagt, was sie tut und wie frisch der Stand ist
 function plannerToolsHtml() {
@@ -1361,7 +1430,7 @@ function memberEditHtml(m) {
       ${choice('Spielt als', 'category', m.category, [['M', 'Herr'], ['W', 'Dame']])}
       ${locked ? '' : choice('Rolle', 'role', m.role, ['PLAYER', 'RESERVE', ...(d.isAdmin ? ['CAPTAIN'] : [])].map(r => [r, memberRole(m, r).replace('Mannschaftsführer', 'Mann\u00adschafts\u00adführer')]))}
       ${(team.teams || []).filter(t => t.active).length > 1 ? choice('Stammspieler laut Spielliste', 'regular', m.regular || '', [['YES', 'Ja'], ['NO', 'Nein']]) : ''}
-      ${m.category === 'M' ? `<label class="team-rank"><span>Platz in der Rangliste</span><input type="number" inputmode="numeric" min="1" max="200" step="1" data-team-rank="${id}" value="${m.rank || ''}" aria-label="Ranglistenplatz von ${esc(m.name)}"></label>` : ''}
+      <label class="team-rank"><span>Platz in der Rangliste</span><input type="number" inputmode="numeric" min="1" max="200" step="1" data-team-rank="${id}" value="${m.rank || ''}" aria-label="Ranglistenplatz von ${esc(m.name)}"></label>
       ${d.isAdmin ? '' : '<p class="team-note">Die Mannschaftsführung ernennt ein Admin.</p>'}
       ${locked ? '' : `<button type="button" class="team-link team-danger" data-team-remove="${id}">Aus dem Kader nehmen</button>`}</details>`;
 }
@@ -1379,13 +1448,17 @@ function squadPageHtml() {
       : '<p class="settings-note">Alle aktiven Mitglieder sind schon im Kader.</p>';
   const former = d.formerMembers || [];
   const men = members.filter(m => m.category === 'M');
-  const ranked = men.filter(m => m.rank).length;
+  const women = members.filter(m => m.category === 'W');
+  const rankNote = list => {
+    const ranked = list.filter(m => m.rank).length;
+    return `<p class="team-note">${ranked === list.length ? 'Alle haben einen Platz in der Rangliste.' : `Rangliste: ${ranked} von ${list.length} eingetragen. Die Plätze stehen in der gemeldeten Spielliste.`}</p>`;
+  };
   const group = (title, list, note = '') => list.length ? `<section class="team-block"><h3 class="team-sub">${title}</h3>${note}<div class="orga-rows">${list.map(memberEditHtml).join('')}</div></section>` : '';
   return `${adminBackHtml()}
     <h3 class="team-title">Kader ${esc(d.team.name)}</h3>
     <div class="orga-rows team-more-rows"><details class="fold" id="teamAddBox"${members.length ? '' : ' open'}><summary><span class="fold-text">Mitglied aufnehmen</span></summary><div class="team-form">${addForm}</div></details></div>
-    ${group('Herren', men, `<p class="team-note">${ranked === men.length ? 'Alle haben einen Platz in der Rangliste.' : `Rangliste: ${ranked} von ${men.length} eingetragen. Die Plätze stehen in der gemeldeten Spielliste.`}</p>`)}
-    ${group('Damen', members.filter(m => m.category === 'W'))}
+    ${group('Herren', men, rankNote(men))}
+    ${group('Damen', women, rankNote(women))}
     ${former.length ? `<section class="team-block"><h3 class="team-sub">Früher im Kader</h3><p class="team-note">Ihre Spiele bleiben erhalten.</p><div class="orga-rows">${former.map(m => `<div class="person-row team-former">${teamFaceOf(m)}<span class="person-name">${esc(m.name)}</span>
         <button class="btn btn-secondary" data-team-readd="${esc(m.playerId)}" data-cat="${esc(m.category)}" aria-label="${esc(m.name)} wieder aufnehmen">Wieder aufnehmen</button></div>`).join('')}</div></section>` : ''}`;
 }
@@ -2503,6 +2576,12 @@ document.addEventListener('click', async event => {
     if (t.dataset.teamPage === 'pairs') team.pairOpen = t.dataset.pair || null;
     return openTeamPage(t.dataset.teamPage);
   }
+  if (t.dataset.teamStats) {
+    team.statsView = t.dataset.teamStats;
+    renderTeam();
+    document.querySelector(`#teamBody [data-team-stats="${team.statsView}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   if (t.dataset.teamSwitch) return chooseTeam(t.dataset.teamSwitch);
   if (t.dataset.teamSection) {
     if (team.draft?.dirty && !(await askInPage('Aufstellung verwerfen?', 'Verwerfen'))) return;
@@ -2802,7 +2881,7 @@ const teamDemo = (() => {
     availability: { 'md-1': {}, 'md-2': { 'p-ben': 'YES', 'p-david': 'YES', 'p-demo-jonas': 'YES', 'p-anna': 'YES', 'p-clara': 'NO', 'p-demo-lena': 'YES' }, 'md-3': {} },
     trips: {}, ratings: [],
     // Erfundene Reihenfolge der Spielliste
-    ranks: { 'p-ben': 1, 'p-david': 2, 'p-emil': 3, 'p-orga': 4, 'p-demo-jonas': 5 }
+    ranks: { 'p-ben': 1, 'p-david': 2, 'p-emil': 3, 'p-orga': 4, 'p-demo-jonas': 5, 'p-clara': 1, 'p-anna': 2 }
   };
   first.members.forEach(m => { m.rank = first.ranks[m.playerId] || null; });
   const lineup = [['HE1', 1, 'p-ben'], ['HE2', 1, 'p-david'], ['HE3', 1, 'p-emil'], ['HD1', 1, 'p-ben'], ['HD1', 2, 'p-orga'],
@@ -3001,12 +3080,12 @@ function teamMockApi(action, data, user) {
       if (m.role === 'CAPTAIN' && !isAdmin && data.role && data.role !== 'CAPTAIN') throw apiError('FORBIDDEN');
       if (data.rank !== undefined) {
         if (data.rank !== '' && !(Number.isInteger(data.rank) && data.rank >= 1 && data.rank <= 200)) throw apiError('INVALID_RANK');
-        if (data.rank && active(t).some(x => x !== m && x.rank === data.rank)) throw apiError('RANK_TAKEN');
+        if (data.rank && active(t).some(x => x !== m && x.category === (data.category || m.category) && x.rank === data.rank)) throw apiError('RANK_TAKEN');
         m.rank = data.rank || null;
       }
       if (data.regular !== undefined) m.regular = data.regular;
+      if ((data.category && data.category !== m.category && data.rank === undefined) || data.active === false) m.rank = null;
       if (data.category) m.category = data.category;
-      if (m.category !== 'M' || data.active === false) m.rank = null;
       if (!m.active && data.active !== false) m.role = 'PLAYER';
       if (data.role) m.role = data.role;
       m.active = data.active !== false;
