@@ -1681,6 +1681,7 @@ svg.i { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertic
    News (web/news.js)
    ======================================================== */
 .news-list { display: grid; gap: 12px; }
+#internalNewsList:not(:empty) { margin-bottom: 12px; }
 .news-list > .btn { justify-self: start; }
 .news-card { overflow: hidden; scroll-margin-top: 110px; background: var(--union-white); border: 1px solid var(--gray-200); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
 .news-img { display: block; width: 100%; height: auto; aspect-ratio: auto 4 / 3; max-height: 420px; object-fit: contain; background: var(--gray-100); }

@@ -40,6 +40,7 @@ function saveDeviceToken(token) {
   if (token !== state.deviceToken) {
     markWritten();
     forgetOwnWrites();
+    if (typeof clearInternalNews === 'function') clearInternalNews();
   }
   state.deviceToken = token;
   try {
@@ -541,7 +542,8 @@ globalThis.bmsTimings = () => timings.slice();
 const runningReads = new Map();
 
 async function sendApi(action, data) {
-  if (!READ_ACTIONS.has(action)) return sendApiOnce(action, data);
+  // Reopening News must recheck withdrawals even if the previous request is still in flight.
+  if (action === 'listInternalNews' || !READ_ACTIONS.has(action)) return sendApiOnce(action, data);
   const key = [action, JSON.stringify(data), writeGeneration, state.persona, state.deviceToken || ''].join('|');
   const running = runningReads.get(key);
   if (running) {
@@ -1026,6 +1028,7 @@ const NAV_HOME = { preferences: 'sessions', leaderboard: 'profile', knowledge: '
 function switchTab(tabName) {
   globalThis.appPerf?.begin(tabName);
   state.activeTab = tabName;
+  if (typeof clearInternalNews === 'function') clearInternalNews();
   const home = NAV_HOME[tabName] || tabName;
   dom.navTabs.forEach(tab => {
     tab.classList.toggle('active', tab.dataset.tab === home);
@@ -1906,6 +1909,7 @@ dom.guestName.addEventListener('keydown', e => {
 // Persona Change (demo only)
 dom.personaSelect.addEventListener('change', async e => {
   state.persona = e.target.value;
+  if (typeof clearInternalNews === 'function') clearInternalNews();
   if (!mockDb.users[state.persona]) {
     showSignedOut('Demo: Mit dem Code DEMO1-CODE1 meldest du dich als Anna an.');
     return;

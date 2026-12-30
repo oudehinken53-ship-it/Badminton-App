@@ -1,10 +1,10 @@
 // News (Nutzerwunsch 25.12.2026, DECISIONS 50): die Beiträge der Badmintonabteilung von der Vereinsseite, zum Lesen
-// in der App. Geschrieben und freigegeben werden sie weiter dort, hier gibt es nichts zu pflegen.
+// in der App. Interne Texte kommen separat aus ShuttleFeed und bleiben nur in der offenen Ansicht.
 // Der Server liest die Seite und schickt reinen Text (src/BMS2_News.js). Bilder lädt das Gerät direkt von der
 // Vereinsseite, das steht in web/datenschutz.html. Nur mit dem Schalter "news", der Server prüft ihn selbst.
 // Läuft nach app.js und nutzt dessen Helfer: cachedRead, featureOn, ico, orgaWhen, state, ERROR_MESSAGES.
 
-['listNews'].forEach(action => READ_ACTIONS.add(action));
+['listNews', 'listInternalNews'].forEach(action => READ_ACTIONS.add(action));
 // Öffentliche Texte. Auf dem Gerät gemerkt stehen sie sofort da und lassen sich auch ohne Netz lesen.
 STORED_READS.add('listNews');
 
@@ -111,7 +111,7 @@ function renderNews(answer) {
   news.siteState = answer.stale ? answer.readAt || '' : '';
   const box = document.getElementById('newsList');
   box.replaceChildren(...posts.map(newsCard));
-  if (posts.length === 0) box.append(newsElement('p', 'settings-note', 'Zurzeit gibt es keine aktuellen Beiträge.'));
+  if (posts.length === 0) box.append(newsElement('p', 'settings-note', 'Zurzeit gibt es keine aktuellen öffentlichen Beiträge.'));
   box.append(newsMoreLink(answer.moreUrl));
 }
 
@@ -122,7 +122,33 @@ function renderNewsState({ at, stale }) {
   note.classList.toggle('data-stale', Boolean(note.textContent));
 }
 
+let internalRequest = 0;
+
+function clearInternalNews() {
+  internalRequest++;
+  document.getElementById('internalNewsList')?.replaceChildren();
+  for (const id of news.open) if (String(id).startsWith('internal-')) news.open.delete(id);
+}
+
+async function loadInternalNews() {
+  clearInternalNews();
+  const box = document.getElementById('internalNewsList');
+  if (!box || typeof state === 'undefined' || state.persona !== 'live' || !state.deviceToken) return;
+  const request = internalRequest;
+  const owner = state.deviceToken;
+  const current = () => request === internalRequest && owner === state.deviceToken &&
+    state.persona === 'live' && state.activeTab === 'news';
+  try {
+    const answer = await callApi('listInternalNews');
+    if (current()) box.replaceChildren(...answer.posts.map(({ id, date, text }) =>
+      newsCard({ id, date, text, title: 'Nur BadApp' })));
+  } catch {
+    if (current()) box.replaceChildren(newsElement('p', 'settings-note', 'Interne News sind gerade nicht erreichbar.'));
+  }
+}
+
 async function loadNews() {
+  const internal = loadInternalNews();
   const box = document.getElementById('newsList');
   if (!box.childElementCount) box.replaceChildren(newsElement('p', 'settings-note', 'Lade …'));
   try {
@@ -138,6 +164,7 @@ async function loadNews() {
     });
     box.replaceChildren(problem, retry, newsMoreLink());
   }
+  await internal;
 }
 
 // --- Demo: erfundene Beiträge, ohne Netz ---
