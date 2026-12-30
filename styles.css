@@ -1072,6 +1072,10 @@ nav.app-nav { padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
    ======================================================== */
 html:not(.signed-out) .welcome, html.signed-out .header-top, html.signed-out .user-bar, html.signed-out main.container, html.signed-out nav.app-nav { display: none; }
 html.signed-out body { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+/* White until the animation of start-animation.js draws. If it never does, the page is free again after three seconds. */
+html.intro::before { content: ''; position: fixed; inset: 0; z-index: 300; background: var(--union-white); animation: intro-free 0s 3s forwards; }
+@keyframes intro-free { to { visibility: hidden; } }
+.intro-stage { position: fixed; inset: 0; z-index: 301; width: 100%; height: 100%; }
 /* Of the header only the person picker of the demo is left. It and the red area below are one, without an edge. */
 html.signed-out header.app-header { position: static; padding-bottom: 0; background: var(--union-red); border: 0; box-shadow: none; }
 .welcome-hero { padding: 18px 16px 60px; background: var(--union-red); color: var(--union-white); text-align: center; }

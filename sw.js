@@ -1,7 +1,7 @@
 // Service Worker for Badminton Management System 2.0
 // Caches ONLY static assets. Never caches API responses, private user data or tokens.
 
-const CACHE_NAME = 'bms-static-v3.39';
+const CACHE_NAME = 'bms-static-v3.40';
 const VERSION = CACHE_NAME.replace('bms-static-v', '');
 // While somebody works on the files here, they have to come fresh from the local server
 const LOCAL = ['localhost', '127.0.0.1'].includes(self.location.hostname);
