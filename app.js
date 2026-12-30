@@ -41,6 +41,7 @@ function saveDeviceToken(token) {
     markWritten();
     forgetOwnWrites();
     if (typeof clearInternalNews === 'function') clearInternalNews();
+    if (typeof resetNewsHint === 'function') resetNewsHint();
   }
   state.deviceToken = token;
   try {
@@ -2105,6 +2106,7 @@ function applyUser(me, since) {
   const newsTab = featureOn('news');
   document.getElementById('newsNavTab').style.display = newsTab ? 'flex' : 'none';
   if (!newsTab && state.activeTab === 'news') switchTab('sessions');
+  if (typeof checkNewsHint === 'function') checkNewsHint();
   document.getElementById('autoSignupCard').hidden = false;
   dom.settingsBtn.disabled = false;
   // The visible name belongs to the spoken one, otherwise voice control does not find the button
@@ -2195,6 +2197,7 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   if (document.visibilityState !== 'visible' || !state.currentUser) return;
+  if (typeof checkNewsHint === 'function') checkNewsHint();
   // Back from sending a code: it may have been redeemed in the meantime
   if (state.activeTab === 'admin' && state.orgaView === 'profiles') refreshPlayerLinks(0);
   if (state.activeTab !== 'sessions') return;

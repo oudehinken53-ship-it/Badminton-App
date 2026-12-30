@@ -4,7 +4,7 @@
 // Vereinsseite, das steht in web/datenschutz.html. Nur mit dem Schalter "news", der Server prüft ihn selbst.
 // Läuft nach app.js und nutzt dessen Helfer: cachedRead, featureOn, ico, orgaWhen, state, ERROR_MESSAGES.
 
-['listNews', 'listInternalNews'].forEach(action => READ_ACTIONS.add(action));
+['listNews', 'listInternalNews', 'getNewsStatus'].forEach(action => READ_ACTIONS.add(action));
 // Öffentliche Texte. Auf dem Gerät gemerkt stehen sie sofort da und lassen sich auch ohne Netz lesen.
 STORED_READS.add('listNews');
 
@@ -23,6 +23,64 @@ const NEWS_SHORT = 280;
 const NEWS_REUSE_MS = 10 * 60 * 1000;
 
 const news = { open: new Set() };
+
+// Device-local reading history. No tokens, news text or images in storage.
+const newsHint = { owner: '', checked: 0, pending: {}, generation: 0 };
+
+function paintNewsHint() {
+  const tab = document.getElementById('newsNavTab');
+  if (!tab) return;
+  const show = Boolean(newsHint.pending.public || newsHint.pending.internal);
+  tab.classList.toggle('has-news', show);
+  tab.setAttribute('aria-label', show ? 'News, neue Beiträge' : 'News');
+}
+
+function resetNewsHint() {
+  newsHint.generation++;
+  newsHint.owner = '';
+  newsHint.checked = 0;
+  newsHint.pending = {};
+  paintNewsHint();
+}
+
+function newsOwner() {
+  return typeof state !== 'undefined' && state.persona === 'live' && state.deviceToken &&
+    state.currentUser?.playerId && featureOn('news') ? state.currentUser.playerId : '';
+}
+
+function newsSeenKey(source) {
+  return 'bms.news.seen.' + newsHint.owner + '.' + source;
+}
+
+async function checkNewsHint() {
+  const owner = newsOwner();
+  if (newsHint.owner !== owner) resetNewsHint();
+  newsHint.owner = owner;
+  if (!owner || state.activeTab === 'news' || Date.now() - newsHint.checked < 60000) return;
+  const generation = ++newsHint.generation;
+  newsHint.checked = Date.now();
+  try {
+    const status = await callApi('getNewsStatus', {}, { quiet: true });
+    if (generation !== newsHint.generation || owner !== newsOwner() || state.activeTab === 'news') return;
+    for (const source of ['public', 'internal']) {
+      if (!Array.isArray(status[source])) continue;
+      const seen = JSON.parse(localStorage.getItem(newsSeenKey(source)) || '[]');
+      newsHint.pending[source] = status[source].some(id => !seen.includes(id));
+    }
+    paintNewsHint();
+  } catch {
+    // A failed background check must not interrupt training or dismiss an existing hint.
+  }
+}
+
+function newsShown(source, posts) {
+  if (!newsHint.owner || newsHint.owner !== newsOwner() || state.activeTab !== 'news') return;
+  try {
+    localStorage.setItem(newsSeenKey(source), JSON.stringify(posts.map(post => post.id)));
+  } catch { /* Storage can be disabled. */ }
+  newsHint.pending[source] = false;
+  paintNewsHint();
+}
 
 function newsElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -105,7 +163,7 @@ function newsMoreLink(url) {
   return rows;
 }
 
-function renderNews(answer) {
+function renderNews(answer, cached) {
   globalThis.appPerf?.frame('news');
   const posts = Array.isArray(answer.posts) ? answer.posts : [];
   // Der Server zeigt seinen letzten guten Stand, solange die Vereinsseite nicht antwortet
@@ -114,6 +172,7 @@ function renderNews(answer) {
   box.replaceChildren(...posts.map(newsCard));
   if (posts.length === 0) box.append(newsElement('p', 'settings-note', 'Zurzeit gibt es keine aktuellen öffentlichen Beiträge.'));
   box.append(newsMoreLink(answer.moreUrl));
+  if (!answer.stale && !(cached && newsHint.pending.public)) newsShown('public', posts);
 }
 
 function renderNewsState({ at, stale }) {
@@ -141,20 +200,27 @@ async function loadInternalNews() {
     state.persona === 'live' && state.activeTab === 'news';
   try {
     const answer = await callApi('listInternalNews');
-    if (current()) box.replaceChildren(...answer.posts.map(({ id, date, text, image }) =>
+    if (!current()) return;
+    box.replaceChildren(...answer.posts.map(({ id, date, text, image }) =>
       newsCard({ id, date, text, title: 'Nur BadApp',
         image: typeof image === 'string' && image.length <= 466700 && INTERNAL_NEWS_PICTURE.test(image) ? image : '' })));
+    newsShown('internal', answer.posts);
   } catch {
     if (current()) box.replaceChildren(newsElement('p', 'settings-note', 'Interne News sind gerade nicht erreichbar.'));
   }
 }
 
 async function loadNews() {
+  newsHint.generation++;
   const internal = loadInternalNews();
   const box = document.getElementById('newsList');
   if (!box.childElementCount) box.replaceChildren(newsElement('p', 'settings-note', 'Lade …'));
   try {
-    await cachedRead('listNews', {}, renderNews, { reuseMs: NEWS_REUSE_MS, freshness: renderNewsState });
+    await cachedRead('listNews', {}, renderNews, {
+      reuseMs: newsHint.pending.public ? 0 : NEWS_REUSE_MS,
+      always: Boolean(newsHint.pending.public),
+      freshness: renderNewsState
+    });
   } catch (err) {
     const problem = newsElement('p', 'settings-note', err.message);
     problem.setAttribute('role', 'alert');

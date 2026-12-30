@@ -382,6 +382,18 @@ nav.app-nav {
   font-size: 1.25rem;
 }
 
+#newsNavTab.has-news .icon { position: relative; }
+#newsNavTab.has-news .icon::after {
+  content: "";
+  position: absolute;
+  top: -2px;
+  right: -9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--gray-900);
+}
+
 .nav-tab.active {
   color: var(--union-red);
 }
