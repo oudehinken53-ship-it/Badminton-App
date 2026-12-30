@@ -391,7 +391,7 @@ nav.app-nav {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--gray-900);
+  background: var(--union-red);
 }
 
 .nav-tab.active {
