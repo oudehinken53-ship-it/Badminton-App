@@ -1359,8 +1359,8 @@ function memberEditHtml(m) {
   const locked = m.role === 'CAPTAIN' && !d.isAdmin;
   return `<details class="fold" data-member-row="${id}"${team.memberOpen === m.playerId ? ' open' : ''}><summary><span class="person-row">${teamFace(m.playerId)}<span class="person-name">${esc(m.name)}<small>${memberRole(m)}${m.rank ? ' · Rangliste ' + m.rank : ''}</small></span></span></summary>
       ${choice('Spielt als', 'category', m.category, [['M', 'Herr'], ['W', 'Dame']])}
-      ${locked ? '' : choice('Rolle', 'role', m.role, ['PLAYER', 'RESERVE', ...(d.isAdmin ? ['CAPTAIN'] : [])].map(r => [r, memberRole(m, r)]))}
-      ${(team.teams || []).length > 1 ? choice('Stammspieler laut Spielliste', 'regular', m.regular || '', [['YES', 'Ja'], ['NO', 'Nein']]) : ''}
+      ${locked ? '' : choice('Rolle', 'role', m.role, ['PLAYER', 'RESERVE', ...(d.isAdmin ? ['CAPTAIN'] : [])].map(r => [r, memberRole(m, r).replace('Mannschaftsführer', 'Mann\u00adschafts\u00adführer')]))}
+      ${(team.teams || []).filter(t => t.active).length > 1 ? choice('Stammspieler laut Spielliste', 'regular', m.regular || '', [['YES', 'Ja'], ['NO', 'Nein']]) : ''}
       ${m.category === 'M' ? `<label class="team-rank"><span>Platz in der Rangliste</span><input type="number" inputmode="numeric" min="1" max="200" step="1" data-team-rank="${id}" value="${m.rank || ''}" aria-label="Ranglistenplatz von ${esc(m.name)}"></label>` : ''}
       ${d.isAdmin ? '' : '<p class="team-note">Die Mannschaftsführung ernennt ein Admin.</p>'}
       ${locked ? '' : `<button type="button" class="team-link team-danger" data-team-remove="${id}">Aus dem Kader nehmen</button>`}</details>`;
