@@ -2197,7 +2197,7 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   if (document.visibilityState !== 'visible' || !state.currentUser) return;
-  if (typeof checkNewsHint === 'function') checkNewsHint();
+  if (typeof checkNewsHint === 'function') checkNewsHint(true);
   // Back from sending a code: it may have been redeemed in the meantime
   if (state.activeTab === 'admin' && state.orgaView === 'profiles') refreshPlayerLinks(0);
   if (state.activeTab !== 'sessions') return;

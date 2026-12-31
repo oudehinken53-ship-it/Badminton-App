@@ -37,6 +37,8 @@ function paintNewsHint() {
 
 function resetNewsHint() {
   newsHint.generation++;
+  if (newsHint.timer != null) clearTimeout(newsHint.timer);
+  newsHint.timer = null;
   newsHint.owner = '';
   newsHint.checked = 0;
   newsHint.pending = {};
@@ -52,11 +54,17 @@ function newsSeenKey(source) {
   return 'bms.news.seen.' + newsHint.owner + '.' + source;
 }
 
-async function checkNewsHint() {
+const NEWS_CHECK_MS = 60000;
+
+async function checkNewsHint(resume = false) {
   const owner = newsOwner();
   if (newsHint.owner !== owner) resetNewsHint();
   newsHint.owner = owner;
-  if (!owner || state.activeTab === 'news' || Date.now() - newsHint.checked < 60000) return;
+  if (!owner || document.visibilityState === 'hidden') return;
+  if (newsHint.timer != null) clearTimeout(newsHint.timer);
+  const remaining = resume ? 0 : Math.max(0, NEWS_CHECK_MS - (Date.now() - newsHint.checked));
+  newsHint.timer = setTimeout(() => checkNewsHint(), remaining || NEWS_CHECK_MS);
+  if (state.activeTab === 'news' || remaining > 0) return;
   const generation = ++newsHint.generation;
   newsHint.checked = Date.now();
   try {
