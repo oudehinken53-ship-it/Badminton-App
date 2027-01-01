@@ -209,8 +209,8 @@ async function loadInternalNews() {
   try {
     const answer = await callApi('listInternalNews');
     if (!current()) return;
-    box.replaceChildren(...answer.posts.map(({ id, date, text, image }) =>
-      newsCard({ id, date, text, title: 'Nur BadApp',
+    box.replaceChildren(...answer.posts.map(({ id, date, title, text, image }) =>
+      newsCard({ id, date, text, title: typeof title === 'string' && title.trim() ? title.trim() : 'Interne Mitteilung',
         image: typeof image === 'string' && image.length <= 466700 && INTERNAL_NEWS_PICTURE.test(image) ? image : '' })));
     newsShown('internal', answer.posts);
   } catch {
