@@ -342,17 +342,36 @@ function certHeader(ctx, seasonYear, full, logo) {
   return hh;
 }
 
-function certVolunteerBox(ctx, x, y, w, seasonYear, compact) {
+function certThanks(cert, firstName) {
+  const name = firstName ? ', ' + firstName : '';
+  if (cert.support) return {
+    title: 'Danke für deine Unterstützung' + name + '!',
+    text: 'Ob mit einem selbst gebackenen Kuchen, einer helfenden Hand oder einem kleinen Beitrag im Hintergrund – genau solche Gesten machen unser Vereinsleben besonders.\nDanke, dass du dich ' + cert.seasonYear + ' für unsere Badmintongemeinschaft eingebracht hast!'
+  };
+  if (cert.thankYou) return { title: 'Danke' + name + '!', text: cert.thankYou };
+  return {
+    title: 'Danke für dein Ehrenamt!',
+    text: 'Du warst ' + cert.seasonYear + ' auch ehrenamtlich für unsere Abteilung da. Ohne Menschen wie dich gäbe es unser Badminton in Lohne nicht. Danke für deine Zeit!'
+  };
+}
+
+function certVolunteerBox(ctx, x, y, w, thanks, compact, standalone = false) {
   const pad = (compact ? 4 : 6) * MM;
   const padX = (compact ? 6 : 8) * MM;
   const heart = (compact ? 11 : 15) * MM;
   const gap = (compact ? 5 : 7) * MM;
   const textX = x + padX + heart + gap;
   const textW = w - padX * 2 - heart - gap;
-  const titlePx = (compact ? 13 : 16) * PT;
-  const bodyPx = (compact ? 10 : 11.5) * PT;
-  certFont(ctx, 500, bodyPx, CERT_FONT_TEXT);
-  const lines = certLines(ctx, `Du warst ${seasonYear} auch ehrenamtlich für unsere Abteilung da. Ohne Menschen wie dich gäbe es unser Badminton in Lohne nicht. Danke für deine Zeit!`, textW);
+  const titlePx = (standalone ? 19 : compact ? 13 : 16) * PT;
+  let bodyPx = (standalone ? 16 : compact ? 10 : 11.5) * PT;
+  let lines;
+  while (true) {
+    certFont(ctx, 500, bodyPx, CERT_FONT_TEXT);
+    lines = certLines(ctx, thanks.text, textW);
+    if (y + 2 * pad + titlePx * 1.3 + MM + lines.length * bodyPx * 1.5 <= CERT_H - 10 * MM) break;
+    if (bodyPx <= 9 * PT) break;
+    bodyPx -= 0.25 * PT;
+  }
   const textH = titlePx * 1.3 + (compact ? 0 : 1 * MM) + lines.length * bodyPx * 1.5;
   const h = Math.max(heart, textH) + pad * 2;
   ctx.fillStyle = CERT_COLORS.redLight;
@@ -363,8 +382,8 @@ function certVolunteerBox(ctx, x, y, w, seasonYear, compact) {
   let ty = y + h / 2 - textH / 2;
   ctx.textBaseline = 'top';
   ctx.fillStyle = CERT_COLORS.redDark;
-  certFont(ctx, 800, titlePx, CERT_FONT_TEXT);
-  ctx.fillText('Danke für dein Ehrenamt!', textX, ty);
+  certFit(ctx, thanks.title, 800, titlePx, CERT_FONT_TEXT, textW, 11 * PT);
+  ctx.fillText(thanks.title, textX, ty, textW);
   ty += titlePx * 1.3 + (compact ? 0 : 1 * MM);
   ctx.fillStyle = CERT_COLORS.text;
   certFont(ctx, 500, bodyPx, CERT_FONT_TEXT);
@@ -397,6 +416,10 @@ function certVisitsBody(ctx, cert, x, y, w) {
   ctx.fillStyle = CERT_COLORS.ink;
   certFont(ctx, 800, 24 * PT, CERT_FONT_TEXT);
   ctx.fillText(`${certPlural(cert.visits, 'Teilnahme', 'Teilnahmen')} am Training`, x, y);
+  if (cert.volunteer && (cert.thankYou || cert.support)) {
+    certVolunteerBox(ctx, x, y + 24 * PT * 1.3 + 10 * MM, w, cert.thanks, false);
+    return;
+  }
   y += 24 * PT * 1.3 + 8 * MM;
   ctx.fillStyle = CERT_COLORS.text;
   certFont(ctx, 500, 14 * PT, CERT_FONT_TEXT);
@@ -404,7 +427,7 @@ function certVisitsBody(ctx, cert, x, y, w) {
     ctx.fillText(line, x, y);
     y += 14 * PT * 1.55;
   });
-  if (cert.volunteer) certVolunteerBox(ctx, x, y + 9 * MM, w, cert.seasonYear, false);
+  if (cert.volunteer) certVolunteerBox(ctx, x, y + 9 * MM, w, cert.thanks, false);
 }
 
 const CERT_STAR_WORDS = {
@@ -555,7 +578,7 @@ function certAchievementsBody(ctx, cert, initials, x, y, w) {
     y += area;
   }
 
-  if (cert.volunteer) certVolunteerBox(ctx, x, y + 6 * MM, w, cert.seasonYear, true);
+  if (cert.volunteer) certVolunteerBox(ctx, x, y + 6 * MM, w, cert.thanks, true);
   else {
     y += 7 * MM;
     ctx.fillStyle = CERT_COLORS.text;
@@ -579,13 +602,15 @@ async function drawCertificate(cert, who) {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, CERT_W, CERT_H);
-  const full = !cert.oldRules;
+  const full = !cert.oldRules && !cert.thanksOnly;
+  cert = { ...cert, thanks: certThanks(cert, who.firstName) };
   const hh = certHeader(ctx, cert.seasonYear, full, logo);
   const x = 18 * MM;
   const w = CERT_W - 36 * MM;
   const name = `${who.firstName || ''} ${who.lastName || ''}`.trim();
   const y = certName(ctx, name, x, hh + (full ? 9 : 22) * MM, w, full);
-  if (full) certAchievementsBody(ctx, cert, who.initials || '', x, y, w);
+  if (cert.thanksOnly) certVolunteerBox(ctx, x, y + 24 * MM, w, cert.thanks, false, true);
+  else if (full) certAchievementsBody(ctx, cert, who.initials || '', x, y, w);
   else certVisitsBody(ctx, cert, x, y, w);
   ctx.fillStyle = CERT_COLORS.red;
   ctx.fillRect(0, CERT_H - 5 * MM, CERT_W, 5 * MM);
@@ -835,6 +860,7 @@ function certFileName(prefix, seasonYear, name) {
 const certMine = { data: null, open: '', canvas: null };
 
 function certSummaryText(cert) {
+  if (cert.thanksOnly) return 'Dank für deine Unterstützung';
   if (cert.oldRules) return `${cert.visits} ${certPlural(cert.visits, 'Teilnahme', 'Teilnahmen')}`;
   return `${cert.levelName ? cert.levelName + ' · ' : ''}${cert.points} ${certPlural(cert.points, 'Punkt', 'Punkte')}`;
 }
@@ -848,7 +874,7 @@ async function loadCertificatesBox() {
   const body = document.getElementById('certBody');
   if (!certMine.data) body.innerHTML = '<p class="settings-note">Lade …</p>';
   try {
-    certMine.data = await callApi('getMyCertificates', {}, { quiet: true });
+    certMine.data = await callApi('getMyCertificates', { thanksOnlySupported: true }, { quiet: true });
     renderCertificatesBox();
   } catch (err) {
     if (err.code === 'FEATURE_OFF') { box.hidden = true; return; }
@@ -867,7 +893,7 @@ function renderCertificatesBox() {
     return;
   }
   body.innerHTML = `<p class="settings-note">Nur du siehst deine Urkunden. Teilen oder speichern kannst du sie als Bild.</p>
-    ${list.map(cert => `<button type="button" class="orga-menu-item" data-cert-season="${esc(cert.seasonYear)}" aria-expanded="${certMine.open === cert.seasonYear}">Urkunde Saison ${esc(cert.seasonYear)}<span>${esc(certSummaryText(cert))}${cert.volunteer ? ' · mit Dank fürs Ehrenamt' : ''}</span></button>`).join('')}
+    ${list.map(cert => `<button type="button" class="orga-menu-item" data-cert-season="${esc(cert.seasonYear)}" aria-expanded="${certMine.open === cert.seasonYear}">${cert.thanksOnly ? 'Dankesurkunde' : 'Urkunde Saison'} ${esc(cert.seasonYear)}<span>${esc(certSummaryText(cert))}${cert.volunteer ? (cert.support ? ' · mit Dank für deine Unterstützung' : ' · mit Dank fürs Ehrenamt') : ''}</span></button>`).join('')}
     <div id="certViewer" class="cert-viewer" hidden></div>`;
   body.querySelectorAll('[data-cert-season]').forEach(btn => btn.addEventListener('click', () => openCertificate(btn.dataset.certSeason)));
   if (certMine.open) openCertificate(certMine.open, true);
@@ -898,7 +924,9 @@ async function openCertificate(seasonYear, keep) {
   certMine.canvas = canvas;
   canvas.className = 'cert-canvas';
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', `Urkunde der Saison ${seasonYear} für ${who.firstName} ${who.lastName}: ${certSummaryText(cert)}`);
+  const thanks = cert.volunteer || cert.thanksOnly ? certThanks(cert, who.firstName) : null;
+  canvas.setAttribute('aria-label', `Urkunde der Saison ${seasonYear} für ${who.firstName} ${who.lastName}: ${certSummaryText(cert)}` +
+    (thanks ? ' · ' + thanks.title + ' ' + thanks.text : ''));
   viewer.replaceChildren(canvas);
   const actions = document.createElement('div');
   actions.className = 'player-actions cert-actions';
