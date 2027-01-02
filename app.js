@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.44';
+const APP_VERSION = '3.45';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -63,6 +63,7 @@ const NOTIFICATION_LABELS = {
   MONTHLY: 'Ergebnis im Monatscup',
   PROGRESS: 'Neues Level oder Abzeichen',
   TRAINER_ALERT: 'Trainer: wenige Zusagen am Trainingstag (12 Uhr)',
+  PRACTICE: 'Trainingsspiel zur Bestätigung',
   TEAM: 'Mannschaft: Erinnerung an die Vorabfrage, Aufstellung, Änderungen am Spieltag'
 };
 const SESSION_VIEW_LABELS = { ALL: 'Alle Termine', ADULT: 'Nur Erwachsene', YOUTH: 'Nur Jugend' };
@@ -488,7 +489,7 @@ function keepAboveKeyboard() {
 // never shows it, the page shows what it has or "Lade …" where it is empty. Except reads started by a button
 // whose answer comes as a message, there one would otherwise not see that something happens.
 const LOADING_DELAY_MS = 300;
-const LOUD_READS = new Set(['getSystemHealth', 'exportBackup', 'previewMigration']);
+const LOUD_READS = new Set(['getSystemHealth', 'exportBackup', 'previewMigration', 'getTrainingGames']);
 const loadingIndicator = document.getElementById('loadingIndicator');
 const loadingText = document.getElementById('loadingText');
 const waiting = new Set();
@@ -710,7 +711,7 @@ function lateNote(saved) {
 const STORED_READS = new Set(['whoami', 'listSessions', 'listTemplates', 'getPreferences', 'getProgress']);
 const MEMORY_READS = new Set(['getRankings', 'getLeaderboard', 'getSessionDetail', 'getSessionPage', 'getPhotos']);
 const READ_ACTIONS = new Set([...STORED_READS, ...MEMORY_READS, 'listGuests', 'listTeams', 'listTeamCandidates', 'getAttendance', 'getSessionRoster', 'getSeasonArchive',
-  'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTeamOverview', 'listFeatures', 'getPlayerAchievements']);
+  'getProfile', 'listProfileRequests', 'listInactiveMembers', 'getNotificationSettings', 'getCloseStatus', 'listPlayerLinks', 'listRankingMembers', 'getAttendanceAudit', 'getSystemHealth', 'exportBackup', 'previewMigration', 'listKnowledgeArticles', 'getKnowledgeHistory', 'getTrainerSignups', 'getTrainingGames', 'getTeamOverview', 'listFeatures', 'getPlayerAchievements']);
 // v2 since 3.14: older copies may hold other people's rings (Pruefbericht 3.12, P0.2) and are dropped
 const READ_CACHE_KEY = 'bms_read_cache_v2';
 const OLD_READ_CACHE_KEYS = ['bms_read_cache'];
@@ -1295,6 +1296,7 @@ function showSessionPage(sessionId) {
     globalThis.appPerf?.begin(sessionId ? 'detail' : 'sessions');
   }
   state.detailSessionId = sessionId;
+  globalThis.trainingGames?.open(sessionId);
   dom.trainingList.hidden = Boolean(sessionId);
   dom.trainingDetail.hidden = !sessionId;
   if (!sessionId) return;
@@ -1409,6 +1411,7 @@ function sessionHeadHtml(session) {
 }
 
 async function loadSessionPage(sessionId) {
+  globalThis.trainingGames?.load(sessionId);
   const freshness = info => {
     if (state.detailSessionId === sessionId) renderDataState(dom.detailDataState, info);
   };
@@ -1652,6 +1655,7 @@ function drawPeople() {
   else renderGuests(guests, session.status === 'OPEN');
   // Nobody to name and nothing to do: no empty card
   dom.detailPeople.hidden = !shown.length && guestCount === 0 && (elsewhere ? session.status !== 'OPEN' : session.status === 'CANCELED');
+  globalThis.trainingGames?.draw(shown);
 }
 
 async function loadManageTemplates() {
@@ -1947,6 +1951,7 @@ function resetTeamView() {
 
 // Only reuse the existing DOM or article list, never a second copy of private data.
 function resetPrivateViews() {
+  globalThis.trainingGames?.reset();
   state.profileReady = state.knowledgeReady = null;
   state.orgaReady = {};
   state.orgaChecks = {};
@@ -2088,6 +2093,7 @@ function applyUser(me, since) {
     resetTeamView();
   }
   state.currentUser = me;
+  globalThis.trainingGames?.user(me);
   // Switched new functions this person sees (Stufe 5). An older backend sends none.
   state.features = new Set(Array.isArray(me.features) ? me.features : []);
   // The web app version on the server (recordWebAppVersion), shown under Hilfe next to the app version
@@ -2867,7 +2873,7 @@ function renderNotificationBox(settings, on) {
   const role = state.currentUser?.role;
   Object.keys(NOTIFICATION_LABELS)
     .filter(key => (key !== 'TRAINER_ALERT' || role === 'ORGANIZER' || role === 'ADMIN') && (key !== 'SYSTEM_ALERT' || role === 'ADMIN') &&
-      (key !== 'TEAM' || featureOn('mannschaft')))
+      (key !== 'TEAM' || featureOn('mannschaft')) && (key !== 'PRACTICE' || state.currentUser?.trainingGames))
     .forEach(key => {
       const { row, input } = switchRow(NOTIFICATION_LABELS[key], key in pending ? pending[key] : settings[key] === true);
       input.dataset.kind = key;

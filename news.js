@@ -81,6 +81,10 @@ async function checkNewsHint(resume = false) {
   }
 }
 
+// With a cached or fast whoami, applyUser can finish before this script loads.
+// In the other order applyUser starts the check itself.
+if (newsOwner()) checkNewsHint();
+
 function newsShown(source, posts) {
   if (!newsHint.owner || newsHint.owner !== newsOwner() || state.activeTab !== 'news') return;
   try {

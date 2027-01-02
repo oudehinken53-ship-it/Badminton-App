@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://badminton-gateway.oudehinken53-3cc.workers.dev; img-src 'self' data: https://www.union-lohne.de; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>BadApp | SV Union Lohne 1920 e.V.</title>
   <meta name="description" content="Offizielle Trainings- und Anwesenheitsverwaltung der Badminton-Abteilung des SV Union Lohne 1920 e.V.">
-  <script src="start.js?v=3.44" async></script>
-  <link rel="stylesheet" href="styles.css?v=3.44">
+  <script src="start.js?v=3.45" async></script>
+  <link rel="stylesheet" href="styles.css?v=3.45">
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="BadApp">
   <link rel="icon" type="image/png" href="logo.png">
@@ -157,6 +157,7 @@
       </fieldset>
       <p id="dataState" class="data-state" role="status"></p>
       <div id="attendanceDue" class="wk-past-list"></div>
+      <button id="practiceInbox" class="btn btn-secondary btn-wide" data-play="history" type="button" hidden></button>
       <div id="sessionList" aria-live="polite">
         <!-- Rendered by app.js -->
       </div>
@@ -255,7 +256,9 @@
               <a class="team-link" href="https://www.union-lohne.de/de/verein/download-center/" target="_blank" rel="noopener">Download-Center des Vereins</a>
             </div>
           </div>
+          <div id="practiceHint" hidden></div>
           <ul id="detailParticipants" class="person-list"></ul>
+          <div id="practiceBar" class="team-save practice-bar" aria-live="polite" hidden></div>
           <ul id="detailGuests" class="person-list"></ul>
         </section>
 
@@ -380,6 +383,7 @@
       <p id="settingsRankingNote" class="settings-note" hidden></p>
       <!-- Points, cups and level of the current year, moved here from the start page -->
       <div id="playerRankSummary" aria-live="polite"></div>
+      <button type="button" class="btn btn-secondary btn-wide" data-practice-history hidden>Meine Trainingsspiele</button>
       <div id="profileBody" aria-live="polite"></div>
     </section>
 
@@ -394,6 +398,7 @@
     <!-- Mannschaft: Spieltage, Vorabfrage, Aufstellung (web/mannschaft.js), nur mit dem Schalter "mannschaft" -->
     <section id="tab-team" class="tab-content">
       <h2 class="section-title">Mannschaft</h2>
+      <button type="button" class="btn btn-secondary btn-wide" data-practice-history hidden>Meine Trainingsspiele</button>
       <div id="teamBody" aria-live="polite"></div>
       <p class="settings-note team-bus-note">Fahrt zum Auswärtsspiel? Den <a href="https://www.union-lohne.de/de/verein/vereinsbulli/" target="_blank" rel="noopener noreferrer">Vereinsbulli</a> bucht ihr über <a href="https://union-lohne.ebusy.de/" target="_blank" rel="noopener noreferrer">eBusy</a>. Fest ist er erst nach der Bestätigung, das kann bis zu einer Woche dauern.</p>
     </section>
@@ -860,16 +865,18 @@
     </button>
   </nav>
 
-  <script src="config.js?v=3.44"></script>
-  <script src="scoring.js?v=3.44"></script>
-  <script src="week.js?v=3.44"></script>
-  <script src="avatar/avatar.js?v=3.44"></script>
-  <script src="ring.js?v=3.44"></script>
-  <script src="performance.js?v=3.44"></script>
-  <script src="app.js?v=3.44"></script>
-  <script src="meldung.js?v=3.44"></script>
-  <script src="spielerseite.js?v=3.44"></script>
-  <script src="antraege.js?v=3.44"></script>
-  <script src="news.js?v=3.44"></script>
+  <script src="config.js?v=3.45"></script>
+  <script src="scoring.js?v=3.45"></script>
+  <script src="week.js?v=3.45"></script>
+  <script src="avatar/avatar.js?v=3.45"></script>
+  <script src="ring.js?v=3.45"></script>
+  <script src="performance.js?v=3.45"></script>
+  <dialog id="practiceDialog" class="settings-dialog practice-dialog" aria-labelledby="practiceTitle"></dialog>
+  <script src="trainingsspiele.js?v=3.45"></script>
+  <script src="app.js?v=3.45"></script>
+  <script src="meldung.js?v=3.45"></script>
+  <script src="spielerseite.js?v=3.45"></script>
+  <script src="antraege.js?v=3.45"></script>
+  <script src="news.js?v=3.45"></script>
 </body>
 </html>

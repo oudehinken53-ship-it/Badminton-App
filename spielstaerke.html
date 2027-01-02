@@ -9,170 +9,554 @@
   <link rel="icon" type="image/png" href="logo.png">
   <meta name="theme-color" content="#E1031F">
   <style>
-    .help { max-width: 680px; margin: 0 auto; padding: 16px; line-height: 1.55; }
-    .help h1 { font-size: 1.4rem; margin: 8px 0; }
-    .help h2 { font-size: 1.1rem; margin: 0 0 8px; }
-    .help h3 { font-size: 1rem; margin: 16px 0 6px; }
-    .help section { background: #fff; border-radius: 12px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
-    .help ol, .help ul { padding-left: 22px; margin: 8px 0; }
-    .help li { margin-bottom: 6px; }
-    .help p { margin: 0 0 10px; }
-    .help .back { display: inline-block; min-height: 44px; line-height: 44px; font-weight: 600; }
-    .help .lead { font-size: 1.02rem; }
-    .formula { overflow-x: auto; text-align: center; padding: 12px; margin: 8px 0 12px; background: var(--gray-50, #f8fafc); border: 1px solid var(--gray-200, #e2e8f0); border-radius: 8px; }
-    /* A long formula stands in pieces: where they do not fit side by side, the next one starts a new line */
-    .formula math { font-size: 1.15rem; margin: 2px 0; }
-    .formula .label { display: block; text-align: left; font-size: 0.8rem; color: var(--gray-600, #475569); margin-bottom: 6px; font-weight: 600; }
-    .help table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    .help th, .help td { text-align: left; vertical-align: top; hyphens: auto; padding: 6px 8px; border-bottom: 1px solid var(--gray-200, #e2e8f0); }
-    .help th { font-weight: 700; }
-    .table-wrap { overflow-x: auto; }
-    .note { font-size: 0.88rem; color: var(--gray-600, #475569); }
-    .sources li { font-size: 0.9rem; }
-    @media (max-width: 420px) { .formula math { font-size: 0.95rem; } .formula { padding: 10px 8px; } }
+    .help { max-width: 680px; padding: 16px; margin: auto; line-height: 1.55; overflow-wrap: anywhere; }
+    .help h1 { font-size: var(--text-lg); line-height: 1.25; margin: 8px 0; }
+    .help h2 { font-size: var(--text-lg); line-height: 1.3; margin: 0 0 12px; }
+    .help h3 { font-size: var(--text-md); margin: 18px 0 6px; }
+    .help section, .help nav { background: var(--union-white); border-radius: 12px; padding: 16px; margin: 16px 0; box-shadow: var(--shadow-sm); scroll-margin-top: 8px; }
+    .help ul, .help ol { padding-left: 22px; }
+    .help li { margin-bottom: 8px; }
+    .help p { margin: 0 0 12px; }
+    .help p:last-child { margin-bottom: 0; }
+    .help a { display: flex; gap: 4px; align-items: center; min-height: 44px; padding: 6px 0; font-weight: 600; }
+    .help nav a + a { border-top: 1px solid var(--gray-200); }
+    .help pre { padding: 12px; background: var(--gray-50); border-radius: var(--radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; hyphens: none; line-height: 1.45; tab-size: 2; }
+    .help code, .help pre, .help .sources { font-size: var(--text-sm); }
+    .help h1, .help h2, .help h3, .help strong, .help td { color: var(--gray-900); }
+    .help strong, .help td { font-weight: 600; }
+    .help .note, .help figcaption { font-size: var(--text-sm); color: var(--gray-600); }
+    .help figcaption { font-weight: 600; margin-bottom: 6px; }
+    .help figure { container-type: inline-size; border: 1px solid var(--gray-200); border-radius: var(--radius-sm); background: var(--gray-50); margin: 14px 0; padding: 12px; }
+    .formula { text-align: center; font-size: var(--text-lg); color: var(--gray-900); line-height: 1.35; padding: 6px 0; }
+    .formula math { font-family: "Cambria Math", math; }
+    .help table { width: 100%; margin: 10px 0 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .help th, .help td { padding: 9px 0; border-top: 1px solid var(--gray-200); }
+    .help th { font-weight: 400; text-align: left; padding-right: 10px; }
+    .help td { text-align: right; white-space: nowrap; }
+    .help .numbers { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 10px; }
+    .help .numbers strong { font-size: var(--text-xl); }
+    .help .numbers span { font-size: var(--text-sm); font-weight: 600; }
+    .help .ticks { display: grid; grid-template-columns: repeat(3, 1fr); font-size: var(--text-xs); color: var(--gray-600); margin-bottom: 8px; }
+    .ticks span:nth-child(2) { text-align: center; }
+    .ticks span:last-child { text-align: right; }
+    .help h2, .help h3 { scroll-margin-top: 12px; }
+    @container (max-width: 14rem) {
+      .formula { font-size: var(--text-md); }
+    }
+    @media (max-width: 23em) {
+      .help { padding: 10px; }
+      .help section, .help nav { padding: 14px; }
+      .help figure { padding: 10px; }
+    }
   </style>
 </head>
 <body>
-  <main class="help">
+  <main class="help" id="start">
     <a class="back" href="./hilfe.html#spielstaerke"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.25em"><path d="m15 6-6 6 6 6"/></svg> Zur Hilfe</a>
-    <h1>Wie die Spielstärke berechnet wird</h1>
-    <p class="lead">Die App schlägt dem Mannschaftsführer für jede Person eine Spielstärke von 1 bis 5 vor, getrennt für Einzel, Doppel und Mixed. Diese Seite zeigt, wie das gerechnet wird: in Worten, als Formel, mit den Verfahren, auf denen es beruht, und mit einem ehrlichen Test, wie gut es tatsächlich trifft. Die Rechnung ist für alle gleich, niemand wird von Hand bevorzugt oder benachteiligt.</p>
+    <h1>Wie die Spielstärke entsteht</h1>
+    <p>Lena verliert beide Sätze. Trotzdem holt sie mehr Ballpunkte, als die App gegen ihre Gegnerin erwartet hat. Wie kann das sein?</p>
+    <nav aria-label="Auf dieser Seite">
+      <a href="#duell">Lenas Einzel nachrechnen</a>
+      <a href="#modell">Der Rechenweg in sieben Schritten</a>
+      <a href="#spanne">Den Balken richtig lesen</a>
+      <a href="#training">Trainingsspiele gewichten</a>
+      <a href="#harmonie">Doppel und Mixed beurteilen</a>
+      <a href="#vergleich">Prognosen vergleichen</a>
+      <a href="#daten">Spiele auswählen</a>
+      <a href="#details">Modell, Gruppen und Aufstellung im Detail</a>
+      <a href="#klartext">Formeln und Rechencode kopieren</a>
+      <a href="#quellen">Verfahren und Quellen</a>
+    </nav>
 
-    <section>
-      <h2>Das Wichtigste in Kürze</h2>
+    <section id="ablesen">
+      <h2>Was die Anzeige bedeutet</h2>
+      <p>Die App schätzt für Einzel, Doppel und Mixed getrennt, wie viele Ballpunkte du gegen den Durchschnitt deiner Gruppe holen würdest. <strong>48,8 % im Einzel</strong> entsprechen rund 49 von 100 Ballpunkten. Das ist keine Siegchance.</p>
+      <p>Die Schätzung beruht auf Ligaergebnissen. Training wird separat verglichen. Die manuelle Stufe der Mannschaftsführung hat bei der Aufstellung Vorrang. Sie geht ebenso wenig in die Schätzung ein wie Partnerwünsche oder Paarwerte.</p>
+      <p class="note">Alle Beispiele sind erfunden. Die Werte im Beispiel mit Lena und Mara sind vorgegeben. Die Kontrollwerte für A bis D am Ende berechnet der Beispielcode.</p>
+    </section>
+
+    <section id="modell">
+      <h2 id="person">1. Was gehört zu einer Person?</h2>
+      <p>Die Grundstärke <var>b</var> gilt für alle Disziplinen. Die Abweichung <var>o</var> beschreibt, was eine Person zum Beispiel im Einzel besonders gut kann oder wo sie sich schwerer tut.</p>
+      <figure>
+        <figcaption>Rohwert in einer Disziplin</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="r(i,t) = b(i) + o(i,t)"><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><msub><mi>b</mi><mi>i</mi></msub><mo>+</mo><msub><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math></div>
+      </figure>
+      <p><var>i</var> steht für die Person, <var>t</var> für Einzel, Doppel oder Mixed. Die App schätzt beide Teile gemeinsam aus den gespielten Partien. So kann ein Einzel auch die Einschätzung im Doppel beeinflussen. Ohne Spiel in einer Disziplin bleibt der Wert dort offen.</p>
+      <p>Für Lena nehmen wir im Einzel 0,05 + 0,03 = <strong>0,08</strong> an. Das ist ein Rechenwert. Seine Bedeutung hängt davon ab, mit wem wir Lena vergleichen.</p>
+    </section>
+
+    <section id="seite">
+      <h2>2. Wer spielt gegen wen?</h2>
+      <p>Im Einzel ist Lenas Wert die Stärke ihrer Seite. Im Doppel und Mixed zählt der Durchschnitt der beiden Partner.</p>
+      <figure>
+        <figcaption>Stärke der Seite A</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="R(A) = Summe der Rohwerte auf Seite A geteilt durch die Anzahl der Personen"><msub><mi>R</mi><mi>A</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mo>|</mo><mi>A</mi><mo>|</mo></mrow></mfrac><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mi>A</mi></mrow></munder><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math></div>
+      </figure>
+      <p><var>|A|</var> ist die Zahl der Personen auf Seite A. Das Summenzeichen bedeutet, dass wir ihre Rohwerte addieren. Für Seite B rechnen wir genauso.</p>
+      <p><strong>Doppel</strong> · Lena hat im Doppel 0,10, ihre Partnerin 0,20. Zusammen kommen sie auf (0,10 + 0,20) / 2 = <strong>0,15</strong>.</p>
+      <p><strong>Mixed</strong> · Mit den Mixed-Werten 0,20 und −0,10 erreichen Lena und ihr Partner 0,05. Das andere Paar hat 0,15 und −0,05, also ebenfalls 0,05. Bei gleicher Stärke erwarten wir für beide Seiten je <strong>50 %</strong> der Ballpunkte.</p>
+    </section>
+
+    <section id="duell">
+      <h2>3. Wie viele Ballpunkte erwarten wir?</h2>
+      <p>Lena (Seite A) liegt im Einzel bei <strong>0,08</strong> und Mara (Seite B) bei <strong>0,41</strong>. Welcher Ballpunktanteil ist für Lena zu erwarten?</p>
+      <figure>
+        <figcaption>Erwarteter Ballpunktanteil p für Seite A</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="p = 1 / (1 + exp(−(R_A − R_B)))"><mi>p</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mrow><mo>(</mo><msub><mi>R</mi><mi>A</mi></msub><mo>−</mo><msub><mi>R</mi><mi>B</mi></msub><mo>)</mo></mrow></mrow></msup></mrow></mfrac></math></div>
+      </figure>
+      <p>Die Zahl <var>e</var> ist die Basis der natürlichen Exponentialfunktion. Für die Gegenseite bleibt der Anteil 1 − <var>p</var>. Für Lena ist die Differenz 0,08 − 0,41 = −0,33. Das Minus im Exponenten dreht das Vorzeichen um.</p>
+      <figure>
+        <figcaption>Mit Lenas und Maras Werten</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="p = 1 / (1 + exp(0,33)) ≈ 41,82 Prozent"><mi>p</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mn>0,33</mn></msup></mrow></mfrac><mo>≈</mo><mn>41,82</mn><mo>%</mo></math></div>
+      </figure>
+      <h3>Lena verliert 19:21 und 20:22</h3>
+      <p>Lena holt 19 + 20 = 39 Ballpunkte, Mara 21 + 22 = 43. Lenas Anteil beträgt 39 / 82.</p>
+      <table aria-label="Lenas Anteil an den Ballpunkten">
+        <tr><th scope="row">Erwartet</th><td>41,82 %</td></tr>
+        <tr><th scope="row">Tatsächlich</th><td>47,56 %</td></tr>
+      </table>
+      <p><strong>5,74 Prozentpunkte mehr als erwartet.</strong> Lena verliert das Match und schneidet gegen Mara trotzdem besser ab als vorhergesagt.</p>
+      <p class="note">Die App schlägt diese Differenz nicht auf Lenas Stärke auf. Sie schätzt alle Werte gemeinsam neu.</p>
+    </section>
+
+    <section id="ziel">
+      <h2>4. Wie passt alles zusammen?</h2>
+      <p>Die App sucht die Stärken, die alle Ballpunkte möglichst gut erklären. Dafür berechnet sie für jedes Spiel <var>g</var> einen Beitrag. Die beiden Zeilen gehören zusammen.</p>
+      <figure>
+        <figcaption>Ballpunkte beider Seiten</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="B_g = P_A,g mal ln(p_g)"><msub><mi>B</mi><mi>g</mi></msub><mo>=</mo><msub><mi>P</mi><mrow><mi>A</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><mrow><mo>(</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo></mrow></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="plus P_B,g mal ln(1−p_g)"><mo>+</mo><msub><mi>P</mi><mrow><mi>B</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><mrow><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo></mrow></math></div>
+      </figure>
+      <p>Die Größe <var>P</var> bezeichnet die Ballpunkte einer Seite über alle Sätze. Der natürliche Logarithmus bewertet, wie gut die Vorhersage zu diesen Punkten passt.</p>
+      <figure>
+        <figcaption>Gegen zu große Ausschläge</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="K = ein Halb mal die Summe über i von (b_i / 0,6) zum Quadrat"><mi>K</mi><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><munder><mo>∑</mo><mi>i</mi></munder><msup><mrow><mo>(</mo><mfrac><mrow><msub><mi>b</mi><mi>i</mi></msub></mrow><mn>0,6</mn></mfrac><mo>)</mo></mrow><mn>2</mn></msup></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="plus ein Halb mal die Summe über i und t von (o_it / 0,3) zum Quadrat"><mo>+</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><msup><mrow><mo>(</mo><mfrac><mrow><msub><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></mrow><mn>0,3</mn></mfrac><mo>)</mo></mrow><mn>2</mn></msup></math></div>
+      </figure>
+      <p>Der Abzug <var>K</var> hält wenig belegte Werte näher an der Mitte. Die Grundstärke darf stärker schwanken als die Abweichung in einer Disziplin. Deshalb teilen wir die Grundstärke durch 0,6 und die Abweichung durch 0,3. Ein einzelnes gutes Spiel führt so selten gleich zur höchsten Stufe.</p>
+      <figure>
+        <figcaption>Die App maximiert diesen Wert</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="L = 0,15 mal Summe über g von w_g mal B_g minus K"><mi>L</mi><mo>=</mo><mn>0,15</mn><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>w</mi><mi>g</mi></msub><msub><mi>B</mi><mi>g</mi></msub><mo>−</mo><mi>K</mi></math></div>
+      </figure>
+      <p>Der Faktor 0,15 dämpft den Einfluss einer einzelnen Partie. Ihre Ballwechsel hängen zusammen, etwa durch die jeweilige Tagesform. Das Gewicht <var>w</var> berücksichtigt zusätzlich das Alter des Spiels.</p>
+    </section>
+
+    <section id="alter">
+      <h2>5. Wie viel zählt die Vorsaison?</h2>
+      <p>Ein Spiel verliert alle 365 Tage die Hälfte seines Gewichts. Der Saisonwechsel selbst verändert es nicht.</p>
+      <figure>
+        <figcaption>Gewicht nach d Tagen</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="w = (1/2) hoch (d/365)"><mi>w</mi><mo>=</mo><msup><mrow><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></mrow><mrow><mfrac><mi>d</mi><mn>365</mn></mfrac></mrow></msup></math></div>
+      </figure>
+      <table aria-label="Gewicht eines Ligaspiels">
+        <tr><th scope="row">Heute</th><td>100 %</td></tr>
+        <tr><th scope="row">Vor 365 Tagen</th><td>50 %</td></tr>
+        <tr><th scope="row">Vor 730 Tagen</th><td>25 %</td></tr>
+      </table>
+      <p>„Nur Vorsaison“ bedeutet, dass in dieser Disziplin kein Spiel der aktuellen Saison in die Schätzung eingeflossen ist.</p>
+    </section>
+
+    <section id="stufen">
+      <h2>6. Wie entsteht die Stufe?</h2>
+      <p>Jetzt vergleichen wir eine Person mit dem Durchschnitt ihrer Gruppe <var>G</var> in derselben Disziplin. Auch im Mixed gibt es getrennte Vergleichsgruppen. Jede Person in der Gruppe zählt einmal.</p>
+      <figure>
+        <figcaption>Abstand z und Prozentwert s</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="z = r(i,t) minus Mittel der Gruppe G"><mi>z</mi><mo>=</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mover><mi>r</mi><mo>¯</mo></mover><mi>G</mi></msub></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="s = 100 / (1 + exp(−z))"><mi>s</mi><mo>=</mo><mfrac><mn>100</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>z</mi></mrow></msup></mrow></mfrac></math></div>
+      </figure>
+      <p>Bei gleichem Rohwert wie der Gruppendurchschnitt ist <var>z</var> gleich null. Daraus ergeben sich 50 % und damit Stufe 3.</p>
+      <table aria-label="Stufe nach ungerundetem Ballpunktanteil">
+        <tr><th scope="row">Unter 44,5 %</th><td>Stufe 1</td></tr>
+        <tr><th scope="row">Ab 44,5 % bis unter 48,5 %</th><td>Stufe 2</td></tr>
+        <tr><th scope="row">Ab 48,5 % bis unter 51,5 %</th><td>Stufe 3</td></tr>
+        <tr><th scope="row">Ab 51,5 % bis unter 55,5 %</th><td>Stufe 4</td></tr>
+        <tr><th scope="row">Ab 55,5 %</th><td>Stufe 5</td></tr>
+      </table>
+      <p class="note">Die App bestimmt die Stufe vor dem Runden. Getrennte Gruppen, Spielnetze und Disziplinen lassen sich so nicht direkt vergleichen.</p>
+    </section>
+
+    <section id="spanne">
+      <h2>7. Was zeigt der Balken?</h2>
+      <p>Im Beispiel hat Person A nur ein Einzel aus der Vorsaison. Die Schätzung liegt bei 48,8 %. Wie genau ist diese Schätzung?</p>
+      <figure>
+        <figcaption>Einzel · Nur Vorsaison</figcaption>
+        <div class="numbers"><strong>48,8 %</strong><span>1 Spiel · Stufe 3</span></div>
+        <div class="team-strength-range">
+          <svg aria-hidden="true" focusable="false" width="100%" height="20">
+            <line class="team-range-axis" x1="0" x2="100%" y1="10" y2="10"/>
+            <line class="team-range-center" x1="50%" x2="50%" y1="0" y2="20"/>
+            <line class="team-range-band" x1="40.2%" x2="57.4%" y1="10" y2="10"/>
+            <circle cx="48.8%" cy="10" r="5"/>
+          </svg>
+        </div>
+        <div class="ticks" aria-hidden="true"><span>0 %</span><span>50 %</span><span>100 %</span></div>
+        <p>80-%-Bereich <strong>40,2 bis 57,4 %</strong></p>
+      </figure>
+      <p>Der Punkt zeigt die Schätzung. Der Strich steht für den Gruppendurchschnitt bei 50 %. Der geschätzte 80-%-Bereich reicht von Stufe 1 bis 5. Die Daten lassen also sowohl eine unterdurchschnittliche als auch eine überdurchschnittliche Stärke zu.</p>
+      <figure>
+        <figcaption>Standardfehler des Abstands zur Gruppe</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="SE = Wurzel aus e transponiert mal H invers mal e"><mi>SE</mi><mo>=</mo><msqrt><msup><mi>e</mi><mrow><mo>⊤</mo></mrow></msup><msup><mi>H</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi>e</mi></msqrt></math></div>
+      </figure>
+      <p>In <var>H</var> stecken auch die Beziehungen zwischen Partnern und Gegnern. Der Vektor <var>e</var> vergleicht A mit der gesamten Gruppe einschließlich A selbst.</p>
+      <figure>
+        <figcaption>Untere und obere Grenze in Prozent</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="z plus oder minus = z plus oder minus 1,2816 mal SE"><msub><mi>z</mi><mrow><mo>±</mo></mrow></msub><mo>=</mo><mi>z</mi><mo>±</mo><mn>1,2816</mn><mo>·</mo><mi>SE</mi></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="s plus oder minus = 100 / (1 + exp(−z plus oder minus))"><msub><mi>s</mi><mrow><mo>±</mo></mrow></msub><mo>=</mo><mfrac><mn>100</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><msub><mi>z</mi><mrow><mo>±</mo></mrow></msub></mrow></msup></mrow></mfrac></math></div>
+      </figure>
+      <p>Der Standardfehler SE misst die Unsicherheit des Abstands <var>z</var>. Die Zahl 1,2816 ergibt bei der verwendeten Normalverteilung die mittleren 80 %. Das ist eine Näherung. Tagesform und Verletzungen kennt das Modell nicht. Selbst nach vielen Doppeln bleibt es schwierig, die Anteile zweier fester Partner zu trennen. Spiele mit anderen Partnern helfen dabei.</p>
+      <a href="#details">So berechnen wir die Unsicherheit im Detail</a>
+      <a href="#start">Zur Übersicht</a>
+    </section>
+
+    <section id="training">
+      <h2>Wie viel zählt ein Trainingssatz?</h2>
+      <p>Die App vergleicht drei Varianten. Dazu multipliziert sie das Zeitgewicht <var>w</var> mit dem Trainingsgewicht <var>f</var> und dem Satzfaktor <var>q</var>.</p>
+      <figure>
+        <figcaption>Gewicht für den Trainingsvergleich</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="w Training = w mal f mal q"><msub><mi>w</mi><mi>T</mi></msub><mo>=</mo><mi>w</mi><mo>·</mo><mi>f</mi><mo>·</mo><mi>q</mi></math></div>
+      </figure>
+      <p>Für ein Match gilt <var>q</var> = 1, für einen einzelnen Satz 0,4. So viel wiegt ein Ballpunkt aus einem Trainingssatz gegenüber einem gleich alten Ligaballpunkt.</p>
+      <table aria-label="Gewicht eines Ballpunkts aus einem Trainingssatz">
+        <tr><th scope="row">Ohne Training</th><td>0 %</td></tr>
+        <tr><th scope="row">0,10 × 0,4</th><td>4 %</td></tr>
+        <tr><th scope="row">0,25 × 0,4</th><td>10 %</td></tr>
+      </table>
+      <p>Ein vollständiges Match zählt bei 0,25 pro Ballpunkt zu 25 %. Die reguläre Ligastärke bleibt bei allen drei Vergleichen unverändert.</p>
+      <h3>Welche Trainingsspiele zählen?</h3>
+      <p>Die Teilnahme ist freiwillig. Im geöffneten Erwachsenentraining zählt die Zusage, nach Abschluss die Anwesenheit. Die Eingabe ist ab Beginn bis unmittelbar vor Ablauf von 48 Stunden nach Trainingsende möglich. Eine Person der Gegenseite muss vor Ablauf von sieben Tagen bestätigen. Eine Korrektur erfordert erneute Bestätigung. Ein Widerspruch innerhalb von 14 Tagen entfernt auch ein bereits bestätigtes Ergebnis aus der Wertung.</p>
+      <p>Für die Rechnung ab dem eingerichteten Beginn zählen nur aktuell berechtigte Erwachsene, gültige Termine innerhalb der Aufbewahrungsfrist und bestätigte Spiele mit der bei Erfassung gültigen, weiterhin aktiven Zustimmung aller Beteiligten. Ausstieg, Widerspruch und Rücknahme schließen das Spiel aus. Erneute Teilnahme reaktiviert alte Ergebnisse nicht.</p>
+      <ol>
+        <li>Einzel nur bei gleicher bekannter Spielkategorie, Doppel bei MM gegen MM oder WW gegen WW, Mixed bei MW gegen MW. Freie Doppel und andere Einzel bleiben in der persönlichen Bilanz. Dort zählen bestätigter Einzelsatz und Match je einmal.</li>
+        <li>Je Spielkennung einmal zählen. Sortiere nach Berliner Datum, Beginn des Trainings, Zeitpunkt des ersten Eintrags, dann Spielkennung. Je Woche ab Montag und Disziplin nur die ersten drei gültigen Spiele derselben Paarung verwenden. Beim Vergleich der Seiten zuerst die Personen je Seite und dann beide Seiten sortieren. Ein Partnerwechsel ergibt eine neue Paarung.</li>
+        <li>Behalte die Trainingsspiele, die direkt oder über weitere Trainingsspiele mit dem Kader verbunden sind. Für den Personenvergleich nur teilnehmende Kaderpersonen mit solchem Training anzeigen. Für die Berechnung auch deren Gegenüber und Partner berücksichtigen.</li>
+      </ol>
+      <p>Alle drei Varianten verwenden dieselben Ligadaten. Bei 0,10 hat ein einzelnes 21:16 insgesamt 2 % des Gewichts von zweimal 21:16 in der Liga. Bei 0,25 sind es 5 %.</p>
+      <a href="hilfe.html#trainingsspiele">Trainingsspiele erfassen und bestätigen</a>
+    </section>
+
+    <section id="harmonie">
+      <h2>Was zeigt die Paarharmonie?</h2>
+      <p>Ein Doppel holt in zwei Spielen jeweils 60 % der Ballpunkte. Erwartet waren 50 %. Wie stark spricht das für die Paarung?</p>
+      <figure>
+        <figcaption>Gewicht eines Duells</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="e_g = w_g mal V_g mal R_g geteilt durch (1 + SE_g zum Quadrat)"><msub><mi>e</mi><mi>g</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>w</mi><mi>g</mi></msub><msub><mi>V</mi><mi>g</mi></msub><msub><mi>R</mi><mi>g</mi></msub></mrow><mrow><mn>1</mn><mo>+</mo><msup><msub><mi>SE</mi><mi>g</mi></msub><mn>2</mn></msup></mrow></mfrac></math></div>
+      </figure>
+      <p>Das Gewicht berücksichtigt die Vielfalt der bisherigen Partner <var>V</var>, wiederholte Begegnungen <var>R</var> und die Unsicherheit der Prognose <var>SE</var>.</p>
+      <figure>
+        <figcaption>Sportliche Abweichung als Anteil</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="E = Summe über g von e_g"><mi>E</mi><mo>=</mo><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>e</mi><mi>g</mi></msub></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="Delta = Summe über g von e_g mal (Ist minus Erwartung) geteilt durch (E + 2)"><mi>Δ</mi><mo>=</mo><mfrac><mrow><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>e</mi><mi>g</mi></msub><mrow><mo>(</mo><msub><mi>a</mi><mi>g</mi></msub><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo></mrow></mrow><mrow><mi>E</mi><mo>+</mo><mn>2</mn></mrow></mfrac></math></div>
+      </figure>
+      <p>Der tatsächliche Anteil <var>a</var> wird mit der Prognose <var>p</var> verglichen. Die zusätzliche 2 im Nenner dämpft den Ausschlag bei wenigen Spielen.</p>
+      <table aria-label="Paarvergleich mit zwei Duellen">
+        <tr><th scope="row">Zwei Duelle im Rechenbeispiel</th><td>E ≈ 0,3414</td></tr>
+        <tr><th scope="row">Rohdifferenz</th><td>+10 Pp.</td></tr>
+        <tr><th scope="row">Nach Dämpfung</th><td>+1,46 Pp.</td></tr>
+      </table>
+      <p>Das Paar liegt nach der Dämpfung um <strong>+1,46 Prozentpunkte</strong> über der Erwartung. Bei so wenig Gewicht bleiben persönliche Partnerwünsche getrennt. Doppel und Mixed werden jeweils für sich betrachtet.</p>
+      <p class="note">Pp. steht für Prozentpunkte. Bei den ersten beiden Duellen am selben Tag ist der gemeinsame Faktor R = (1 + 1/√2) / 2. Für diese Probe gelten je Duell <var>w</var> = 0,25, <var>V</var> = 1, <var>R</var> ≈ 0,853553 und <var>SE</var> = 0,5. Bei E = 0 bleibt der Vergleich offen.</p>
+      <h3>Wie die App die Spiele auswählt und gewichtet</h3>
+      <p>Betrachte jedes Paar getrennt nach Doppel und Mixed. Der reine Ballpunktanteil ist die Summe der eigenen Ballpunkte geteilt durch alle Ballpunkte dieser Spiele, auch ohne Prognose. Für die Trainingsbilanz beider Kaderpersonen zählen Siege je Spiel einmal. Die Siegquote erscheint ab fünf Spielen.</p>
+      <p>Für die sportliche Abweichung braucht das Paar eine Prognose aus den Spielen vor diesem Spieltag. Es gelten dieselben Anforderungen an Disziplin und Netz wie beim Trainingsvergleich. Die Erwartung ist p für A bzw. 1 − p für B. Für SE vergleiche hier die beiden Seiten direkt miteinander. Verwende als Istwert a den eigenen Ballpunktanteil dieser Partie.</p>
+      <ol>
+        <li>Zähle für jede der vier Personen die unterschiedlichen früheren Partner derselben Disziplin. Sei k die kleinste der vier Anzahlen. Die Vielfalt ist <code>V = min(1, 0,5 + 0,25 × k)</code>.</li>
+        <li>Im Trainingsbericht nutze für die Erwartung frühere Liga- und Trainingsspiele mit Trainingsfaktor 0,25. Führe die bekannten Partner über die ausgewerteten Tage fort. Nummeriere die berücksichtigten Trainingsduelle identischer Paare in dieser Disziplin nach der Wochenbegrenzung ab 1 über alle Wochen, auch ohne Prognose. Bei Seitenwechsel bleibt das Duell gleich. R ist für alle Revanchen eines Tages einschließlich des ersten Spiels der Mittelwert ihrer Faktoren <code>1 / √Nummer</code>.</li>
+        <li>In der Ligamatrix verwende ausschließlich Ligaergebnisse und frühere Ligapartner. Hier gilt für alle gleichen Duelle eines Tages <code>R = 1 / √(1 + n)</code>. Dabei zählt n nur frühere prognostizierbare Ligaspiele des eigenen Paares gegen dieses Gegenpaar.</li>
+        <li>Für jedes Spiel mit Prognose ist <code>e = w × V × R / (1 + SE²)</code>. Für w gilt das Gewicht zum Berichtsdatum, im Training einschließlich 0,25 und gegebenenfalls 0,4. Für die Prognose selbst wird weiterhin zum Spieltag gerechnet.</li>
+      </ol>
+      <p>Sei E die Summe dieser Gewichte. Bei E = 0 bleibt der Vergleich offen. Für den Vergleich im Training teile die gewichteten Summen von a und Erwartung jeweils durch E. Für die Abweichung dämpfen zwei neutrale Beobachtungen den Ausschlag.</p>
+      <h3>Wann ein Partnerwunsch hinzukommt</h3>
+      <p>Nur der Trainingsbericht kombiniert bei genügender Grundlage beide Hinweise. Voraussetzung sind zwei gegenseitige Angaben von 1 bis 5 und eine betrachtende Leitung, die dem Paar nicht angehört. Bei einer Summe ab 8 zählt der Wunsch +1, bis 4 zählt er −1, sonst 0. Ohne freigegebene gemeinsame Angabe entfällt die Kombination. Einzelstimmen bleiben geschützt.</p>
+      <p>Bei E unter 1 bleiben Wunsch und Sport getrennt. Sonst gilt für das Gewicht des sportlichen Anteils <code>s_Paar = min(0,75, E / (E + 4))</code>. Begrenze <code>Δ / 0,05</code> auf −1 bis +1. Der gemeinsame Wert ist <code>(1 − s_Paar) × Wunsch + s_Paar × begrenzter Wert</code>. Über 0,2 heißt „Positiv“, unter −0,2 „Zurückhaltend“, sonst „Neutral“. Das ändert keine Stufe und setzt niemanden automatisch ein.</p>
+      <a href="#start">Zur Übersicht</a>
+    </section>
+
+    <section id="vergleich">
+      <h2>Wie gut sind die Prognosen?</h2>
+      <p>Die App berechnet die Prognose für jeden Spieltag d neu. Sie verwendet nur frühere Tage und bestimmt das Alter der Spiele am Tag d. Erst dann vergleicht sie die Prognose mit den Ergebnissen des Tages. Der Entwicklungsverlauf zeigt dagegen den Stand <em>einschließlich</em> des jeweiligen Spieltags.</p>
+      <figure>
+        <figcaption>Absoluter Fehler pro Spiel in Prozentpunkten</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="a = PA geteilt durch (PA + PB)"><mi>a</mi><mo>=</mo><mfrac><msub><mi>P</mi><mi>A</mi></msub><mrow><msub><mi>P</mi><mi>A</mi></msub><mo>+</mo><msub><mi>P</mi><mi>B</mi></msub></mrow></mfrac></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="Fehler = 100 mal Betrag von p minus a"><mi>F</mi><mo>=</mo><mn>100</mn><mo>·</mo><mo>|</mo><mi>p</mi><mo>−</mo><mi>a</mi><mo>|</mo></math></div>
+      </figure>
+      <p>Bei Lenas Einzel liegen der erwartete Anteil <var>p</var> und der tatsächliche Anteil <var>a</var> um 5,74 Prozentpunkte auseinander. Für den mittleren Fehler bilden wir den Durchschnitt aller absoluten Fehler <var>F</var>. Jede Partie zählt einmal. Kleinere Fehler sind besser. Für den Siegtipp zählt der Gewinn von zwei Sätzen, auch bei weniger Ballpunkten. Die Vorhersage lautet A bei p &gt; 0,5, B bei p &lt; 0,5 und Enthaltung bei genau 0,5. Trefferquote = richtige Tipps geteilt durch abgegebene Tipps. Abdeckung = Tipps geteilt durch alle geprüften Partien. Enthaltungen zählen beim Ballpunktfehler mit. Bei leerem Nenner bleibt ein Ergebnis offen.</p>
+      <h3>Vergleich der Liga-Modelle</h3>
+      <p>Die Standardstreuung für b bleibt 0,6. Im Parallelvergleich ändert sich allein dieser Wert auf 0,8. Geprüft werden gültige Ligapartien aller Seiten nach dem gespeicherten Vergleichsbeginn bis zum Stichtag. Als Lerndaten gelten frühere Spieltage, deren Ergebnisstand schon vor d bekannt war. Wird der Tagesbestand geändert, beginnt dessen Bekanntheit neu.</p>
+      <p>Für völlig Unbekannte gilt Rohwert null, bei bekannter Person ohne Spiel in t nur b. Begrenze p auf 0,01 bis 0,99. Vergleiche zusätzlich die Treffer dort, wo beide Varianten einen Tipp abgeben. Die rückblickende Verbesserung von 7,81 auf 7,69 Prozentpunkte muss sich an späteren Tagen bestätigen. Für die ursprünglich veröffentlichten 315 Spiele fehlt eine belastbare Siegerquote. Damals wurden Punktsummen verglichen.</p>
+      <h3>Vergleich der Trainingsgewichte</h3>
+      <p>Hier zählen nur eigene Ligapartien nach dem festgelegten Beginn bis zum Stichtag. Es muss früheres geeignetes Training geben. Prüfe zusätzlich zur heutigen Berechtigung die Zustimmungen und Bestätigungen bis unmittelbar vor 00:00 Uhr des Tages d in Berlin. Nutze nur frühere Spiele. Eine Bestätigung am Spieltag kommt für diesen Tag zu spät.</p>
+      <p>Für <strong>alle drei Varianten</strong> müssen alle Beteiligten bereits in derselben Disziplin gespielt haben und im jeweiligen Modell in einem gemeinsamen Netz liegen. Verwende den ungekürzten Anteil p. Fehlt eine Prognose, entfällt die Partie für alle drei. Zeige die Zahl der Vergleiche gegenüber allen möglichen Partien. Bilde den Fehler insgesamt, je Disziplin und zusätzlich je Disziplin für Spiele mit direktem Training. Dafür muss mindestens eine eigene Kaderperson vorher in genau dieser Disziplin trainiert haben. Fehlende Vergleiche belegen weder Nutzen noch Schaden.</p>
+    </section>
+
+    <section id="daten">
+      <h2>Welche Spiele zählen?</h2>
+      <p>Ausgangspunkt sind die ausgewählten nuLiga-Spielberichte für die aktuelle Saison und die einbezogenen früheren Spielzeiten, einschließlich der Spiele zwischen anderen Vereinen. Jede Person braucht über alle Berichte und Spielzeiten hinweg dieselbe eindeutige Kennung. Abweichende Schreibweisen müssen richtig zugeordnet sein. Zwei Personen mit gleichem Namen dürfen nicht zusammenfallen.</p>
+      <p>Jeden Bericht einmal verwenden. Innerhalb des Berichts doppelte Einträge derselben Disziplinbezeichnung und Besetzung entfernen. Die Reihenfolge der Partner ist unerheblich. Bei fehlenden Berichten kann die App die bisherigen Werte beibehalten. Dann gilt der Datenstand der letzten erfolgreichen Rechnung.</p>
+      <p>Nur gültige, ausgespielte Partien verwenden. Kampflose Wertungen, Abbrüche, unvollständige Sätze, fehlende oder doppelte Personen und ungültige Daten entfallen. Im Einzel spielt eine Person je Seite, im Doppel und Mixed je zwei. Entferne Punkte, Leerraum und Ziffern aus der Disziplinbezeichnung und verwende Großbuchstaben. E, HE, DE, EINZEL stehen für Einzel, D, HD, DD, DOPPEL für Doppel und X, XD, GD, MX, MIXED für Mixed. Unbekannte oder widersprüchliche Bezeichnungen entfallen.</p>
+      <h3>Sätze und Sieger</h3>
+      <p>Je Satz bestimmt die kleinere Punktzahl L die größere. Bis 21 gilt <code>min(30, max(21, L + 2))</code>, bis 15 gilt <code>min(21, max(15, L + 2))</code>. L ist ganzzahlig von 0 bis 29 bzw. 20. So sind auch 30:29 und 21:20 beim jeweiligen Höchststand möglich. Für Ligaspiele ohne hinterlegte Regel gilt vor dem 1. Juli 2027 die 21er-Regel. Ab dann muss die Regel feststehen.</p>
+      <p>Wer zuerst <strong>zwei Sätze gewinnt</strong>, gewinnt das Match. Nach 2:0 endet es, bei 1:1 braucht es den dritten Satz. Im Training darf auch ein einzelner Satz erfasst werden.</p>
+      <p><strong>Beispiel</strong> · 21:19, 5:21, 21:19. A gewinnt 2:1. Die Rechnung verwendet alle Ballpunkte einschließlich der verlorenen Sätze. A hat 47 von 106, also 44,34 %, B hat 59. Ein Tipp auf A ist richtig, obwohl B mehr Ballpunkte hat.</p>
+    </section>
+
+    <section id="details">
+      <h2>Das Rechenmodell BT2 im Detail</h2>
+      <p>Die Spielzahl zählt ausgewertete Partien in dieser Disziplin je einmal. Einsätze in bestätigten Aufstellungen zählen separat als Spielpraxis. Nur Mannschaftsführung und Administration sehen die Kaderwerte.</p>
+      <h3>Wie die App die Werte aus Schritt 4 findet</h3>
+      <p>Die Funktion <code>S(x) = 1 / (1 + exp(−x))</code> aus Schritt 3 übersetzt einen Unterschied in einen Anteil. Für die Punktsummen PA und PB gilt <code>p = S(Mittel A − Mittel B)</code> als erwarteter Anteil von A.</p>
+      <p>Das Alter ist die Differenz zwischen Rechentag und Spieltag in Kalendertagen, mindestens null. Nimm die Berliner Datumsangaben und subtrahiere ihre UTC-Mitternachtswerte in Tagen. So ändern Zeitumstellungen das Alter nicht. Das Zeitgewicht <code>w = 0,5^(Alter / 365)</code> halbiert sich alle 365 Tage. Beim Training kommt ein weiterer Faktor hinzu.</p>
+      <p>Für die Summe in Schritt 4 zählen alle Spiele mit positivem Gewicht. Ziehe den Abzug K nur einmal von der gesamten Summe ab.</p>
+      <p>Der Faktor 0,15 begrenzt den Einfluss vieler Ballwechsel derselben Partie. Die Streuungen 0,6 und 0,3 ziehen schlecht belegte Werte zur Mitte. Minimiere −L aus Schritt 4 mit Adam in doppelter Genauigkeit. Initialisiere alle Werte und Momente mit null. Verwende pro Schritt alle Spiele in Eingabereihenfolge, Lernrate 0,05, β₁ = 0,9, β₂ = 0,999, Bias-Korrektur und ε = 10⁻⁸ außerhalb der Wurzel. Höchstens 1500 Schritte. Ab Schritt 101 aufhören, sobald die größte absolute Änderung kleiner als 10⁻⁸ ist.</p>
+      <h3>Die richtige Vergleichsgruppe</h3>
+      <ol>
+        <li>Verbinde alle Beteiligten eines Spiels, auch Partner. Verbinde die Spiele über gemeinsame Personen, über alle Disziplinen hinweg. Getrennte Netze getrennt einstufen.</li>
+        <li>HE und HD liefern die Kategorie M, DE und DD die Kategorie W. Mixed liefert keine Kategorie. Ergänze die Aufstellungskategorie, im Trainingsvergleich gegebenenfalls die Teilnahmekategorie. Fehlt jeder Hinweis oder kommen M und W zugleich vor, bleibt die Kategorie offen. Die Person beeinflusst weiterhin die Rechnung.</li>
+        <li>G enthält alle Personen im selben Netz mit derselben eindeutigen Kategorie und wenigstens einem einbezogenen Spiel in t. Auch im Mixed gibt es getrennte Gruppen. Jede Person in G zählt gleich viel, einschließlich der betrachteten Person. Bei weniger als zwei Personen in G bleibt der Wert offen.</li>
+      </ol>
+      <p>Der Abstand zur Gruppe ist <code>z = r(i,t) − Mittelwert von r in G</code>. Zeige <code>100 × S(z)</code> als Prozentwert. Die Stufen 1 bis 5 wechseln bei <strong>44,5 / 48,5 / 51,5 / 55,5 %</strong>. Genau an der Grenze gilt die höhere Stufe. Vergleiche z direkt mit <code>ln(q / (1 − q))</code> für die jeweilige Grenze q als Anteil. Runde erst die Anzeige auf eine Nachkommastelle.</p>
+      <h3>Die Grenzen des Balkens</h3>
+      <p>Ordne pro Person zuerst b und dann die vorhandenen Abweichungen E, D, X an. Der Vektor u hat für jede beteiligte Person in b und in der passenden Abweichung den Eintrag +1 geteilt durch die Größe von A bzw. −1 geteilt durch die Größe von B. Alle übrigen Einträge sind null.</p>
+      <p>Beginne die Matrix H mit 1 geteilt durch die jeweilige Streuung zum Quadrat auf der Diagonalen. Addiere pro Spiel die folgende Matrix, einschließlich aller Einträge neben der Diagonalen.</p>
+      <figure>
+        <figcaption>Beitrag eines Spiels zur Matrix H</figcaption>
+        <div class="formula"><math displaystyle="true" aria-label="N = PA + PB"><mi>N</mi><mo>=</mo><msub><mi>P</mi><mi>A</mi></msub><mo>+</mo><msub><mi>P</mi><mi>B</mi></msub></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="c = 0,15 mal w mal N mal p mal (1 minus p)"><mi>c</mi><mo>=</mo><mn>0,15</mn><mi>w</mi><mi>N</mi><mi>p</mi><mo>(</mo><mn>1</mn><mo>−</mo><mi>p</mi><mo>)</mo></math></div>
+        <div class="formula"><math displaystyle="true" aria-label="H je Spiel = c mal u mal u transponiert"><msub><mi>H</mi><mi>g</mi></msub><mo>=</mo><mi>c</mi><mi>u</mi><msup><mi>u</mi><mo>⊤</mo></msup></math></div>
+      </figure>
+      <p>N ist die Zahl aller Ballwechsel. Der Faktor c gewichtet den Beitrag des Spiels. Die Matrix u uᵀ erfasst auch, wer mit wem und gegen wen gespielt hat. Bilde den Vergleichsvektor e genauso wie u, jetzt für die Person gegen G. Addiere beide Beiträge der eigenen Person. Der Standardfehler ist <code>SE = √(eᵀ H⁻¹ e)</code>. Die Cholesky-Zerlegung unten löst das ohne explizite Inverse. Die Laplace-Näherung ergibt die Grenzen <code>100 × S(z ± 1,2816 × SE)</code>. Berechne auch die Grenzstufen mit den ungerundeten Abständen. Runde weder SE noch den Prozentwert vorher.</p>
+      <p>Für die Gegnerstärke eines Paares müssen beide im selben Netz liegen, je mindestens zwei Spiele der Disziplin und einen Gruppenwert haben. Nimm die Mitte beider z. Für SE vergleiche das Paar mit den beiden je zur Hälfte gewichteten Gruppenmitteln. Bei fehlender Grundlage oder mehr als zwei Stufen Unterschied zwischen den Grenzstufen bleibt die Stärke „Offen“. Sonst gelten Stufen 1–2 als „Schwächer“, 3 als „Mittel“ und 4–5 als „Stark“.</p>
+      <h3>Aufstellung und Form</h3>
+      <p>Für den Aufstellungsvorschlag zählt zuerst die manuelle Stufe. Fehlt sie, setzt die App bei fehlenden Grenzstufen 3 an. Sonst verwendet sie <code>3 + (Stufe − 3) / (1 + (obere Stufe − untere Stufe) / 2)</code>. So wirkt eine unsichere Schätzung weniger stark. In der Spielstärkenansicht bleibt die berechnete Stufe unverändert.</p>
+      <p>Der Formpfeil vergleicht die letzte mit der ersten berechneten Stufe der Disziplin im zurückliegenden 90-Tage-Fenster. Dazu braucht es in dieser Saison mindestens drei verschiedene Spieltage mit durchgängig vorhandener Stufe, gleichem Modell und gleicher Gruppe. Bei Gleichstand zeigt er waagerecht. Andernfalls zeigt er die Richtung der Änderung. Ohne ausreichende Daten bleibt die Form offen.</p>
+    </section>
+
+    <section id="klartext">
+      <h2>Formeln zum Kopieren</h2>
+      <p>Beim Kopieren können Brüche und Hochzahlen auseinanderfallen. Hier stehen die Formeln zusätzlich als Klartext. Die Zahlen verwenden den Dezimalpunkt. Die Funktion <code>mean</code> bildet den Mittelwert, <code>sum</code> summiert die angegebenen Beiträge.</p>
+      <a href="#nachrechnen">Zu den Beispieldaten und zum Code</a>
+      <pre id="formeln">1. r(i,t) = b(i) + o(i,t)
+2. R(A) = mean(r(i,t) für i in A)
+3. S(x) = 1 / (1 + exp(-x))
+   p = S(R(A) - R(B))
+   p_Lena = S(0.08 - 0.41)
+   a_Lena = (19+20)/(19+21+20+22)
+   Differenz in Prozentpunkten = 100*(a_Lena-p_Lena)
+4. B(g) = PA(g)*ln(p(g)) + PB(g)*ln(1-p(g))
+   K = 0.5*sum_i((b(i)/0.6)^2) + 0.5*sum_i,t((o(i,t)/0.3)^2)
+   L = 0.15*sum_g(w(g)*B(g)) - K
+   Maximiere L.
+5. w = 0.5^(max(0,Tage)/365)
+6. z = r(i,t) - mean(r(j,t) für j in G)
+   s = 100*S(z)
+7. sigma_j = 0.6 für b, 0.3 für o (Standardmodell)
+   H = diag(1/sigma_j^2) + sum_g(0.15*w(g)*(PA(g)+PB(g))*p(g)*(1-p(g))*u(g)*transpose(u(g)))
+   SE = sqrt(transpose(e)*inverse(H)*e)
+   unten = 100*S(z - 1.2816*SE)
+   oben = 100*S(z + 1.2816*SE)
+
+Training
+w_T = w*f*q
+f = 0, 0.10 oder 0.25
+q = 1 (Match) oder 0.4 (Satz)
+Setze w_T für Trainingsspiele anstelle von w ein.
+
+Prognose
+a = PA/(PA+PB)
+F = 100*abs(p-a)
+Mittlerer Fehler = mean(F)
+
+Paarharmonie
+e(g) = w(g)*V(g)*R(g)/(1+SE(g)^2)
+E = sum_g(e(g))
+Für E &gt; 0 gilt
+Delta = sum_g(e(g)*(a(g)-p(g)))/(E+2)
+Prozentpunkte = 100*Delta
+Für E &gt;= 1 und freigegebenen Wunsch
+s_Paar = min(0.75,E/(E+4))
+Kombination = (1-s_Paar)*Wunsch + s_Paar*max(-1,min(1,Delta/0.05))</pre>
+      <p class="note">Das Zeichen ^ steht hier für Potenzen. Im ausführbaren Code unten gilt die Schreibweise von JavaScript.</p>
+    </section>
+
+    <section id="nachrechnen">
+      <h2>Die Rechnung selbst prüfen</h2>
+      <p>Zum Nachrechnen kopiere die ganze Seite einschließlich Auswahlregeln und Klartextformeln. Der folgende JavaScript-Text läuft ohne Bibliotheken und ohne Netzwerk. Er enthält erfundene Daten. Die Seite selbst führt ihn nicht aus.</p>
+      <p><strong>Auftrag an eine KI</strong> · Führe den Code unverändert aus. Vergleiche die Ausgaben mit den Kontrollwerten. Verwende danach nur die bereitgestellten, vollständig anonymisierten Daten und denselben Stichtag. Fehlen Eingaben oder kannst du den Code nicht ausführen, benenne das ausdrücklich. Erfinde keine Werte.</p>
+      <p>Für eine echte Wiederholung braucht man denselben vollständigen Bestand einschließlich gegnerischer Spiele, gleiche Kennungen, Gruppen, Saisonzuordnung, Reihenfolge, Datenstand und Rechentag. Für Rückblicke zusätzlich die damaligen Zeitpunkte, Freigaben, Paarungen und Filter. Aus den gerundeten Kaderwerten allein geht das nicht. Gib keine Mitgliederdaten, privaten Wünsche, Zugänge oder identifizierbaren Spielverläufe an fremde Dienste weiter.</p>
+      <h3>Eingabe nach der Auswahl</h3>
+      <p>Eine Zeile pro gültigem Spiel in derselben Reihenfolge wie in der App, zuerst Liga, dann ausgewähltes Training. Jede Zeile enthält der Reihe nach Datum (JJJJ-MM-TT), Disziplin E/D/X, Kennungen von A, Kennungen von B, Satzpaare aus Sicht A/B, optional Satzfaktor (0 oder weglassen für Liga, 1 für Trainingsmatch, 0.4 für Trainingssatz) und optional <code>true</code> für frühere Liga. <code>gruppe</code> enthält die abschließend ermittelte Kategorie je Kennung. Offene Kategorien weglassen. Bei jedem neuen Stichtag die Auswahl und Gruppen neu bestimmen.</p>
+      <p><code>modell(spiele, gruppe, tag, training, sigma)</code> rechnet einen solchen Bestand durch. <code>wert</code> liefert Prozentwerte und Stufen jeweils als Mitte, unten, oben und danach die beiden Spielzahlen im eingegebenen Bestand. <code>tipp</code> liefert Anteil und SE oder mit viertem Argument <code>true</code> nur den begrenzten Anteil des Liga-Vergleichs. <code>null</code> heißt offen. <code>paar</code> erwartet je gültiger Prognose w, V, R, SE, Ist und Erwartung. Zahlen im Code verwenden Dezimalpunkte.</p>
+      <h3>Kontrollwerte für A am 01.01.2027</h3>
       <ul>
-        <li><strong>Grundlage sind Ballpunkte</strong> aus den nuLiga-Spielberichten, nicht nur Sieg oder Niederlage. Ein knappes 19:21 zeigt mehr Stärke als ein 8:21.</li>
-        <li><strong>Die Gegner zählen mit.</strong> Wer gegen starke Gegner knapp verliert, wird an diesen Gegnern gemessen, nicht am Durchschnitt.</li>
-        <li><strong>Im Doppel zählt das Paar als Ganzes:</strong> der Durchschnitt beider Partner. Die Rechnung teilt das Ergebnis auf beide auf, je nachdem, wie stark jeder auch mit anderen Partnern und im Einzel war.</li>
-        <li><strong>Herren und Damen werden getrennt eingestuft.</strong> Sie spielen in Einzel und Doppel nie gegeneinander. Stufe 4 im Dameneinzel heißt also: stark unter den Damen.</li>
-        <li><strong>Neuere Spiele zählen mehr.</strong> Ein Spiel zählt nach einem Jahr halb, nach zwei Jahren ein Viertel.</li>
-        <li><strong>Die App sagt, wie sicher sie ist.</strong> Bei wenigen Spielen oder festen Paaren steht „unsicher“ und eine Spanne, zum Beispiel „Stufe 2 bis 5“.</li>
-        <li><strong>Nur ein Vorschlag, nur aus Daten.</strong> Der Mannschaftsführer setzt die Stufe selbst. Seine Stufe steht daneben und fließt nicht in die Rechnung ein. Mitglieder sehen weder Vorschlag noch Stufe.</li>
+        <li>Nur Liga, Einzel · 48,8 % (40,2 bis 57,4 %), Stufe 3 mit Spanne 1 bis 5, null aktuelle Spiele und eins aus der Vorsaison.</li>
+        <li>Nur Liga, Mixed · 49,7 % (39,5 bis 60,0 %), ein aktuelles Spiel.</li>
+        <li>Mixed mit Trainingsgewicht 0,10 · 49,8 % (39,6 bis 60,0 %).</li>
+        <li>Mixed mit Trainingsgewicht 0,25 · 49,9 % (39,7 bis 60,0 %).</li>
       </ul>
+      <a href="#quellen">Code überspringen</a>
+      <pre id="referenz"><code>function modell(spiele, gruppe, tag, training=0, sigma=0.6) {
+  const S = x =&gt; 1/(1+Math.exp(-x))
+  const zeit = d =&gt; Date.parse(d+"T00:00:00Z")
+  const personen = new Map(), daten = []
+  const x = [], prior = []
+  function neu(s) {
+    prior.push(s)
+    return x.push(0)-1
+  }
+  for (const [d,t,a,b,saetze,f=0,alt=false] of spiele) {
+    const alter = Math.max(0,(zeit(tag)-zeit(d))/86400000)
+    const zeitgewicht = 0.5**(alter/365)
+    const w = f ? 0.25*f*zeitgewicht*training/0.25 : zeitgewicht
+    if (!(w&gt;0)) continue
+    const alle = a.concat(b)
+    for (const i of alle) {
+      if (!personen.has(i)) personen.set(i,{
+        id:i, fach:{}, netz:new Set()
+      })
+      const p = personen.get(i)
+      p.fach[t] ??= {jetzt:0,frueher:0}
+      p.fach[t][alt ? "frueher" : "jetzt"]++
+      alle.forEach(j=&gt;p.netz.add(j))
+    }
+    const punkte = k =&gt; saetze.reduce((s,z)=&gt;s+z[k],0)
+    daten.push({t,a,b,w,A:punkte(0),B:punkte(1)})
+  }
+  const liste = [...personen.values()]
+  for (const p of liste) {
+    p.b = neu(sigma)
+    for (const t of "EDX")
+      if (p.fach[t]) p.fach[t].j = neu(0.3)
+    for (const i of p.netz)
+      personen.get(i).netz.forEach(j=&gt;p.netz.add(j))
+  }
+  const nullen = () =&gt; x.map(()=&gt;0)
+  function seite(ids,t) {
+    let r = 0
+    for (const id of ids) {
+      const p = personen.get(id)
+      if (p) r += x[p.b]+(x[p.fach[t]?.j] ?? 0)
+    }
+    return r/ids.length
+  }
+  function vektor(a,b,t) {
+    const v = nullen()
+    for (const [seite,vor] of [[a,1],[b,-1]]) {
+      for (const id of seite) {
+        const p = personen.get(id)
+        v[p.b] += vor/seite.length
+        v[p.fach[t].j] += vor/seite.length
+      }
+    }
+    return v
+  }
+  for (const g of daten) {
+    g.u = vektor(g.a,g.b,g.t)
+    g.q = () =&gt; S(seite(g.a,g.t)-seite(g.b,g.t))
+  }
+  const m = nullen(), v = nullen()
+  const a1 = 0.9, a2 = 0.999
+  for (let k=1; k&lt;=1500; k++) {
+    const z = x.map((r,i)=&gt;r/prior[i]**2)
+    for (const g of daten) {
+      const h = g.w*0.15*(g.A-(g.A+g.B)*g.q())
+      g.u.forEach((u,i)=&gt;z[i]-=h*u)
+    }
+    let max = 0
+    z.forEach((r,i)=&gt;{
+      m[i] = a1*m[i]+(1-a1)*r
+      v[i] = a2*v[i]+(1-a2)*r*r
+      const step = 0.05*(m[i]/(1-a1**k)) /
+        (Math.sqrt(v[i]/(1-a2**k))+1e-8)
+      x[i] -= step
+      max = Math.max(max,Math.abs(step))
+    })
+    if (k&gt;100 &amp;&amp; max&lt;1e-8) break
+  }
+  const H = x.map(()=&gt;nullen())
+  prior.forEach((s,i)=&gt;H[i][i]=1/s**2)
+  for (const g of daten) {
+    const q = g.q()
+    const info = g.w*0.15*(g.A+g.B)*q*(1-q)
+    g.u.forEach((u,i)=&gt;{
+      if (u) g.u.forEach((v,j)=&gt;H[i][j]+=info*u*v)
+    })
+  }
+  const L = x.map(()=&gt;nullen())
+  for (let i=0; i&lt;x.length; i++) {
+    for (let j=0; j&lt;=i; j++) {
+      let r = H[i][j]
+      for (let k=0; k&lt;j; k++) r -= L[i][k]*L[j][k]
+      L[i][j] = i===j ? Math.sqrt(Math.max(r,1e-12)) : r/L[j][j]
+    }
+  }
+  function fehler(e) {
+    const y = e.slice()
+    let sum = 0
+    for (let i=0; i&lt;y.length; i++) {
+      for (let j=0; j&lt;i; j++) y[i] -= L[i][j]*y[j]
+      y[i] /= L[i][i]
+      sum += y[i]*y[i]
+    }
+    return Math.sqrt(sum)
+  }
+  const prozent = r =&gt; Math.round(1000/(1+Math.exp(-r)))/10
+  const stufe = r =&gt; 1+[0.445,0.485,0.515,0.555]
+    .filter(z=&gt;r&gt;=Math.log(z/(1-z))).length
+  function wert(id,t) {
+    const p = personen.get(id), kat = gruppe[id]
+    if (!p?.fach[t] || !["M","W"].includes(kat)) return null
+    const G = liste.filter(q=&gt;p.netz.has(q.id) &amp;&amp;
+      q.fach[t] &amp;&amp; gruppe[q.id]===kat).map(q=&gt;q.id)
+    if (G.length&lt;2) return null
+    const r = seite([id],t)-seite(G,t)
+    const se = fehler(vektor([id],G,t))
+    const z = [r,r-1.2816*se,r+1.2816*se]
+    const {jetzt,frueher} = p.fach[t]
+    return [z.map(prozent),z.map(stufe),jetzt,frueher]
+  }
+  function tipp(a,b,t,ligaTest=false) {
+    const q = S(seite(a,t)-seite(b,t))
+    if (ligaTest) return Math.max(0.01,Math.min(0.99,q))
+    if (a.concat(b).some(i=&gt;!personen.get(i)?.fach[t] ||
+        !personen.get(a[0]).netz.has(i))) return null
+    return [q,fehler(vektor(a,b,t))]
+  }
+  return {wert,tipp}
+}
+
+const gruppe = {A:"M",B:"M",C:"W",D:"W"}
+const tag = "2027-01-01"
+const spiele = [
+  ["2026-01-01","E",["A"],["B"],[[21,19],[5,21],[21,19]],0,true],
+  ["2026-12-01","E",["C"],["D"],[[21,16],[21,16]]],
+  ["2026-12-10","X",["A","C"],["B","D"],[[21,18],[21,15]]],
+  ["2027-01-01","X",["A","D"],["B","C"],[[15,10]],0.4]
+]
+for (const f of [0,0.10,0.25]) {
+  const m = modell(spiele,gruppe,tag,f)
+  console.log(f,m.wert("A","E"),m.wert("A","X"))
+}
+
+function paar(zeilen) {
+  let E = 0, ist = 0, soll = 0
+  for (const [w,V,R,se,a,p] of zeilen) {
+    const e = w*V*R/(1+se**2)
+    E += e
+    ist += e*a
+    soll += e*p
+  }
+  if (!E) return null
+  return [E,ist/E,soll/E,100*(ist-soll)/(E+2)]
+}
+const R = (1+1/Math.sqrt(2))/2
+const zeile = [0.25,1,R,0.5,0.60,0.50]
+console.log(paar([zeile,zeile]))</code></pre>
+      <a href="#nachrechnen">Zurück zu den Kontrollwerten</a>
     </section>
 
-    <section>
-      <h2>Die Idee: Jeder Ballwechsel ist ein kleines Duell</h2>
-      <p>Im Badminton bringt jeder Ballwechsel einen Punkt, für die eine oder die andere Seite. Man kann jeden Ballwechsel also als kleinen Vergleich zweier Seiten sehen. Je größer der Stärkeunterschied, desto öfter gewinnt die stärkere Seite den Ballwechsel.</p>
-      <p>Genau dafür gibt es seit fast hundert Jahren ein bewährtes Verfahren: das Modell der <em>paarweisen Vergleiche</em>. Es steckt auch hinter den Elo-Zahlen im Schach. Die App wendet es auf die Ballpunkte an und schätzt daraus eine Zahl für jede Person, die alle gespielten Ballpunkte möglichst gut erklärt.</p>
-    </section>
-
-    <section>
-      <h2>Die Formeln</h2>
-
-      <h3>1. Stärke einer Person in einer Disziplin</h3>
-      <p>Jede Person <var>i</var> hat eine Grundstärke <var>b</var> und für jede Disziplin <var>t</var> (Einzel, Doppel, Mixed) eine Abweichung <var>o</var> davon:</p>
-      <div class="formula" role="img" aria-label="r i t gleich b i plus o i t">
-        <math display="block"><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><msub><mi>b</mi><mi>i</mi></msub><mo>+</mo><msub><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math>
-      </div>
-      <p class="note">So hilft ein gutes Einzel auch ein wenig beim Doppel, aber jede Disziplin darf eigene Stärken haben. Die Werte liegen auf der Logit-Skala: 0 ist Durchschnitt, +0,4 bedeutet etwa 60 % der Ballpunkte gegen den Durchschnitt.</p>
-
-      <h3>2. Stärke einer Seite</h3>
-      <p>Im Einzel ist das die Stärke der Person, im Doppel und Mixed der Durchschnitt beider Partner:</p>
-      <div class="formula" role="img" aria-label="R A gleich Summe der Stärken der Seite A geteilt durch ihre Anzahl">
-        <math display="block"><msub><mi>R</mi><mi>A</mi></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mo>|</mo><mi>A</mi><mo>|</mo></mrow></mfrac><munder><mo>∑</mo><mrow><mi>i</mi><mo>∈</mo><mi>A</mi></mrow></munder><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math>
-      </div>
-      <p class="note">Das Paar wird an seiner gemeinsamen Leistung gemessen. Wie viel davon auf wen entfällt, ergibt sich aus allen übrigen Spielen beider. Wer immer mit demselben Partner spielt, lässt sich von ihm nicht trennen. Das sieht man dann an der breiten Spanne (Formel 7).</p>
-
-      <h3>3. Erwarteter Anteil der Ballpunkte</h3>
-      <p>Aus dem Unterschied der Stärken folgt, welchen Anteil der Ballpunkte Seite A erwarten kann:</p>
-      <div class="formula" role="img" aria-label="p gleich 1 durch 1 plus e hoch minus R A minus R B">
-        <math display="block"><mi>p</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mo>(</mo><msub><mi>R</mi><mi>A</mi></msub><mo>−</mo><msub><mi>R</mi><mi>B</mi></msub><mo>)</mo></mrow></msup></mrow></mfrac></math>
-      </div>
-      <p class="note">Gleich stark ergibt 50 Prozent. Ein Unterschied von 0,4 ergibt etwa 60 Prozent, das sind ungefähr 21:14 pro Satz. Diese S-Kurve heißt logistische Funktion.</p>
-
-      <h3>4. Was die Rechnung sucht</h3>
-      <p>Gesucht sind die Werte <var>b</var> und <var>o</var> aller Personen der Staffel, für die dieser Ausdruck am größten wird:</p>
-      <div class="formula" role="img" aria-label="Zielfunktion L">
-        <span class="label">Passt zu den Ballpunkten</span>
-        <math displaystyle="true"><mi>L</mi><mo>=</mo><munder><mo>∑</mo><mi>g</mi></munder><msub><mi>w</mi><mi>g</mi></msub><mo>·</mo><mi>c</mi><mo form="infix">·</mo></math> <math displaystyle="true"><mo>[</mo><msub><mi>P</mi><mrow><mi>A</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><msub><mi>p</mi><mi>g</mi></msub></math> <math displaystyle="true"><mo form="infix">+</mo><msub><mi>P</mi><mrow><mi>B</mi><mo>,</mo><mi>g</mi></mrow></msub><mi>ln</mi><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>p</mi><mi>g</mi></msub><mo>)</mo><mo>]</mo></math>
-        <span class="label">Vorwissen: ohne Daten liegt man in der Mitte</span>
-        <math displaystyle="true"><mo>−</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><msubsup><mi>b</mi><mi>i</mi><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>b</mi><mn>2</mn></msubsup></mrow></mfrac></math> <math displaystyle="true"><mo form="infix">−</mo><munder><mo>∑</mo><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></munder><mfrac><msubsup><mi>o</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow><mn>2</mn></msubsup><mrow><mn>2</mn><msubsup><mi>σ</mi><mi>o</mi><mn>2</mn></msubsup></mrow></mfrac></math>
-      </div>
-      <p><var>P</var><sub>A,g</sub> und <var>P</var><sub>B,g</sub> sind die tatsächlichen Ballpunkte beider Seiten im Spiel <var>g</var>, über alle Sätze. Der erste Teil wird groß, wenn die Stärken die echten Ballpunkte gut erklären. Der zweite zieht Werte mit wenigen Spielen zur Mitte, damit ein einzelnes Spiel nicht alles bestimmt. Eine Einschätzung des Mannschaftsführers kommt in der Rechnung nicht vor. Sonst würde ein übernommener Vorschlag beim nächsten Mal als „unabhängige“ Meinung zurückkommen und sich selbst bestätigen.</p>
-
-      <h3>5. Gewicht nach Alter</h3>
-      <div class="formula" role="img" aria-label="w g gleich ein halb hoch Alter in Tagen durch 365">
-        <math displaystyle="true"><msub><mi>w</mi><mi>g</mi></msub><mo form="infix">=</mo></math> <math displaystyle="true"><msup><mrow><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></mrow><mrow><mtext>Alter in Tagen</mtext><mo>/</mo><mn>365</mn></mrow></msup></math>
-      </div>
-      <p class="note">Ein Spiel von heute zählt 1, eins von vor einem Jahr 0,5, von vor zwei Jahren 0,25. Wer schon lange dabei ist, bekommt dadurch keinen Vorteil: Viele Spiele machen den Wert sicherer, nicht höher.</p>
-
-      <h3>6. Anteil und Stufe, getrennt für Herren und Damen</h3>
-      <p>Für die Anzeige wird jede Person mit dem Durchschnitt ihrer Gruppe verglichen. Gruppen sind Herreneinzel, Dameneinzel, Herrendoppel, Damendoppel, Mixed der Herren und Mixed der Damen. <var>r̄</var><sub>G</sub> ist der Durchschnitt aller, die in der Gruppe <var>G</var> gespielt haben:</p>
-      <div class="formula" role="img" aria-label="s gleich 100 Prozent mal 1 durch 1 plus e hoch minus r minus Gruppendurchschnitt">
-        <math displaystyle="true"><msub><mi>s</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>=</mo><mn>100</mn><mo>%</mo><mo form="infix">·</mo></math> <math displaystyle="true"><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mrow><mo>−</mo><mo>(</mo><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub><mo>−</mo><msub><mover><mi>r</mi><mo>‾</mo></mover><mi>G</mi></msub><mo>)</mo></mrow></msup></mrow></mfrac></math>
-      </div>
-      <p>Das ist der erwartete Anteil der Ballpunkte gegen einen durchschnittlichen Gegner der eigenen Gruppe. Die Stufe folgt aus festen Grenzen. Sie bleibt dadurch über Saisons vergleichbar und ändert sich nicht, nur weil die Staffel stärker oder schwächer besetzt ist:</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Stufe</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead>
-          <tbody><tr><td>Anteil <var>s</var></td><td>unter 44,5 %</td><td>44,5 bis 48,5 %</td><td>48,5 bis 51,5 %</td><td>51,5 bis 55,5 %</td><td>ab 55,5 %</td></tr></tbody>
-        </table>
-      </div>
-
-      <h3>7. Wie sicher die Stufe ist</h3>
-      <p>Die Unsicherheit eines Werts folgt aus der Krümmung von Formel 4 an der Lösung, der Hesse-Matrix <var>H</var> (Laplace-Näherung). Gerechnet wird mit der ganzen Matrix, also mit den Abhängigkeiten zwischen Partnern und Gegnern. Für <var>r</var><sub>i,t</sub> = <var>b</var><sub>i</sub> + <var>o</var><sub>i,t</sub> ist <var>e</var> der Vektor mit einer 1 bei <var>b</var><sub>i</sub> und bei <var>o</var><sub>i,t</sub>:</p>
-      <div class="formula" role="img" aria-label="SE gleich Wurzel aus e transponiert mal H invers mal e, Spanne r plus minus 1,2816 mal SE">
-        <math displaystyle="true"><mi>SE</mi><mo>=</mo><msqrt><mrow><msup><mi>e</mi><mo>⊤</mo></msup><msup><mi>H</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup><mi>e</mi></mrow></msqrt><mo>,</mo></math> <math displaystyle="true"><mtext>Spanne:&nbsp;</mtext><msub><mi>r</mi><mrow><mi>i</mi><mo>,</mo><mi>t</mi></mrow></msub></math> <math displaystyle="true"><mo form="infix">±</mo><mn>1,2816</mn><mo>·</mo><mi>SE</mi></math>
-      </div>
-      <p>Die Spanne umfasst die mittleren 80 Prozent der Unsicherheit. Die App zeigt dazu ein Wort: <strong>recht sicher</strong>, wenn die Spanne höchstens zwei benachbarte Stufen umfasst, <strong>mittel</strong> bei drei Stufen, <strong>unsicher</strong> bei vier oder fünf.</p>
-      <p class="note">Ehrlich gesagt: Bei unserer Datenmenge ist die Stufe für die meisten Personen unsicher. Fünf Stufen liegen auf der Skala nur etwa ±0,2 auseinander, eine Saison mit 5 bis 15 Spielen reicht selten für eine genaue Einordnung. Sicherer wird es mit jeder weiteren Saison und später mit Trainingsspielen.</p>
-    </section>
-
-    <section>
-      <h2>Die gewählten Zahlen</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Zeichen</th><th>Wert</th><th>Bedeutung und Grund</th></tr></thead>
-          <tbody>
-            <tr><td><var>c</var></td><td>0,15</td><td>Ballwechsel einer Partie hängen zusammen, etwa über Tagesform und Taktik. Eine Partie zählt deshalb ungefähr wie 12 unabhängige Ballwechsel, nicht wie 80. Sonst wäre die Rechnung zu selbstsicher.</td></tr>
-            <tr><td>σ<sub>b</sub></td><td>0,6</td><td>Übliche Streuung der Grundstärken in einer Kreisliga. Personen mit wenigen Spielen bleiben dadurch nahe der Mitte.</td></tr>
-            <tr><td>σ<sub>o</sub></td><td>0,3</td><td>Wie weit Einzel, Doppel und Mixed voneinander abweichen dürfen.</td></tr>
-            <tr><td>Halbwertszeit</td><td>365 Tage</td><td>Ein Spiel verliert pro Jahr die Hälfte seines Gewichts.</td></tr>
-            <tr><td>Stufengrenzen</td><td>44,5 / 48,5 / 51,5 / 55,5 %</td><td>Feste Grenzen beim erwarteten Ballpunkt-Anteil gegen den Durchschnitt der eigenen Gruppe. Stufe 3 heißt etwa ausgeglichen.</td></tr>
-            <tr><td>Spanne</td><td>1,2816 · SE</td><td>Die mittleren 80 Prozent einer Normalverteilung.</td></tr>
-            <tr><td>Rechnung</td><td>Adam, 1500 Schritte, Schrittweite 0,05</td><td>Übliches Verfahren, um das Maximum mit vielen Unbekannten zu finden.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="note">Kampflose Spiele zählen nicht. Erkannt werden sie daran, dass auf einer Seite niemand eingetragen ist. Ein tatsächlich gespieltes 21:0 zählt also ganz normal.</p>
-    </section>
-
-    <section>
-      <h2>Ein Beispiel</h2>
-      <p>Nehmen wir zwei erfundene Personen. Lena hat im Einzel einen Wert von <var>r</var> = 0,08, das sind etwa 52 % gegen den Durchschnitt. Ihre Gegnerin Mara hat <var>r</var> = 0,41, also etwa 60 %.</p>
-      <p>Für Lena erwartet das Modell gegen Mara <var>p</var> = 1 / (1 + e<sup>0,33</sup>) ≈ 42 % der Ballpunkte, also etwa 15:21 pro Satz. Holt Lena tatsächlich 19:21 und 20:22, ist das besser als erwartet. Ihr Wert steigt, obwohl sie verloren hat. Holt sie nur 10:21, sinkt er.</p>
-      <p>So werden Spitzenpositionen fair behandelt: Wer auf Herren 1 oft gegen die Besten spielt, wird an diesen Gegnern gemessen.</p>
-    </section>
-
-    <section>
-      <h2>Wie gut es trifft: ein ehrlicher Test</h2>
-      <p>Für jeden der letzten 8 Spieltage (Januar bis November 2026) hat das Modell nur aus den Spielen <em>davor</em> gelernt und dann die Spiele dieses Tages vorhergesagt. Zusammen 315 Spiele, die es vorher nicht kannte:</p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Rechnung</th><th>Sieger richtig</th><th>Abweichung beim Punkteanteil</th></tr></thead>
-          <tbody>
-            <tr><td>Immer 50 : 50</td><td>–</td><td>12,2 Prozentpunkte</td></tr>
-            <tr><td>Einfach: bisheriger Punkteanteil, ohne Gegnerstärke</td><td>77,5 %</td><td>8,4 Prozentpunkte</td></tr>
-            <tr><td><strong>Dieses Modell</strong></td><td><strong>77,3 %</strong></td><td><strong>7,9 Prozentpunkte</strong></td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p>Das Modell trifft den Sieger in gut drei von vier Spielen. Den Punkteanteil schätzt es genauer als die einfache Rechnung, beim Sieger ist es gleichauf. In unserer kleinen Staffel spielt fast jeder gegen fast alle, deshalb bringt die Gegnerstärke hier weniger als in großen Ligen. Andere Halbwertszeiten (180 oder 730 Tage) und andere Werte für <var>c</var> ändern das Ergebnis kaum.</p>
-      <p class="note">Eine frühere Fassung dieser Seite nannte „gut neun von zehn“. Das war auf denselben Spielen gemessen, aus denen das Modell gelernt hatte, und damit zu optimistisch.</p>
-    </section>
-
-    <section>
+    <section id="quellen">
       <h2>Woher das Verfahren stammt</h2>
-      <ul>
-        <li><strong>Paarweise Vergleiche:</strong> Ernst Zermelo hat 1929 Schachturniere so ausgewertet. Ralph Bradley und Milton Terry haben das Modell 1952 allgemein beschrieben. Es heißt seitdem Bradley-Terry-Modell. Formel 3 ist dieses Modell.</li>
-        <li><strong>Elo-Zahlen:</strong> Arpad Elo hat daraus das Wertungssystem im Schach entwickelt. Elo passt Spiel für Spiel an. Diese App schätzt alle Spiele gemeinsam, das hängt nicht von der Reihenfolge ab.</li>
-        <li><strong>Unsicherheit und Zeit:</strong> Mark Glickmans Glicko-System ergänzt Elo um eine Unsicherheit, die mit der Zeit ohne Spiele wächst. Daher die Spanne und das abnehmende Gewicht alter Spiele.</li>
-        <li><strong>Teams aus Einzelnen:</strong> Systeme wie TrueSkill von Microsoft schätzen die Stärke eines Teams aus den Stärken der Mitglieder. Für Doppel nimmt die App den Durchschnitt beider.</li>
-        <li><strong>Vorwissen:</strong> Der zweite Teil von Formel 4 entspricht einer Normalverteilung als Vorwissen (Bayes-Statistik). Bei wenigen Daten bleibt der Wert nahe der Mitte. Die Unsicherheit aus der Hesse-Matrix ist die übliche Laplace-Näherung dieser Rechnung.</li>
-        <li><strong>Ballpunkte statt Siege:</strong> Weil im Badminton jeder Ballwechsel zählt, liefern Ballpunkte viel mehr Information als nur Sieg oder Niederlage. Deshalb werden sie wie viele kleine Vergleiche behandelt, gedämpft durch <var>c</var>.</li>
-      </ul>
-      <h3>Quellen</h3>
+      <p>Die Formel in Schritt 3 überträgt den Paarvergleich von Bradley und Terry auf Ballwechsel. Adam sucht die Werte aus Schritt 4. Die Grenzen in Schritt 7 beruhen auf einer Laplace-Näherung. Gewichte, Grenzen und die Regeln für Training und Paarungen sind Entscheidungen für diese App.</p>
       <ul class="sources">
         <li>E. Zermelo (1929): Die Berechnung der Turnier-Ergebnisse als ein Maximumproblem der Wahrscheinlichkeitsrechnung. Mathematische Zeitschrift 29.</li>
         <li>R. A. Bradley, M. E. Terry (1952): Rank Analysis of Incomplete Block Designs. I. The Method of Paired Comparisons. Biometrika 39.</li>
@@ -181,24 +565,7 @@
         <li>R. Herbrich, T. Minka, T. Graepel (2006): TrueSkill: A Bayesian Skill Rating System. NIPS.</li>
         <li>D. P. Kingma, J. Ba (2015): Adam: A Method for Stochastic Optimization. ICLR.</li>
       </ul>
-    </section>
-
-    <section>
-      <h2>Grenzen</h2>
-      <ul>
-        <li><strong>Wenige Spiele:</strong> Mit einer Saison ist die Stufe meist unsicher. Darum die Spanne und das Wort dazu.</li>
-        <li><strong>Feste Paare:</strong> Wer im Doppel oder Mixed immer mit derselben Person spielt, lässt sich von ihr nicht trennen. Die Spanne bleibt dann breit, auch nach vielen Spielen.</li>
-        <li><strong>Herren und Damen:</strong> Ihre Stufen sind nicht miteinander vergleichbar, nur innerhalb der eigenen Gruppe.</li>
-        <li><strong>Tagesform und Verletzungen</strong> kennt die Rechnung nicht.</li>
-        <li><strong>Nur unsere Staffel:</strong> Gerechnet wird mit den Spielen dieser Staffel. Wer stark ist, in einer schwachen Staffel spielt und nie auf Stärkere trifft, wirkt hier stärker als in einer höheren Liga.</li>
-      </ul>
-      <p>Darum bleibt es ein Vorschlag. Der Mannschaftsführer kennt Form, Paarungen und Ziele und entscheidet selbst.</p>
-    </section>
-
-    <section>
-      <h2>Wer was sieht</h2>
-      <p>Vorschlag und Stufe sehen nur der Mannschaftsführer und die Admins. Mitglieder sehen sie nicht, auch nicht die eigene. Gespeichert wird der Vorschlag nur für den eigenen Kader. Die Namen von Spielerinnen und Spielern anderer Vereine werden nur während der Rechnung verwendet und nicht gespeichert.</p>
-      <p class="note">Später sollen auch bestätigte Trainingsspiele mit kleinerem Gewicht einfließen. Diese Seite wird dann ergänzt.</p>
+      <a href="#start">Zur Übersicht</a>
     </section>
 
     <a class="back" href="./hilfe.html#spielstaerke"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.25em"><path d="m15 6-6 6 6 6"/></svg> Zur Hilfe</a>

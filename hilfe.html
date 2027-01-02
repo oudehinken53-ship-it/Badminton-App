@@ -13,10 +13,10 @@
     .help h1, .help .help-title { font-size: var(--text-lg); line-height: 1.25; color: var(--gray-900); overflow-wrap: anywhere; }
     .help h1 { margin: 8px 0; }
     .help h2 { font-size: var(--text-md); color: var(--gray-900); margin: 0 0 8px; }
-    .help section { background: #fff; border-radius: 12px; padding: 16px; margin: 16px 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+    .help section { background: var(--union-white); border-radius: 12px; padding: 16px; margin: 16px 0; box-shadow: var(--shadow-sm); }
     .help ol, .help ul { padding-left: 22px; margin: 8px 0; }
     .help li { margin-bottom: 6px; }
-    .help section h2 + details, .help details { border-top: 1px solid #e5e7eb; }
+    .help section h2 + details, .help details { border-top: 1px solid var(--gray-200); }
     .help section h2:not(:first-child) { margin-top: 20px; }
     .help summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
     .help details p { margin: 0 0 12px; }
@@ -25,6 +25,8 @@
     .help-nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
     .help-nav a { min-height: 44px; line-height: 44px; font-weight: 600; }
     .help .back { display: inline-block; min-height: 44px; line-height: 44px; font-weight: 600; }
+    .help { overflow-wrap: anywhere; }
+    .help .rechnung a { display: flex; align-items: center; min-height: 44px; padding: 6px 0; }
     .help .back svg { margin-right: 4px; vertical-align: -0.25em; }
   </style>
 </head>
@@ -34,6 +36,7 @@
     <h1>Hilfe</h1>
     <nav class="help-nav" aria-label="Inhalt">
       <a href="#faq">Häufige Fragen</a>
+      <a href="#spielstaerke">Spielstärke</a>
       <a href="#installieren">App installieren</a>
       <a href="#benachrichtigungen">Benachrichtigungen</a>
       <a href="#probleme">Wenn etwas nicht klappt</a>
@@ -296,8 +299,14 @@
       </details>
       <details>
         <summary>Was zeigt „Statistik“?</summary>
-        <p>Den Reiter sehen nur Mannschaftsführer und Admins. Er zeigt, wie stark jede Person im Einzel, Doppel und Mixed ist, von 1 bis 5 und die Stärksten zuerst. Im „Überblick“ stehen alle drei Disziplinen nebeneinander, je dunkler, desto stärker.</p>
-        <p>Unter „Einzel“, „Doppel“ und „Mixed“ ist der gefüllte Kreis deine Stufe und der leere Kreis mit ~ die Schätzung aus nuLiga. Der helle Balken zeigt, in welchem Bereich die Schätzung liegen kann. Ein breiter Balken heißt: wenige Spiele, also unsicher. Tippe auf eine Person, um ihre Stufe zu ändern.</p>
+        <p>Die Statistik ist für die zuständige Mannschaftsführung und Admins. Im „Überblick“ siehst du die Stufen für Einzel, Doppel und Mixed. Wähle einen Spieltag, um nur Zusagen zu sehen. Für einen Formpfeil braucht es mindestens drei vergleichbare Spieltage in 90 Tagen.</p>
+        <p>Wähle unter „Stärke und Form“ Einzel, Doppel oder Mixed. Der Prozentwert schätzt, welchen Anteil der Ballpunkte die Person gegen den Durchschnitt ihrer Gruppe holen würde. 50 % entspricht dem Gruppendurchschnitt. Die Siegquote steht im Spielervergleich unter „Siege“.</p>
+        <p>Daneben stehen die ausgewerteten nuLiga-Spiele dieser Disziplin aus der aktuellen und der vorigen Saison. „Nur Vorsaison“ und der Stern an einer Schätzung bedeuten, dass bisher nur ältere Spiele vorliegen. „Bestätigt“ zählt die Spiele aus den bestätigten Aufstellungen dieser Saison. Beide Zahlen können sich unterscheiden.</p>
+        <p>Der Punkt markiert die Schätzung, der Strich den Gruppendurchschnitt bei 50 %. Der dunkle Balken zeigt den geschätzten 80-%-Bereich von der unteren bis zur oberen Prozentgrenze. Je schmaler der Balken, desto genauer schätzt das Modell den Ballpunktanteil. Mit „Schmalster Bereich“ sortierst du die gewählte Disziplin danach. Die App zeigt den Prozentwert auf eine Nachkommastelle gerundet. Für die Stufe zählt der ungerundete Wert. Deshalb können zwei Personen mit angezeigten 48,5 % verschiedene Stufen haben.</p>
+        <p>Markiere zwei bis vier Personen für den „Spielervergleich“. Vergleiche Stärken, Siege und Spielpraxis. Bei vollständigen Schätzungen derselben Vergleichsgruppe kannst du das Netzdiagramm öffnen. Unter „Entwicklung“ siehst du den Verlauf der Ligawerte und die Ergebnisse einzelner Tage.</p>
+        <p>Unter „Doppel und Mixed“ wählst du eine Paarung. Die Abweichung in Prozentpunkten zeigt, wie das Paar im Vergleich zur Erwartung gegen seine Gegner abgeschnitten hat. Wenig Erfahrung dämpft den Ausschlag. „Offen“ bedeutet, dass die Daten für einen Vergleich fehlen. Persönliche Wünsche bleiben getrennt.</p>
+        <p>Beim Aufstellungsvorschlag öffnest du „Varianten vergleichen und tauschen“. Prüfe, wer spielt, wer aussetzt und welche Plätze feststehen. Erst „Übernehmen“ ändert den Entwurf. Speichern ist ein eigener Schritt.</p>
+        <p>Unter „Einzel“, „Doppel“ und „Mixed“ zeigt der volle Kreis deine manuelle Stufe, der Kreis mit ~ die Schätzung aus nuLiga. Die hellen Felder zeigen die zugehörigen Stufen. Die Anzahl dieser Stufen sagt wenig über die Breite des Prozentbereichs aus. „Spanne offen“ heißt, dass die Grenzen fehlen. Tippe auf die Person, um deine Stufe zu setzen oder zurückzusetzen. Ohne eigene Stufe gilt die Schätzung, sofern vorhanden.</p>
         <p>Fehlen bei jemandem die Werte, heißt die Person in nuLiga vielleicht anders, zum Beispiel ohne Doppelnamen. Tippe dann auf „Namen aus nuLiga prüfen“, wähle die Person aus und tippe auf „Zuordnen und neu berechnen“. Die App merkt sich die Zuordnung.</p>
       </details>
       <details>
@@ -368,15 +377,43 @@
       </details>
       <details>
         <summary>Wer sieht meine Antworten?</summary>
-        <p>Alle im Kader der Mannschaft sehen, wer Zeit hätte, und die Aufstellung. Die Spielpraxis sehen nur Mannschaftsführer und Admins. Mitglieder außerhalb des Kaders sehen nur den Spielplan. Eine Einschätzung der Spielstärke sieht nur der Mannschaftsführer, sie hilft ihm beim Ordnen der Positionen.</p>
+        <p>Alle im Kader der Mannschaft sehen, wer Zeit hätte, und die Aufstellung. Die Spielpraxis sehen nur Mannschaftsführer und Admins. Mitglieder außerhalb des Kaders sehen nur den Spielplan. Eine Einschätzung der Spielstärke sieht nur die zuständige Mannschaftsführung und Admins. Sie hilft beim Ordnen der Positionen.</p>
       </details>
       <details id="spielstaerke">
         <summary>Wie wird die Spielstärke berechnet?</summary>
-        <p>Die App liest alle Spielberichte der Staffel aus nuLiga, auch die der Vorsaison. Gezählt werden die Ballpunkte, nicht nur Sieg oder Niederlage: Ein knappes 19:21 zeigt mehr Stärke als ein 8:21. Kampflose Spiele zählen nicht.</p>
-        <p>Dabei zählt auch, gegen wen gespielt wurde: Wer gegen starke Gegner knapp verliert, wird an diesen Gegnern gemessen. Im Doppel und Mixed zählt das Paar als Ganzes, aufgeteilt auf beide nach dem, was sie auch mit anderen Partnern gezeigt haben. Neuere Spiele zählen mehr: nach einem Jahr halb, nach zwei Jahren ein Viertel.</p>
-        <p>Herren und Damen werden getrennt eingestuft, in Einzel, Doppel und Mixed jeweils mit ihrer eigenen Gruppe. Die Stufe von 1 bis 5 folgt aus festen Grenzen beim erwarteten Anteil der Ballpunkte gegen einen Durchschnittsgegner der Gruppe. Bei wenigen Spielen oder festen Paaren steht „unsicher“ und eine Spanne dabei.</p>
-        <p>Das ist nur ein Vorschlag, gerechnet nur aus den Spielen. Der Mannschaftsführer setzt die Stufe selbst, seine Stufe fließt nicht in die Rechnung ein. Mitglieder sehen weder Vorschlag noch Stufe. Gespeichert wird der Vorschlag nur für den eigenen Kader, Namen anderer Vereine werden nicht gespeichert. In einem Test mit Spielen, die das Modell vorher nicht kannte, lag es beim Sieger in gut drei von vier Fällen richtig.</p>
-        <p><a href="spielstaerke.html">Ausführlich mit Formeln, Test und Quellen: So wird die Spielstärke berechnet</a></p>
+        <p>Ein knappes 19:21 gegen eine starke Gegnerin kann mehr über deine Spielstärke aussagen als ein klarer Sieg gegen eine Anfängerin. Die App vergleicht in jedem Spiel, wie viele Ballpunkte beide Seiten holen und wie stark ihre Gegner sind.</p>
+        <p><strong>48,8 % im Einzel</strong> bedeutet, dass die App gegen den Durchschnitt deiner Gruppe rund 49 von 100 Ballpunkten erwartet. Auch damit kannst du das Match gewinnen. Wer zwei Sätze gewinnt, gewinnt das Match.</p>
+        <p class="rechnung"><a href="spielstaerke.html">Die Berechnung in sieben Schritten</a>
+        <a href="spielstaerke.html#duell">Ein verlorenes Einzel nachrechnen</a>
+        <a href="spielstaerke.html#spanne">Was der Balken und die Grenzen bedeuten</a></p>
+        <p>Die App wertet die nuLiga-Spielberichte der ganzen Staffel aus, auch aus der Vorsaison. Kampflose Spiele zählen nicht. Nach 365 Tagen zählt eine Partie noch zur Hälfte, nach 730 Tagen zu einem Viertel. Trainingsspiele werden getrennt verglichen.</p>
+        <p>Im Doppel und Mixed zählt der Durchschnitt der beiden Partner. Wechselnde Partner helfen dabei, die Beiträge auseinanderzuhalten. Die App bestimmt die Stufe von 1 bis 5 getrennt für Herren und Damen in jeder Disziplin. Dafür verwendet sie den ungerundeten Prozentwert.</p>
+        <p>Die Spielzahl neben der Stufe zählt die ausgewerteten Partien in dieser Disziplin. „Nur Vorsaison“ bedeutet, dass noch keine aus der aktuellen Saison dabei ist. Die Spielpraxis zählt dagegen die Einsätze in bestätigten Aufstellungen.</p>
+        <p>Nur Mannschaftsführung und Administration sehen die Kaderwerte. Die manuell gesetzte Stufe hat bei der Aufstellung Vorrang und fließt nicht in die Rechnung ein. Die App speichert die Schätzung nur für den eigenen Kader und keine Namen anderer Vereine.</p>
+        <p class="rechnung"><a href="spielstaerke.html#vergleich">Wie wir die Prognosen prüfen</a>
+        <a href="spielstaerke.html#klartext">Formeln und Rechencode zum Kopieren</a>
+        <a href="spielstaerke.html#nachrechnen">Rechnung mit Beispieldaten überprüfen</a></p>
+      </details>
+      <details id="fehlende-berichte">
+        <summary>Was tun, wenn ein Spielbericht fehlt?</summary>
+        <p>Fehlt ein Spielbericht, prüft die App bei den beiden nuLiga-Portalen für Niedersachsen automatisch die zweite Adresse. Bei einer vorübergehenden Störung versucht sie es noch einmal. Unter „Verwaltung“ siehst du nach der Berechnung, welche Begegnungen noch fehlen. Datum, Uhrzeit und Mannschaften helfen beim Nachsehen. Die bisherigen Werte bleiben erhalten. Versuche es später erneut über „Spielstärke berechnen“.</p>
+      </details>
+      <details id="trainingsspiele">
+        <summary>Wie funktionieren freiwillige Trainingsspiele?</summary>
+        <p>Wenn die Funktion freigeschaltet ist, öffne dein Training und tippe auf „Trainingsspiele aktivieren“. Erwachsene Mitglieder können auch ohne Mannschaft mitmachen. Vom Trainingsbeginn bis 48 Stunden nach dem Ende kannst du Spiele mit anderen Mitgliedern erfassen, die für diesen Termin zugesagt und der Teilnahme zugestimmt haben. Bei abgeschlossenen Terminen zählt die Anwesenheit.</p>
+        <p>Tippe für ein Einzel auf einen Namen oder Avatar. Für Doppel und Mixed tippst du zuerst auf deinen Partner, dann auf beide Gegner. Mit dem zweiten Tipp wechselt die erste Person auf deine Seite. Erneutes Tippen entfernt eine Auswahl. Prüfe unten die Paarung und tippe auf „Ergebnis“.</p>
+        <p>Wähle „Bis 21“ oder „Bis 15“. Trage pro Satz nur die Punkte der unterlegenen Seite ein. Hast du verloren, tippe links. Hast du gewonnen, tippe rechts. Für einen einzelnen Satz lässt du Satz 2 und 3 leer. Beim Match entscheidet die Zahl der gewonnenen Sätze. Nach einem 2:0 entfällt Satz 3, bei 1:1 braucht ihr ihn. Erfasse die Sätze eines Matches nicht zusätzlich.</p>
+        <p>Die App ergänzt die Gewinnerpunkte und markiert sie grün. Gibst du rechts 16 ein, ergibt das 21:16 oder beim Spiel bis 15 ein 18:16. Für 30:29 tippst du rechts 29 ein. Zum Korrigieren tippe auf die richtige Seite und ersetze die Zahl. Löschen leert beide Felder des Satzes.</p>
+        <p>Nach dem Speichern kannst du „Revanche“, „Partner wechseln“ oder „Neues Spiel“ wählen. Beim Partnerwechsel siehst du beide möglichen Paarungen mit Namen und Profilsymbolen. Tippe auf die gewünschte Aufteilung.</p>
+        <p>Offene Bestätigungen findest du im Training. Unter „Mitteilungen“ kannst du zusätzlich Push einschalten. Ein Gegner muss innerhalb von sieben Tagen bestätigen. Bis dahin kannst du deinen Eintrag zurückziehen oder innerhalb der Eingabefrist beim Training korrigieren. Die Gegenseite prüft die neue Fassung erneut. Widerspricht ein Gegner innerhalb von 14 Tagen nach der Eingabe, entfällt die Wertung auch nach einer Bestätigung.</p>
+        <p>Unter „Erfolge“ → „Mein Fortschritt“ und in der Mannschaft findest du „Meine Trainingsspiele“. Dort siehst du deine Bilanz und kannst aussteigen. Ein bestätigter Satz und ein bestätigtes Match zählen für die Siegquote jeweils einmal. Freie Doppel bleiben separat sichtbar. Nach dem Ausstieg bleiben Ergebnisse bis zur angezeigten Löschfrist im Verlauf, für die Modellrechnung fallen sie weg.</p>
+        <p>Die Mannschaftsführung kann die Spielstärke ohne Training und mit zwei Trainingsgewichten vergleichen. Dafür zählen höchstens drei bestätigte Spiele derselben Paarung pro Kalenderwoche. Freie Doppel und Einzel mit unterschiedlichen oder unbekannten Spielkategorien zählen nur für die private Bilanz. Die Spiele ändern weder Punkte, Cups und Anwesenheit noch die regulären Ligaeinschätzungen oder Aufstellungen.</p>
+        <p>Unter „Training im Vergleich“ zählt jeder Ballpunkt im Trainingsmatch bei gleichem Alter 10 % oder 25 % eines Ligaballpunkts, im einzelnen Satz 4 % oder 10 %. Die App vergleicht alle drei Varianten an denselben späteren Ligaspielen. Ein kleinerer Fehler bedeutet eine genauere Prognose des Ballpunktanteils. Für Einzel, Doppel und Mixed siehst du zusätzlich, bei wie vielen Spielen jemand auf unserer Seite zuvor in derselben Disziplin trainiert hat. Die Gegenseite muss das Training vor dem Ligaspieltag bestätigt haben.</p>
+        <p>Bei Paaren siehst du die Siege, ab fünf Spielen auch die Siegquote. Der Ballpunktanteil umfasst alle berücksichtigten Spiele. Für den Vergleich mit der Erwartung zählen nur Spiele mit Prognose. Unsichere Prognosen und häufige Wiederholungen erhalten weniger Gewicht. Bei gleicher Besetzung zählt die Reihenfolge der berücksichtigten Revanchen eines Tages nicht. Bei sehr geringer Datenbasis bleiben sportliches Ergebnis und ein freigegebener Partnerwunsch getrennt.</p>
+        <p>Die Variante ohne Training dient als Vergleich. Gibt es noch keine passenden späteren Ligaspiele, bleibt der Fehler offen. Bei einem veralteten Bericht kann die Verwaltung ihn bei der nächsten Berechnung der Spielstärke aktualisieren.</p>
+        <p class="rechnung"><a href="spielstaerke.html#training">Wie das Training gewichtet wird</a>
+        <a href="spielstaerke.html#harmonie">Wie Doppel und Mixed bewertet werden</a>
+        <a href="datenschutz.html#trainingsspiele">Teilnahme und Löschfristen</a></p>
       </details>
       <details>
         <summary>Ich spiele mit, stehe aber nicht im Kader.</summary>
@@ -462,7 +499,7 @@
     <section id="eltern">
       <h2>Für Eltern: was über Ihr Kind gespeichert wird</h2>
       <p>Die App dient den Zusagen zum Training, der Anwesenheit und vereinsinternen Ranglisten. Jugend und Erwachsene haben getrennte Ranglisten.</p>
-      <p><strong>Gespeichert werden:</strong> Vor- und Nachname, Geburtsdatum, Zu- und Absagen zu Trainings, Anwesenheit, Punkte der Rangliste und bei Mannschaftsspielern die Verfügbarkeit für Spieltage, Aufstellungen, Ersatzanfragen, Antworten, Stärken, gemeinsame Spielergebnisse und freiwillige Partnerbewertungen.</p>
+      <p><strong>Gespeichert werden:</strong> Vor- und Nachname, Geburtsdatum, Zu- und Absagen zu Trainings, Anwesenheit, Punkte der Rangliste und bei Mannschaftsspielern die Verfügbarkeit für Spieltage, Aufstellungen, Ersatzanfragen, Antworten, Stärken, gemeinsame Spielergebnisse und freiwillige Partnerbewertungen. Im freiwilligen Trainingstest kommen Teilnahmeentscheidung, Spielbeteiligte, Satzergebnisse und Bestätigungs- oder Widerspruchsverlauf hinzu.</p>
       <p><strong>Kein Foto, keine Sprachnachricht:</strong> Solange Ihr Kind in der Jugend gewertet wird, kann es kein Foto hochladen und keine Sprachnachricht senden. Stattdessen wählt es ein Maskottchen (Figur, Frisur, Haarfarbe, Federfarbe, Brille).</p>
       <p><strong>Bis wann das gilt:</strong> Entscheidend ist der Jahrgang, nicht der 18. Geburtstag. Ab dem 1. Januar des Jahres, in dem Ihr Kind 18 wird, zählt es zu den Erwachsenen. Foto und Sprachnachricht sind dann möglich, auch schon vor dem Geburtstag. Beispiel: Jahrgang 2009 zählt ab dem 1. Januar 2027 zu den Erwachsenen. Trainer und Admins können die Gruppe von Hand anders festlegen, dann gilt diese Einteilung. Ohne Geburtsdatum und ohne Einteilung zählt Ihr Kind zu den Erwachsenen.</p>
       <p><strong>Wer sieht was:</strong> Name, Maskottchen, Zusagen und Anwesenheit sehen alle angemeldeten Mitglieder der Abteilung. Platz und Punkte in der Jugend-Rangliste sehen die Mitglieder der Jugend-Rangliste, die Trainer und die Admins. Das Geburtsdatum sehen nur Ihr Kind, die Trainer und die Admins. Außerhalb des Vereins ist nichts sichtbar. Die Daten werden nicht weitergegeben und nicht für Werbung genutzt.</p>
