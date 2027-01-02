@@ -152,10 +152,12 @@ async function sendAchvForm(form) {
   try {
     const saved = await callApi('submitAchievementClaim', data);
     if (form.isConnected) closeAchvForm();
-    showToast(saved.status === 'APPROVED' ? 'Eingetragen, zählt sofort.' : 'Eingereicht. Er steht jetzt unter Meine Einträge und zählt nach der Freigabe.', 6000);
+    showToast(saved.status === 'APPROVED' ? 'Eingetragen, zählt sofort.' : 'Eingereicht. Dein Eintrag zählt nach der Freigabe.', 6000);
     if (done) await done();
     // Straight to the entry, so its state is seen (Design-Review 3.12, 11.2)
-    document.getElementById('erfClaimsCard')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    if (document.getElementById('erfStars') && state.activeTab === 'profile') {
+      document.getElementById('erfStars').scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    }
   } catch (err) {
     achvForm.unclear = Boolean(err.unclear);
     if (!err.unclear) achvForm.requestId = null;
@@ -189,8 +191,7 @@ function achvClaimsHtml(page, fresh = new Set()) {
         <p class="achv-status-${esc(c.status)}">${ico(ACHV_STATUS_ICONS[c.status] || 'circle')} ${esc(ACHV_STATUS_LABELS[c.status] || c.status)}${c.status === 'REJECTED' && c.reason ? `: ${esc(c.reason)}` : ''}</p>
         ${c.status === 'SUBMITTED' ? '<small>Nach der Freigabe zählt der Eintrag für deinen Stern.</small>' : ''}
       </li>`).join('');
-  return `<div id="erfClaimsCard">
-      <h3 class="orga-group-title">Meine Einträge</h3>
+  return `<div class="erf-history">
       ${page.wait || ''}${items ? `<ul class="orga-rows">${items}</ul>` : '<p class="detail-note">Noch keine Turniere oder Einsätze eingetragen. Das geht bei den Sternen Turnier und Ehrenstern.</p>'}
     </div>`;
 }

@@ -103,35 +103,25 @@ const ERF_STAR_ACTIONS = {
 function erfWeekHtml(week) {
   const first = week.points >= 10;
   const second = week.points >= 15;
-  const step = (done, title, todo, reached) => `<li${done ? ' class="is-ok"' : ''}>${ico(done ? 'check' : 'circle')}<span>${title}<small>${done ? reached : todo}</small></span></li>`;
-  return `<h3 class="orga-group-title">Diese Woche</h3>
-    <ul class="orga-rows health-rows">
-      <li class="${first ? 'erf-done' : 'erf-lead'}">${first ? 'Wochenziel erreicht' : 'Ein Training reicht fürs Wochenziel.'}</li>
-      ${step(first, 'Erstes Training', '+10 Punkte', '+10 Punkte erreicht')}
-      ${step(second, 'Zweites Training', '+5 Punkte, freiwillig', '+5 Bonuspunkte erreicht')}
-    </ul>`;
+  return `<div class="detail-card erf-week">
+    <strong>Wochenziel</strong>
+    <h3${first ? ' class="erf-done"' : ''}>${first ? 'Wochenziel erreicht' : 'Noch ein Training'}</h3>
+    <p>${second ? '15 Punkte inklusive Bonus' : first ? '10 Punkte · +5 fürs zweite Training' : '+10 Punkte · +5 fürs zweite'}</p>
+    ${first ? '' : '<button type="button" class="btn btn-primary" data-erf-tab="sessions">Trainings ansehen →</button>'}
+  </div>`;
 }
 
-function erfGoalHtml(goal, yearMonth) {
-  const month = formatMonth(yearMonth).split(' ')[0];
-  const title = `<h3 class="orga-group-title">Dein ${esc(month)}</h3>`;
-  if (goal.target === 0) return `${title}<p class="detail-note">In diesem Monat ist kein Ziel offen.</p>`;
-  const boxes = Array.from({ length: goal.target }, (_, i) => `<span class="erf-box${i < goal.progress ? ' is-done' : ''}">${i < goal.progress ? ico('check') : ''}</span>`).join('');
-  const left = Math.max(0, goal.target - goal.progress);
-  return `${title}
-    <div class="orga-rows"><div class="orga-entry">
-      <strong>${esc(Math.min(goal.progress, goal.target))} von ${esc(goal.target)} Trainingswochen</strong>
-      <div class="erf-boxes" aria-hidden="true">${boxes}</div>
-      <div class="${goal.achieved ? 'erf-done' : 'erf-lead'}">${goal.achieved ? 'Monatsziel geschafft!' : `Noch ${left} ${left === 1 ? 'Trainingswoche' : 'Trainingswochen'} bis zu deinem Monatsziel.`}</div>
-      <p>${goal.bonusAchieved ? 'Auch den freiwilligen Bonus hast du: eine Woche mit zwei Trainings.' : 'Freiwilliger Bonus: einmal im Monat eine Woche mit zwei Trainings.'}</p>
-    </div></div>`;
+function erfGoalHtml(goal) {
+  return `<details><summary>Monatsziel<strong>${goal.target ? `${esc(goal.progress)} / ${esc(goal.target)} ${goal.target === 1 ? 'Woche' : 'Wochen'}` : 'Kein Ziel'}</strong></summary>
+    ${goal.target ? `<p>${goal.achieved ? 'Monatsziel geschafft!' : 'Es zählen Wochen mit mindestens einem Training.'} ${goal.bonusAchieved ? 'Bonus erreicht!' : 'Freiwilliger Bonus für eine Woche mit zwei Trainings.'}</p>` : ''}
+  </details>`;
 }
 
 function erfPlacesHtml(progress) {
   const row = (board, title, rank, value) => `<button class="orga-menu-item" type="button" data-erf-board="${board}">
       <span class="fold-text"><span>${title}</span><span class="fold-value">${rank ? `${rankText(rank)} · ` : ''}${value}</span></span></button>`;
   const weeks = progress.consistency.activeWeeks;
-  return `<h3 class="orga-group-title">Meine Platzierungen</h3>
+  return `
     <div class="orga-rows">
       ${row('MONTHLY', 'Monatscup', progress.monthly.rank, `${esc(progress.monthly.points)} Punkte`)}
       ${row('CONSISTENCY', 'Dauerbrenner', progress.consistency.rank, `${esc(weeks)} ${weeks === 1 ? 'Woche' : 'Wochen'}`)}
@@ -143,23 +133,24 @@ function erfHeroHtml(progress, page) {
   const R = window.BmsRing;
   const me = state.currentUser || {};
   const person = { playerId: me.playerId, name: `${me.firstName || ''} ${me.lastName || ''}`.trim(), initials: `${(me.firstName || '?').charAt(0)}${(me.lastName || '').charAt(0)}`.toUpperCase() };
-  const picture = page && R ? R.html(page.achv, avatarHtml(person, 'avatar-in-ring'), 120) : `<span class="erf-plain">${avatarHtml(person)}</span>`;
+  const picture = page && R ? R.html(page.achv, avatarHtml(person, 'avatar-in-ring'), 96) : `<span class="erf-plain">${avatarHtml(person)}</span>`;
   const seen = page && typeof page.showAchievements === 'boolean'
-    ? `<button class="erf-visibility" type="button"${page.wait ? '' : ` data-erf-visibility="${page.showAchievements}"`}>${ico(page.showAchievements ? 'users' : 'lock', 'orga-icon')}<span>${page.showAchievements ? 'Sichtbar für deine Rangliste, Trainer und Admins' : 'Dein Ring ist nur für dich sichtbar'}</span><u>Ändern</u></button>`
-    : '';
+    ? `<button class="erf-tool" type="button" aria-label="Sichtbarkeit ändern"${page.wait ? ' disabled' : ` data-erf-visibility="${page.showAchievements}"`}><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>` : '';
   return `<div class="detail-card erf-hero">
       <div class="erf-hero-top">
         <div class="erf-ring${page?.wait ? ' is-waiting' : ''}">${picture}</div>
         <div class="erf-hero-text">
-          <strong>${esc(person.name)}</strong>
-          <span>Level ${esc(progress.level.level)} · ${esc(progress.level.name)}</span>
+          <div class="erf-level"><span>Level ${esc(progress.level.level)}</span>${seen}
+          ${page ? `<button type="button" class="erf-tool" aria-expanded="false" aria-label="Was bedeutet mein Ring?" data-erf-help>${ico('help')}</button>` : ''}</div>
+          <strong>${esc(progress.level.name)}</strong>
           <span class="erf-points"><strong>${esc(progress.annual.points)}</strong> Punkte in ${esc(progress.seasonYear)}</span>
         </div>
       </div>
       ${erfLevelLine(progress.level)}
       ${progress.probe ? '<p class="probe-hint">Probelauf bis 31.12., zählt nicht für die Wertung 2026.</p>' : ''}
-      ${page?.wait || ''}${seen}
+
       ${page ? erfLegendHtml() : ''}
+      <div class="erf-pair">${page ? erfStreakHtml(page) : ''}${erfGoalHtml(progress.goal)}</div>
     </div>`;
 }
 
@@ -173,44 +164,30 @@ function erfLegendHtml() {
   const R = window.BmsRing;
   const rows = [
     ['Farbe des Rings', 'dein Level, von Weiß bis zur Union-Legende'],
-    ['Oben', 'dein höchster Cup in dieser Saison, das ∞ steht für den Dauerbrenner-Cup'],
-    [`Oben rechts`, R.STAR_NAMES.DOUBLE_WEEKS], [`Unten rechts`, R.STAR_NAMES.GUESTS],
-    [`Unten links`, R.STAR_NAMES.TOURNAMENTS], [`Oben links`, R.STAR_NAMES.HONOR],
+    ['Oben', 'ohne ersten Platz bleibt die Stelle frei. Sonst siehst du deinen höchsten Cup, ∞ steht für den Dauerbrenner-Cup'],
+    ['Oben links', 'Training · Wochen mit mindestens zwei Trainings'], ['Oben rechts', R.STAR_NAMES.GUESTS],
+    ['Unten links', R.STAR_NAMES.TOURNAMENTS], ['Unten rechts', 'Ehrenamt'],
     ['Sterne', 'Bronze, Silber oder Gold, ein heller Stern ist noch offen'],
     ['Flamme unten', 'deine Serie in Wochen, blass nach einem Joker']
   ];
-  return `<details class="fold erf-legend"><summary>${ico('help', 'orga-icon')}<span class="fold-text">Was bedeutet mein Ring?</span></summary>
+  return `<div class="erf-legend" hidden>
       <dl>${rows.map(([what, means]) => `<div><dt>${esc(what)}</dt><dd>${esc(means)}</dd></div>`).join('')}</dl>
-    </details>`;
-}
-
-function erfStreakHtml(page) {
-  const R = window.BmsRing;
-  const streak = page.streak || {};
-  const current = streak.current || 0;
-  const steps = page.flameSteps || [];
-  const next = steps.find(step => step > current);
-  const flame = current > 0 && page.achv.flameStep >= 0 ? R.flameIcon(current, page.achv.flameStep, streak.jokerJustUsed === true, 40) : '';
-  const jokers = Array.from({ length: streak.jokers || 0 }, (_, i) => `<span class="erf-joker${i < streak.jokersLeft ? '' : ' is-used'}" title="${i < streak.jokersLeft ? 'Joker übrig' : 'Joker eingesetzt'}"></span>`).join('');
-  return `<h3 class="orga-group-title">Meine Serie</h3>
-    ${page.wait || ''}<div class="orga-rows">
-      ${erfLine(flame, current > 0 ? `${esc(current)} aktive ${current === 1 ? 'Woche' : 'Wochen'} in Serie` : 'Gerade keine Serie', [
-        streak.jokerJustUsed ? 'Letzte Woche hat ein Joker deine Serie geschützt.' : '',
-        `Längste Serie: ${esc(streak.longest || 0)} ${streak.longest === 1 ? 'Woche' : 'Wochen'}`,
-        next ? `Nächste Flammenstufe in ${esc(next - current)} aktiven ${next - current === 1 ? 'Woche' : 'Wochen'}` : ''])}
-      <div class="orga-entry">
-        ${jokers ? `<div class="fold-text"><span>Joker: ${esc(streak.jokersLeft)} von ${esc(streak.jokers)} übrig</span><span class="erf-jokers" aria-hidden="true">${jokers}</span></div>` : ''}
-        <p>Wochen ohne Training, etwa in den Ferien, unterbrechen die Serie nicht. Eine verpasste Woche fängt ein Joker auf.</p>
-      </div>
     </div>`;
 }
 
-function erfStarCardHtml(code, star, limits, isAdmin) {
+function erfStreakHtml(page) {
+  const streak = page.streak || {};
+  const current = streak.current || 0;
+  return `<details><summary>Serie <span class="erf-joker-count"><img src="joker.webp" alt="Joker übrig" width="22" height="28">×${esc(streak.jokersLeft ?? 0)}</span>
+    <strong>${esc(current)} ${current === 1 ? 'Woche' : 'Wochen'}</strong></summary>
+    <p>${streak.jokerJustUsed ? 'Ein Joker hat deine Serie geschützt. ' : ''}Ein Joker überbrückt eine verpasste Woche. Wochen ohne Angebot kosten keinen Joker.</p></details>`;
+}
+
+function erfStarCardHtml(code, star, limits) {
   const R = window.BmsRing;
   const name = R.STAR_NAMES[code];
   const action = ERF_STAR_ACTIONS[code];
-  const label = code === 'HONOR' && isAdmin ? 'Einsatz eintragen' : action.label;
-  const button = `<button class="team-link" type="button" ${action.kind ? `data-achv-kind="${action.kind}"` : `data-erf-tab="${action.tab}"`}>${label}</button>`;
+  const button = action.kind ? '' : `<button class="team-link" type="button" data-erf-tab="${action.tab}">${action.label}</button>`;
   if (!star) return erfLine(R.starIcon(null, 40), esc(name), [esc(PLAYER_STAR_SOON[code] || '')], 'li');
   const steps = Array.isArray(limits) ? limits : [];
   const gold = star.tier === 'GOLD';
@@ -228,15 +205,38 @@ function erfStarCardHtml(code, star, limits, isAdmin) {
     </li>`;
 }
 
-function erfStarsHtml(page) {
+function erfStarsHtml(page, fresh) {
   const R = window.BmsRing;
+  const labels = ['Training', 'Gastgeber', 'Turnier', 'Ehrenamt'];
   const stars = new Map((page.stars || []).map(s => [s.star, s]));
-  const isAdmin = state.currentUser?.role === 'ADMIN';
-  const canClaim = Array.isArray(page.claims);
-  return `<h3 class="orga-group-title">Meine Sterne</h3>
-      ${page.wait || ''}<ul class="orga-rows">${(page.starOrder || R.STAR_ORDER).map(code => erfStarCardHtml(code, stars.get(code), (page.starLimits || {})[code], isAdmin)).join('')}</ul>
-      ${page.firstTraining ? `<p class="detail-note">Hallendebüt am ${esc(formatDate(page.firstTraining))}</p>` : ''}
-      ${canClaim ? '' : '<p class="detail-note">Turniere und Einsätze kannst du bald eintragen.</p>'}`;
+  const panels = [];
+  const links = [];
+  const buttons = R.STAR_ORDER.map((code, index) => {
+    const star = stars.get(code);
+    const kind = ERF_STAR_ACTIONS[code].kind;
+    const canClaim = kind && Array.isArray(page.claims) && star;
+    const entries = kind ? (page.claims || []).filter(c => c.kind === kind) : [];
+    if (entries.length) {
+      const pending = entries.filter(c => c.status === 'SUBMITTED').length;
+      const status = pending ? `${pending} offen` : `${entries.length} ${entries.length === 1 ? 'Eintrag' : 'Einträge'}`;
+      links.push(`<button type="button" class="team-link" data-erf-history="${code}" aria-controls="erf-${code}" aria-expanded="false">${labels[index]} · ${status}${entries.some(c => fresh?.has(c.claimId)) ? ' · Neu' : ''}</button>`);
+    }
+    const history = entries.length ? achvClaimsHtml({ claims: entries }, fresh) : '';
+    panels.push(`<div id="erf-${code}" data-erf-panel="${code}" hidden>
+      <ul class="orga-rows">${erfStarCardHtml(code, star, page.starLimits?.[code])}</ul>${history}</div>`);
+    const tier = R.TIER_NAMES[star?.tier] || 'offen';
+    return `<button type="button" class="erf-tile" data-erf-star="${code}" aria-controls="erf-${code}" aria-expanded="false" aria-label="${labels[index]}, ${esc(tier)}${canClaim ? ', Eintrag hinzufügen' : ', Details'}" ${canClaim ? `data-achv-kind="${kind}"` : ''}>
+      <span>${R.starIcon(star?.tier, 48)}${canClaim ? '<b aria-hidden="true">+</b>' : ''}</span>${labels[index]}</button>`;
+  });
+  return `<div class="detail-card erf-star-box"><h3>Sterne</h3>${page.wait || ''}
+      <div class="erf-tiles">${buttons.join('')}</div>${links.join('')}${panels.join('')}</div>`;
+}
+
+function showErfStar(code) {
+  const root = document.getElementById('erfStars');
+  root.querySelectorAll('[data-erf-star]').forEach(btn => btn.setAttribute('aria-expanded', String(btn.dataset.erfStar === code)));
+  root.querySelectorAll('[data-erf-history]').forEach(btn => btn.setAttribute('aria-expanded', String(btn.dataset.erfHistory === code)));
+  root.querySelectorAll('[data-erf-panel]').forEach(panel => { panel.hidden = panel.dataset.erfPanel !== code; });
 }
 
 function erfSeenDecisions() {
@@ -281,7 +281,7 @@ async function loadMyAchievements(progress) {
   drawMyAchievements(progress, erfExpected(progress));
   try {
     await cachedRead('getPlayerAchievements', { playerId: me }, page => {
-      if (!document.getElementById('erfHero') || state.currentUser?.playerId !== me) return;
+      if (document.getElementById('erfHero') !== hero || state.currentUser?.playerId !== me) return;
       drawn = true;
       renderMyAchievements(progress, page);
     }, { scoped: true, slot: 'myAchievements' });
@@ -295,9 +295,10 @@ async function loadMyAchievements(progress) {
 // page: the achievements, what is expected of them, or null for the page without ring and stars
 function drawMyAchievements(progress, page, fresh) {
   document.getElementById('erfHero').innerHTML = erfHeroHtml(progress, page);
-  document.getElementById('erfStreak').innerHTML = page ? erfStreakHtml(page) : '';
-  document.getElementById('erfStars').innerHTML = page ? erfStarsHtml(page) : '';
-  document.getElementById('erfClaims').innerHTML = page && typeof achvClaimsHtml === 'function' ? achvClaimsHtml(page, fresh) : '';
+  const root = document.getElementById('erfStars');
+  const selected = root.querySelector('[data-erf-star][aria-expanded="true"]')?.dataset.erfStar;
+  root.innerHTML = page ? erfStarsHtml(page, fresh) : '';
+  if (selected) showErfStar(selected);
 }
 
 function renderMyAchievements(progress, page) {
@@ -307,10 +308,25 @@ function renderMyAchievements(progress, page) {
   news.innerHTML = fresh.length
     ? `<div class="orga-rows"><button class="orga-menu-item" type="button" data-erf-news>${ico('bell', 'orga-icon')} ${fresh.length === 1 ? 'Neue Entscheidung zu einem Eintrag' : `${fresh.length} neue Entscheidungen zu deinen Einträgen`}</button></div>`
     : '';
-  news.querySelector('[data-erf-news]')?.addEventListener('click', () => document.getElementById('erfClaims').scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  news.querySelector('[data-erf-news]')?.addEventListener('click', () => {
+    const code = fresh[0].kind === 'HONOR' ? 'HONOR' : 'TOURNAMENTS';
+    showErfStar(code);
+    document.getElementById('erf-' + code).scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
   erfMarkDecisionsSeen(page.claims);
   const body = dom.profileBody;
   if (typeof bindAchvActions === 'function') bindAchvActions(document.getElementById('erfStars'), page, document.getElementById('erfClaimForm'), () => loadProfile());
+  body.querySelectorAll('[data-erf-history]').forEach(btn => btn.addEventListener('click', () => {
+    showErfStar(btn.getAttribute('aria-expanded') === 'true' ? '' : btn.dataset.erfHistory);
+  }));
+  body.querySelectorAll('[data-erf-star]').forEach(btn => btn.addEventListener('click', () => {
+    showErfStar(!btn.dataset.achvKind && btn.getAttribute('aria-expanded') === 'true' ? '' : btn.dataset.erfStar);
+  }));
+  body.querySelectorAll('[data-erf-help]').forEach(btn => btn.addEventListener('click', () => {
+    const legend = body.querySelector('.erf-legend');
+    legend.hidden = !legend.hidden;
+    btn.setAttribute('aria-expanded', String(!legend.hidden));
+  }));
   bindErfolgeLinks(body);
 }
 
@@ -354,7 +370,18 @@ function renderAchvSwitch(profile) {
 document.getElementById('achvShowInput')?.addEventListener('change', async event => {
   const input = event.target;
   const wanted = input.checked;
+  input.checked = !wanted;
+  const me = state.currentUser?.playerId;
   input.disabled = true;
+  const question = wanted
+    ? 'Deinen Ring und deine Erfolgsseite für deine Rangliste, Trainer und Admins sichtbar machen? Dein Jahresziel bleibt privat.'
+    : 'Deinen Ring und deine Erfolgsseite verbergen? Dein Platz und deine Punkte bleiben in der Rangliste sichtbar.';
+  const confirmed = await askInPage(question, 'Übernehmen', 'Abbrechen');
+  if (state.currentUser?.playerId !== me) return;
+  if (!confirmed) {
+    input.disabled = false;
+    return;
+  }
   try {
     // Shows what the server stored, never the guess
     const saved = await callApi('setShowAchievements', { show: wanted });

@@ -16,7 +16,7 @@ const cfg = window.BADMINTON_CONFIG || {};
 
 // The version of the code that is running, shown under Ich → Hilfe. Must match CACHE_NAME in sw.js
 // (tests/app-version.test.mjs), so testers can say which version they have.
-const APP_VERSION = '3.45';
+const APP_VERSION = '3.46';
 
 // Demo data only by explicit config, or on a local dev server with ?demo=1. Never the default.
 const isLocalHost = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -2117,7 +2117,11 @@ function applyUser(me, since) {
   dom.settingsBtn.disabled = false;
   // The visible name belongs to the spoken one, otherwise voice control does not find the button
   dom.settingsBtn.setAttribute('aria-label', `Ich: Profil und Einstellungen, ${me.firstName}`);
-  dom.settingsRankingNote.hidden = !me.rankingGroup;
+  const groupButton = document.getElementById('erfGroup');
+  groupButton.hidden = !me.rankingGroup;
+  groupButton.textContent = me.rankingGroup ? RANKING_GROUP_LABELS[me.rankingGroup] + ' ⓘ' : '';
+  groupButton.onclick = () => { dom.settingsRankingNote.hidden = !dom.settingsRankingNote.hidden; };
+  dom.settingsRankingNote.hidden = true;
   if (me.rankingGroup) dom.settingsRankingNote.textContent = `Du wirst in der Rangliste „${RANKING_GROUP_LABELS[me.rankingGroup]}" gewertet. Das legt dein Trainer oder Admin fest.`;
   state.rankingGroup = null;
 
@@ -3024,7 +3028,7 @@ async function loadPlayerRank() {
       if (active) dom.playerRankSummary.innerHTML = '';
     }).catch(() => null);
     if (active) return;
-    const currentYear = String(new Date().getFullYear());
+    const currentYear = berlinToday().slice(0, 4);
     await cachedRead('getLeaderboard', { seasonYear: currentYear }, data => {
       state.leaderboard = data.standings || [];
       renderPlayerRankSummary(state.leaderboard, currentYear);
@@ -3608,7 +3612,7 @@ function showKnownRankings() {
 
 async function loadLeaderboard() {
   try {
-    const seasonYear = String(new Date().getFullYear());
+    const seasonYear = berlinToday().slice(0, 4);
     dom.currentYear.textContent = seasonYear;
     const request = { seasonYear, yearMonth: state.rankingMonth };
     if (state.rankingGroup) request.rankingGroup = state.rankingGroup;
@@ -4076,21 +4080,67 @@ function goalHtml(goal) {
   return base + bonus;
 }
 
+function yearlyGoalHtml(progress) {
+  const y = progress.trainingYear;
+  if (!y) return '';
+  const previous = Number(progress.seasonYear) - 1;
+  const known = Number.isSafeInteger(y.previousVisits);
+  const target = known ? y.previousVisits + 1 : null;
+  const left = target - y.visits;
+  const reached = progress.trainingStats?.reached;
+  const value = !known ? 'Vorjahr fehlt' : left > 0 ? `${y.visits} / ${target}` : 'Geschafft!';
+  return `<details class="fold"><summary><span class="fold-text">Jahresziel · freiwillig<span class="fold-value">${value}</span></span></summary>
+    ${known ? `<strong>Einmal öfter als ${previous}</strong>
+      <p class="detail-note">Trainingstage im Vorjahr: ${y.previousVisits}. Dieses Jahr: ${y.visits}.</p>
+      <div class="level-bar"><span style="width:${Math.min(100, 100 * y.visits / target)}%"></span></div>
+      <p>${left > 0 ? `Noch ${left} ${left === 1 ? 'Trainingstag' : 'Trainingstage'} bis zum Ziel.` : `${reached ? `Ziel erreicht am ${esc(formatDate(reached))}. ` : ''}Du hast dein Vorjahr um ${1 - left} ${left === 0 ? 'Trainingstag' : 'Trainingstage'} übertroffen!`}</p>`
+      : `<p>Für ${previous} liegt noch keine persönliche Teilnahmezahl vor. Dieses Jahr warst du ${y.visits}-mal dabei.</p>`}
+    <p class="detail-note">Nur für dich. Jeder Trainingstag zählt einmal, auch der dritte in einer Woche. Dafür gibt es keine Extrapunkte.</p></details>`;
+}
+
 function recordsHtml(progress) {
   const r = progress.records;
   const lines = [];
+  const y = progress.trainingYear;
+  if (y) {
+    lines.push(`${esc(progress.seasonYear)} · ${esc(y.visits)} ${y.visits === 1 ? 'Trainingstag' : 'Trainingstage'} in ${esc(y.activeWeeks)} ${y.activeWeeks === 1 ? 'aktiver Woche' : 'aktiven Wochen'}`);
+    lines.push(`Aktive Monate: ${esc(y.activeMonths)} von 12`);
+    lines.push(`Wochen mit mindestens zwei Trainings: ${esc(y.doubleWeeks)}`);
+    if (y.peak) lines.push(`Meiste Trainingstage im Monat: ${esc(y.peak)} (${y.peakMonths.map(m => esc(formatMonth(m).split(' ')[0])).join(', ')})`);
+  }
+  const stats = progress.trainingStats;
+  if (stats && y) {
+    const names = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+    if (stats.weekdays.count) lines.push(`Häufigster Trainingstag: ${stats.weekdays.keys.map(k => names[k]).join(', ')} (${stats.weekdays.count}×)`);
+    if (stats.venues.count) lines.push(`Häufigste Halle: ${stats.venues.keys.map(esc).join(', ')} (${stats.venues.count}×)`);
+    if (stats.timedDays) {
+      const rest = stats.duration % 60;
+      lines.push(`Trainingszeit laut Plan: ${Math.floor(stats.duration / 60)} Std.${rest ? ` ${rest} Min.` : ''}${stats.timedDays < y.visits ? ` (Zeiten für ${stats.timedDays} Tage)` : ''}`);
+    }
+    if (stats.offeredWeeks) lines.push(`Trainingsquote: ${Math.round(100 * stats.attendedWeeks / stats.offeredWeeks)} % (${stats.attendedWeeks} von ${stats.offeredWeeks} abgeschlossenen Trainingswochen)`);
+    lines.push(`Perfekte Monate: ${stats.perfect.length}${stats.perfect.length ? ` (${stats.perfect.map(m => esc(formatMonth(m).split(' ')[0])).join(', ')})` : ''}`);
+  }
+  const annual = lines.splice(0);
+  if (stats?.record) {
+    lines.push(`Jahresrekord: ${stats.record} ${stats.record === 1 ? 'Trainingstag' : 'Trainingstage'} (${stats.recordYears.map(esc).join(', ')})`);
+    if (stats.earliest) lines.push(`Frühestes Jahresziel: ${esc(formatDate(stats.earliest))}`);
+    lines.push(`Erfasste Teilnahmen insgesamt: ${stats.total}`);
+    if (stats.milestone) lines.push(`Jubiläum erreicht: ${stats.milestone} Teilnahmen`);
+    if (stats.next) lines.push(`Noch ${stats.next - stats.total} bis zur ${stats.next}. Teilnahme`);
+  }
   if (r.bestMonth) lines.push(`Bester Monat: ${esc(formatMonth(r.bestMonth.yearMonth))}, ${esc(r.bestMonth.points)} Punkte`);
   if (r.firstRecordPending) lines.push('Dein erster Bestwert entsteht.');
   if (r.provisionalBest) lines.push(`Vorläufig neuer Bestwert in diesem Monat: ${esc(progress.monthly.points)} Punkte`);
-  if (r.bestSeasonActiveWeeks !== null) lines.push(`Meiste aktive Wochen in einer Saison: ${esc(r.bestSeasonActiveWeeks)}`);
+  if (r.bestSeasonActiveWeeks !== null) lines.push(`Meiste aktive Wochen in einer abgeschlossenen Saison: ${esc(r.bestSeasonActiveWeeks)}`);
   // Rules with stars (DECISIONS 38): the running streak with its jokers
   if (r.streak) {
     const jokers = r.streak.jokersLeft === 1 ? '1 Joker' : `${esc(r.streak.jokersLeft)} Joker`;
     lines.push(`Aktuelle Serie: ${esc(r.streak.current)} ${r.streak.current === 1 ? 'Woche' : 'Wochen'} in Folge, ${jokers} übrig${r.streak.jokerJustUsed ? ' (letzte Woche hat ein Joker gerettet)' : ''}`);
   }
   lines.push(`Längste Serie: ${esc(r.longestStreakWeeks)} ${r.longestStreakWeeks === 1 ? 'Woche' : 'Wochen'}`);
-  lines.push(`Meiste Wochen mit zwei Trainings: ${esc(r.mostDoubleWeeks)}`);
-  return lines.map(line => `<p class="detail-note">${line}</p>`).join('');
+  lines.push(`Saisonrekord für Wochen mit mindestens zwei Trainings: ${esc(r.mostDoubleWeeks)}`);
+  const paragraphs = items => items.map(line => `<p class="detail-note">${line}</p>`).join('');
+  return annual.length ? `${paragraphs(annual)}<h3>Über alle Spielzeiten</h3>${paragraphs(lines)}` : paragraphs(lines);
 }
 
 // Earned badges first. The open ones are folded away, so they do not push the records down.
@@ -4137,31 +4187,30 @@ function renderProfile(progress) {
     `;
     return;
   }
-  const thisYear = String(new Date().getFullYear());
+  const thisYear = berlinToday().slice(0, 4);
   const isCurrent = progress.seasonYear === thisYear;
   const season = `<label class="field-label">${isCurrent ? 'Frühere Saison ansehen' : 'Saison'}: <select id="profileSeason" class="field"></select></label>`;
   // One page for the own achievements (Design-Review 3.12, decision 21.12.2026): first what one can be
   // proud of, then what comes next, then the comparison with others
   dom.profileBody.innerHTML = isCurrent ? `
     <div id="erfNews"></div>
-    <div id="erfHero">${typeof erfHeroHtml === 'function' ? erfHeroHtml(progress, null) : levelBarHtml(progress.level)}</div>
     ${typeof erfWeekHtml === 'function' ? erfWeekHtml(progress.week) : ''}
-    <div id="erfStreak"></div>
-    ${typeof erfGoalHtml === 'function' ? erfGoalHtml(progress.goal, progress.yearMonth) : `<div class="detail-card erf-hero">${goalHtml(progress.goal)}</div>`}
+    <div id="erfHero">${typeof erfHeroHtml === 'function' ? erfHeroHtml(progress, null) : levelBarHtml(progress.level)}</div>
     <div id="erfClaimForm" class="achv-form-box"></div>
     <div id="erfStars"></div>
-    ${typeof erfPlacesHtml === 'function' ? erfPlacesHtml(progress) : ''}
-    <div id="erfClaims"></div>
-    <div class="orga-rows"><details class="fold"><summary>Bestwerte und Abzeichen</summary>
-      <h3 class="detail-label">Bestwerte</h3>${recordsHtml(progress)}
-      <h3 class="detail-label">Abzeichen</h3>${badgeSectionsHtml(progress.badges)}
-    </details></div>
-    ${season}
+    <div class="orga-rows">
+      ${yearlyGoalHtml(progress)}
+      <details class="fold"><summary>Bestwerte</summary>${recordsHtml(progress)}</details>
+      ${typeof erfPlacesHtml === 'function' ? `<details class="fold"><summary>Meine Platzierungen</summary>${erfPlacesHtml(progress)}</details>` : ''}
+      <details class="fold"><summary>Saisonarchiv</summary>${progress.seasons.length > 1 ? season : ''}
+        <button type="button" class="team-link" data-erf-board="ARCHIVE">Historische Ranglisten</button>
+      </details>
+    </div>
   ` : `
     ${season}
     <div class="detail-card erf-hero">${levelBarHtml(progress.level)}<p class="detail-note">${esc(progress.annual.points)} Punkte in ${esc(progress.seasonYear)}, Level gelten pro Saison.</p></div>
     <h3 class="orga-group-title">Abzeichen</h3>
-    <div class="orga-rows"><div class="orga-entry">${badgeSectionsHtml(progress.badges)}</div></div>
+    <div class="orga-rows"><div class="orga-entry">${badgeSectionsHtml(progress.badges.filter(b => b.code !== "FIRST_TRAINING"))}</div></div>
     <h3 class="orga-group-title">Bestwerte</h3>
     <div class="orga-rows"><div class="orga-entry">${recordsHtml(progress)}</div></div>
   `;
@@ -4170,6 +4219,7 @@ function renderProfile(progress) {
     loadMyAchievements(progress);
   }
   const select = dom.profileBody.querySelector('#profileSeason');
+  if (!select) return;
   fillSelect(select, progress.seasons.map(year => [year, year]));
   select.value = progress.seasonYear;
   select.addEventListener('change', () => loadProfile(select.value));
@@ -6562,7 +6612,7 @@ function showAppVersion() {
 // Start Application
 function startApp() {
   keepAboveKeyboard();
-  dom.currentYear.textContent = String(new Date().getFullYear());
+  dom.currentYear.textContent = berlinToday().slice(0, 4);
   showAppVersion();
   takeMessageFromAddress();
 

@@ -197,6 +197,9 @@ function demoProgress(user, seasonYear) {
     monthly: { points: monthly ? monthly.points : 0, rank: monthly ? monthly.rank : null },
     level: scoringLevel_(points, DEMO_RULES),
     badges: scoringBadges_(events, user.playerId, year, DEMO_RULES, today),
+    trainingYear: scoringTrainingYear_(events, user.playerId, year, 32),
+    trainingStats: scoringTrainingStats_(events, user.playerId, year, { [Number(year) - 1]: 32 },
+      mockDb.sessions.filter(s => demoCounts(s) && s.attendance[user.playerId] === 'PRESENT'), offered, today, '', []),
     records: scoringRecords_(events, user.playerId, offered, DEMO_RULES, today),
     goal: scoringMonthlyGoal_(events, user.playerId, yearMonth, offered, '', DEMO_RULES)
   };

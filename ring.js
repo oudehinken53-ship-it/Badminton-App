@@ -119,7 +119,7 @@
     const svg = ['<svg class="ring-marks" width="' + px + '" height="' + px + '" viewBox="0 0 64 64" aria-hidden="true" focusable="false">'];
     svg.push(starDefs(uid));
     const stars = Array.isArray(achv.stars) ? achv.stars : [];
-    [330, 30, 150, 210].forEach((deg, i) => {
+    [210, 330, 150, 30].forEach((deg, i) => {
       const a = deg * Math.PI / 180;
       svg.push(ringStar(32 + 26 * Math.cos(a), 32 + 26 * Math.sin(a), stars[i], uid, ring.openStar));
     });
@@ -154,7 +154,7 @@
     const uid = 'g' + (++counter);
     const body = STAR_GRADIENTS[tier]
       ? starDefs(uid) + '<path d="' + starPath(24, 24, 19) + '" fill="url(#s' + tier + uid + ')" stroke="' + STAR_CONTOUR + '" stroke-width="1.6" stroke-linejoin="round"/>'
-      : '<path d="' + starPath(24, 24, 18) + '" fill="#E2E8F0" stroke-linejoin="round"/>';
+      : '<path d="' + starPath(24, 24, 18) + '" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>';
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 48 48" aria-hidden="true" focusable="false">' + body + '</svg>';
   }
 

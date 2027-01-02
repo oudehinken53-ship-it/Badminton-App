@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://badminton-gateway.oudehinken53-3cc.workers.dev; img-src 'self' data: https://www.union-lohne.de; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
   <title>BadApp | SV Union Lohne 1920 e.V.</title>
   <meta name="description" content="Offizielle Trainings- und Anwesenheitsverwaltung der Badminton-Abteilung des SV Union Lohne 1920 e.V.">
-  <script src="start.js?v=3.45" async></script>
-  <link rel="stylesheet" href="styles.css?v=3.45">
+  <script src="start.js?v=3.46" async></script>
+  <link rel="stylesheet" href="styles.css?v=3.46">
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-title" content="BadApp">
   <link rel="icon" type="image/png" href="logo.png">
@@ -325,7 +325,7 @@
 
     <!-- Tab 3: Leaderboard (Jahreswertung) -->
     <section id="tab-leaderboard" class="tab-content">
-      <div class="segmented" role="group" aria-label="Erfolge">
+      <div class="line-tabs" role="group" aria-label="Erfolge">
         <button type="button" data-erfolge="profile">Mein Fortschritt</button>
         <button type="button" data-erfolge="leaderboard">Ranglisten</button>
       </div>
@@ -375,8 +375,8 @@
     </section>
 
     <section id="tab-profile" class="tab-content">
-      <h2 class="section-title">Erfolge</h2>
-      <div class="segmented" role="group" aria-label="Erfolge">
+      <div class="erf-heading"><h2 class="section-title">Erfolge</h2><button class="team-link" type="button" id="erfGroup" hidden></button></div>
+      <div class="line-tabs" role="group" aria-label="Erfolge">
         <button type="button" data-erfolge="profile">Mein Fortschritt</button>
         <button type="button" data-erfolge="leaderboard">Ranglisten</button>
       </div>
@@ -865,18 +865,18 @@
     </button>
   </nav>
 
-  <script src="config.js?v=3.45"></script>
-  <script src="scoring.js?v=3.45"></script>
-  <script src="week.js?v=3.45"></script>
-  <script src="avatar/avatar.js?v=3.45"></script>
-  <script src="ring.js?v=3.45"></script>
-  <script src="performance.js?v=3.45"></script>
+  <script src="config.js?v=3.46"></script>
+  <script src="scoring.js?v=3.46"></script>
+  <script src="week.js?v=3.46"></script>
+  <script src="avatar/avatar.js?v=3.46"></script>
+  <script src="ring.js?v=3.46"></script>
+  <script src="performance.js?v=3.46"></script>
   <dialog id="practiceDialog" class="settings-dialog practice-dialog" aria-labelledby="practiceTitle"></dialog>
-  <script src="trainingsspiele.js?v=3.45"></script>
-  <script src="app.js?v=3.45"></script>
-  <script src="meldung.js?v=3.45"></script>
-  <script src="spielerseite.js?v=3.45"></script>
-  <script src="antraege.js?v=3.45"></script>
-  <script src="news.js?v=3.45"></script>
+  <script src="trainingsspiele.js?v=3.46"></script>
+  <script src="app.js?v=3.46"></script>
+  <script src="meldung.js?v=3.46"></script>
+  <script src="spielerseite.js?v=3.46"></script>
+  <script src="antraege.js?v=3.46"></script>
+  <script src="news.js?v=3.46"></script>
 </body>
 </html>

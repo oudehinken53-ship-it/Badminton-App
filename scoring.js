@@ -193,6 +193,97 @@ function scoringEvents_(visits, rulesList) {
     });
 }
 
+// One event per training day, including days beyond the weekly points cap.
+function scoringTrainingYear_(events, playerId, year, previousVisits) {
+  const months = new Map();
+  const weeks = new Set();
+  let visits = 0;
+  let doubleWeeks = 0;
+  for (const e of events) {
+    if (e.playerId !== playerId || e.seasonYear !== year) continue;
+    visits++;
+    months.set(e.yearMonth, (months.get(e.yearMonth) || 0) + 1);
+    weeks.add(e.weekStart);
+    if (e.ordinal === 2) doubleWeeks++;
+  }
+  const peak = Math.max(0, ...months.values());
+  return {
+    visits, previousVisits, doubleWeeks, activeWeeks: weeks.size, activeMonths: months.size,
+    peak, peakMonths: Array.from(months.keys()).filter(month => months.get(month) === peak)
+  };
+}
+
+// Personal statistics only. Never infer dates or training hours from old point balances.
+function scoringTrainingStats_(events, id, year, history, sessions, offered, today, since, pending) {
+  const mine = events.filter(e => e.playerId === id && e.seasonYear <= year && e.dateLocal <= today);
+  const dates = mine.filter(e => e.seasonYear === year).map(e => e.dateLocal).sort();
+  const days = new Set(dates);
+  const years = Object.keys(history).filter(y => y < year && Number.isSafeInteger(history[y]));
+  const total = years.reduce((sum, y) => sum + history[y], dates.length);
+  const record = Math.max(dates.length, ...years.map(y => history[y]));
+  const recordYears = years.filter(y => history[y] === record);
+  if (record === dates.length) recordYears.push(year);
+  const goals = [];
+  for (const y of [...years, year]) {
+    const prior = history[Number(y) - 1];
+    if (!Number.isSafeInteger(prior)) continue;
+    const entries = mine.filter(e => e.seasonYear === y).map(e => e.dateLocal).sort();
+    if (y !== year && entries.length !== history[y]) continue;
+    if (entries[prior]) goals.push(entries[prior]);
+  }
+  goals.sort((a, b) => a.slice(5).localeCompare(b.slice(5)) || a.localeCompare(b));
+
+  const weekdays = new Map(), venues = new Map(), intervals = new Map();
+  function add(map, key, date) {
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(date);
+  }
+  function favorites(map) {
+    const count = Math.max(0, ...Array.from(map.values(), set => set.size));
+    return { count, keys: Array.from(map.keys()).filter(k => map.get(k).size === count).sort() };
+  }
+  function minutes(time) {
+    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(time);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+  }
+  for (const d of dates) add(weekdays, new Date(d + 'T12:00Z').getUTCDay() || 7, d);
+  for (const s of sessions) {
+    const d = s.dateLocal;
+    if (!days.has(d)) continue;
+    if (s.venue) add(venues, s.venue, d);
+    const start = minutes(s.startLocal), end = minutes(s.endLocal);
+    if (!(end > start)) continue;
+    if (!intervals.has(d)) intervals.set(d, []);
+    intervals.get(d).push([start, end]);
+  }
+  let duration = 0;
+  for (const ranges of intervals.values()) {
+    let last = 0;
+    for (const [start, end] of ranges.sort((a, b) => a[0] - b[0])) {
+      duration += Math.max(0, end - Math.max(start, last));
+      last = Math.max(end, last);
+    }
+  }
+
+  // Closed calendar weeks only. A month also waits for its last offered week.
+  const active = new Set(dates.map(scoringWeekStart_));
+  const open = new Set(pending.map(scoringWeekStart_));
+  const weeks = new Set(), months = new Map();
+  for (const d of offered) {
+    if (!d.startsWith(year + '-') || (since && d < since)) continue;
+    const w = scoringWeekStart_(d);
+    add(months, d.slice(0, 7), w);
+    if (scoringAddDays_(w, 6) < today && !open.has(w)) weeks.add(w);
+  }
+  const perfect = Array.from(months.keys()).filter(m => m < today.slice(0, 7) && (!since || since <= m + '-01') &&
+    Array.from(months.get(m)).every(w => weeks.has(w) && active.has(w))).sort();
+  const milestones = [50, 100, 250, 500, 750, 1000];
+  return { weekdays: favorites(weekdays), venues: favorites(venues), duration, timedDays: intervals.size,
+    offeredWeeks: weeks.size, attendedWeeks: Array.from(weeks).filter(w => active.has(w)).length, perfect,
+    total, record, recordYears, reached: goals.find(d => d.startsWith(year + '-')) || '', earliest: goals[0] || '',
+    milestone: milestones.filter(n => n <= total).pop() || 0, next: milestones.find(n => n > total) || 0 };
+}
+
 // --- Standings ---
 
 // Equal values share a rank (1, 1, 3). Names only sort the display, they never decide a rank.
